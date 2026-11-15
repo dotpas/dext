@@ -551,6 +551,14 @@ Oferece controle de alterações distribuído e descompressão de rede.
 
 ## 5. Networking
 
+### 5.0 Dext.Mongo Document API (S81)
+- **`IMongoClient` / `IMongoDatabase` / `IMongoCollection`** — CRUD document-oriented: `InsertOne`, `Find`, `FindOne`, `UpdateOne`, `DeleteOne`/`DeleteMany`, `CountDocuments`.
+- **URI Atlas** — `TMongoConnectionString` interpreta `mongodb://` e `mongodb+srv://`.
+- **Mapeamento POCO** — `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` via `TMongoMapper` / `TMongoCollectionOf<T>`.
+- **`TMemoryMongoStore`** — `IMongoDocumentStore` em memória para testes/local; pluggable para wire futuro.
+- **DI** — `TMongoServiceExtensions.AddMongo`.
+- **Telemetry** — Spans `Mongo.InsertOne` / `Mongo.Find` com `db.system=mongodb`.
+
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consumo de APIs sem componentes visuais. Métodos: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
 - **Factory de Requisições REST Fluente** — Padrão de agrupamento usando `Client.Request.Get('/path')` para isolar o modo de planejamento/builder, evitando o inchaço de escopo na raiz do cliente e limitações de tipo de retorno (Issue #119).

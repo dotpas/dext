@@ -123,6 +123,7 @@
 - [REST Client](12-networking/rest-client.md) - Fluent HTTP Client
 - [TCP/UDP Sockets](12-networking/low-level-sockets.md) - Low-level networking and connection handling
 - [MQTT Client & Broker](12-networking/mqtt.md) - Pub/sub message routing and MQTT protocol
+- [MongoDB Document API](12-networking/mongo.md) ⭐ **NEW** - `Dext.Mongo` CRUD/Find + Atlas URI
 
 #### [13. AI Assistants & MCP](13-ai-assistants/README.md) ⭐ NEW
 

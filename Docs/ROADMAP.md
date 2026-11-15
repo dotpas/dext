@@ -84,6 +84,7 @@ Status | Task | Spec | Description
 - [ ] **Microservices Mesh**: Service discovery and native Load Balancing.
 - [ ] **SOCKS5 Proxy Support**: [S52](Specs/S52-Net-Proxy-Socks5.md) client tunnels, Socks over TLS, and SOCKS5 server backlog.
 - [ ] **Cloud Object Storage & Services**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-Compatible storage (AWS, OCI, MinIO) and cloud integrations backlog (Queues, Email, Document DBs).
+- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) Document API + Atlas URI + in-memory CRUD/Find (wire/Atlas live still open).
 
 ---
 
@@ -157,6 +158,7 @@ Status | Tarefa | Spec | Descrição
 - [ ] **Microservices Mesh**: Service discovery e Load Balancing nativo.
 - [ ] **Proxy SOCKS5**: [S52](Specs/S52-Net-Proxy-Socks5.md) suporte a túneis de cliente, Socks over TLS e servidor SOCKS5.
 - [ ] **Cloud Object Storage & Serviços**: [S53](Specs/S53-Storage-ObjectStorage.md) armazenamento S3-Compatível (AWS, OCI, MinIO) e backlog de integrações cloud (Filas, E-mail, Document DBs).
+- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) API de documentos + URI Atlas + CRUD/Find em memória (wire/Atlas live ainda aberto).
 
 - UI Nativo com Skia
 

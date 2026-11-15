@@ -114,6 +114,7 @@
 - [Cliente REST](12-networking/rest-client.md) - Cliente HTTP Fluente
 - [Servidores TCP/UDP](12-networking/low-level-sockets.md) - Exposição e controle de sockets de baixo nível
 - [Cliente e Broker MQTT](12-networking/mqtt.md) - Roteamento de mensagens e protocolo MQTT v3.1.1
+- [MongoDB Document API](12-networking/mongo.md) ⭐ **NOVO** - `Dext.Mongo` CRUD/Find + URI Atlas
 
 #### [13. Assistentes de IA & MCP](13-ai-assistants/README.md) ⭐ NOVO
 

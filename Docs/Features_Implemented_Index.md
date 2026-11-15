@@ -540,6 +540,14 @@ Exposes delta-tracking mechanisms and transport decompression.
 
 ## 5. Networking
 
+### 5.0 Dext.Mongo Document API (S81)
+- **`IMongoClient` / `IMongoDatabase` / `IMongoCollection`** — Document-oriented CRUD: `InsertOne`, `Find`, `FindOne`, `UpdateOne`, `DeleteOne`/`DeleteMany`, `CountDocuments`.
+- **Atlas URI** — `TMongoConnectionString` parses `mongodb://` and `mongodb+srv://`.
+- **POCO mapping** — `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` via `TMongoMapper` / `TMongoCollectionOf<T>`.
+- **`TMemoryMongoStore`** — In-memory `IMongoDocumentStore` for tests/local; pluggable for future wire transport.
+- **DI** — `TMongoServiceExtensions.AddMongo`.
+- **Telemetry** — `Mongo.InsertOne` / `Mongo.Find` spans with `db.system=mongodb`.
+
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
 - **Fluent REST Request Factory** — Grouping pattern using `Client.Request.Get('/path')` to isolate request building, avoiding root-level client scope bloat and return type limitations (Issue #119).

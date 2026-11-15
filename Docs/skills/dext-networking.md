@@ -357,6 +357,20 @@ Supported generated shapes include native scalars, `string`, `TBytes`, `TGUID`, 
 
 ---
 
+## Dext.Mongo Document API (S81)
+
+```pascal
+uses Dext.Mongo, Dext.Mongo.Client, Dext.Mongo.Extensions;
+
+TMongoServiceExtensions.AddMongo(Services, 'mongodb+srv://u:p@host/db');
+
+Col := Client.GetDatabase('db').GetCollection('items');
+Col.InsertOne('{"Name":"a"}');
+Typed := TMongoCollectionOf<TProduct>.Create(Col);
+```
+
+`[BsonId]` → `_id`; `[BsonElement('sku')]` renames. Default store is `TMemoryMongoStore` (pluggable `IMongoDocumentStore`).
+
 ## Native TLS/SSL Architecture (`Dext.Net.Security`)
 
 Unified SSL/TLS security subsystem across servers and clients.

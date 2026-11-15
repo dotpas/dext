@@ -1,4 +1,4 @@
-﻿package Dext.Net.Core;
+package Dext.Net.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -49,6 +49,11 @@ contains
   Dext.Net.Redis in '..\..\Sources\Net\Dext.Net.Redis.pas',
   Dext.Net.Security in '..\..\Sources\Net\Dext.Net.Security.pas',
   Dext.Net.Security.OpenSSL in '..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas',
-  Dext.Net.Download in '..\..\Sources\Net\Dext.Net.Download.pas';
+  Dext.Net.Download in '..\..\Sources\Net\Dext.Net.Download.pas',
+  Dext.Mongo.Attributes in '..\..\Sources\Mongo\Dext.Mongo.Attributes.pas',
+  Dext.Mongo.Client in '..\..\Sources\Mongo\Dext.Mongo.Client.pas',
+  Dext.Mongo.Memory in '..\..\Sources\Mongo\Dext.Mongo.Memory.pas',
+  Dext.Mongo.Extensions in '..\..\Sources\Mongo\Dext.Mongo.Extensions.pas',
+  Dext.Mongo in '..\..\Sources\Mongo\Dext.Mongo.pas';
 
 end.
