@@ -95,7 +95,9 @@ uses
   Dext.Web.Versioning,
   Dext.WebHost,
   Dext.Caching,
+  Dext.Caching.Hybrid,
   Dext.Caching.Redis,
+  Dext.HealthChecks.BuiltIn,
   Dext.Web.ApplicationBuilder.Extensions,
   Dext.Web.WebApplication,
   Dext.Web.Indy.SSL.Interfaces,
@@ -184,6 +186,12 @@ type
   TResponseCacheOptionsHelper = Dext.Caching.TResponseCacheOptionsHelper;
   TResponseCacheBuilderProc = Dext.Caching.TResponseCacheBuilderProc;
 
+  // Dext.Caching.Hybrid
+  THybridCacheFactory = Dext.Caching.Hybrid.THybridCacheFactory;
+  IHybridCache = Dext.Caching.Hybrid.IHybridCache;
+  THybridCache = Dext.Caching.Hybrid.THybridCache;
+  THybridCacheExtensions = Dext.Caching.Hybrid.THybridCacheExtensions;
+
   // Dext.Caching.Redis
   /// <summary> Distributed cache implementation using Redis. </summary>
   TRedisCacheStore = Dext.Caching.Redis.TRedisCacheStore;
@@ -219,6 +227,8 @@ type
   THealthCheckMiddleware = Dext.HealthChecks.THealthCheckMiddleware;
   THealthCheckOptions = Dext.HealthChecks.THealthCheckOptions;
   THealthCheckBuilder = Dext.HealthChecks.THealthCheckBuilder;
+  TProcessHealthCheck = Dext.HealthChecks.BuiltIn.TProcessHealthCheck;
+  TCacheHealthCheck = Dext.HealthChecks.BuiltIn.TCacheHealthCheck;
 
   // Dext.OpenAPI.Attributes
   /// <summary> Attribute to hide a controller or method from Swagger/OpenAPI. </summary>
@@ -672,6 +682,13 @@ type
     ///   Starts the Health Check builder chain.
     /// </summary>
     function AddHealthChecks: THealthCheckBuilder;
+
+    /// <summary>
+    ///   Registers HybridCache (L1 memory + optional L2 store) as <c>IHybridCache</c>.
+    /// </summary>
+    function AddHybridCache(AMaxL1Size: Integer = 1000): TDextServices; overload;
+    /// <summary>Registers HybridCache with an L2 <see cref="ICacheStore"/> (e.g. Redis).</summary>
+    function AddHybridCache(const AL2: ICacheStore; AMaxL1Size: Integer = 1000): TDextServices; overload;
     
     /// <summary>
     ///   Starts the Background Service builder chain.
@@ -1186,6 +1203,18 @@ end;
 function TWebServicesHelper.AddHealthChecks: THealthCheckBuilder;
 begin
   Result := THealthCheckBuilder.Create(Self.Unwrap);
+end;
+
+function TWebServicesHelper.AddHybridCache(AMaxL1Size: Integer): TDextServices;
+begin
+  THybridCacheExtensions.AddHybridCache(Self.Unwrap, AMaxL1Size);
+  Result := Self;
+end;
+
+function TWebServicesHelper.AddHybridCache(const AL2: ICacheStore; AMaxL1Size: Integer): TDextServices;
+begin
+  THybridCacheExtensions.AddHybridCache(Self.Unwrap, AL2, AMaxL1Size);
+  Result := Self;
 end;
 
 function TWebServicesHelper.AddBackgroundServices: TBackgroundServiceBuilder;

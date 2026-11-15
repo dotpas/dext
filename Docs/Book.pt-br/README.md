@@ -45,6 +45,7 @@
 - [Rate Limiting](04-recursos-api/rate-limiting.md) - Limitação de requisições
 - [CORS](04-recursos-api/cors.md) - Requisições cross-origin
 - [Cache de Resposta](04-recursos-api/cache.md) - Headers de cache
+- [HybridCache e Health profundo](04-recursos-api/hybrid-cache.md) ⭐ **NOVO** - L1+L2 + probes Degraded
 - [Health Checks](04-recursos-api/health-checks.md) - Endpoint `/health`
 
 ---

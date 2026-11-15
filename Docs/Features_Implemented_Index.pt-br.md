@@ -340,6 +340,8 @@ O Dext possui um motor nativo de segurança e identidade baseado nos padrões de
   - **Cross-Platform I/O**: Executa sobre raw sockets com `epoll` no Linux e `WSAPoll` / `IOCP` no Windows.
 - **Cliente Hub Delphi (SignalR-compatible)** — Biblioteca cliente nativa em Delphi (`Dext.Web.Hubs.Client`) de alta performance, com suporte a transportes WebSocket e SSE, protocolos de negociação/handshake automáticos, heartbeat via ping e dispatches thread-safe com marshaling opcional para a thread principal (UI).
 - **Caching** — Motor de cache em memória e provedor de cache Redis nativo (`TRedisCacheStore`). Gera chaves de cache exclusivas para requisições HTTP QUERY calculando um hash `THashSHA1` do stream de corpo da requisição. Suporte para registro de cache de resposta no pipeline via `.UseRedisCache` no `TAppBuilder`. **Health Checks** com probes `/health`, `/health/live` (liveness) e `/health/ready` (readiness) via `THealthCheckMiddleware` / `THealthCheckOptions` (S68).
+- **HybridCache (S87)** — `IHybridCache` / `THybridCache`: L1 memória + L2 opcional (`ICacheStore`/Redis), `GetOrCreate` com lock anti-stampede, promoção L2→L1, `AddHybridCache` no DI.
+- **Health profundo (S87)** — `THealthCheckResult.Degraded`, `TProcessHealthCheck` e `TCacheHealthCheck` (canário HybridCache).
 
 ### 3.9 API Documentation & Scaffolding
 - **OpenAPI / Swagger** — Geração automática de especificação.

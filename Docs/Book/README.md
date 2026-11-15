@@ -53,6 +53,7 @@
 - [Rate Limiting](04-api-features/rate-limiting.md) - Request throttling
 - [CORS](04-api-features/cors.md) - Cross-origin requests
 - [Response Caching](04-api-features/caching.md) - Cache headers
+- [HybridCache & Deep Health](04-api-features/hybrid-cache.md) ⭐ **NEW** - L1+L2 cache + Degraded probes
 - [Health Checks](04-api-features/health-checks.md) - `/health` endpoint
 
 ---

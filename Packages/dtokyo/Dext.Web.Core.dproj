@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -107,6 +107,8 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Auth.Middleware.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Caching.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Caching.Redis.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Caching.Hybrid.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.HealthChecks.BuiltIn.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.DI.Middleware.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Filters.BuiltIn.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Filters.pas"/>

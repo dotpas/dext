@@ -47,6 +47,8 @@ type
     Exception: Exception;
     Data: IDictionary<string, string>;
     class function Healthy(const Description: string = ''): THealthCheckResult; static;
+    /// <summary>Non-fatal dependency issue (HTTP 200 overall, flagged Degraded).</summary>
+    class function Degraded(const Description: string = ''): THealthCheckResult; static;
     class function Unhealthy(const Description: string = ''; Ex: Exception = nil): THealthCheckResult; static;
   end;
 
@@ -149,6 +151,14 @@ uses
 class function THealthCheckResult.Healthy(const Description: string): THealthCheckResult;
 begin
   Result.Status := THealthStatus.Healthy;
+  Result.Description := Description;
+  Result.Exception := nil;
+  Result.Data := nil;
+end;
+
+class function THealthCheckResult.Degraded(const Description: string): THealthCheckResult;
+begin
+  Result.Status := THealthStatus.Degraded;
   Result.Description := Description;
   Result.Exception := nil;
   Result.Data := nil;
