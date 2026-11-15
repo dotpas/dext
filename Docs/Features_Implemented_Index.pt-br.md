@@ -551,6 +551,16 @@ Oferece controle de alterações distribuído e descompressão de rede.
 
 ## 5. Networking
 
+### 5.0 Cloud Object Storage (S53) (`Dext.Cloud` / `Sources/Cloud`)
+- **Contrato unificado** — `IDextStorageProvider` para Upload / Download / Delete / List / URL pré-assinada.
+- **Provider S3-compatível** — `TDextS3StorageProvider` com AWS SigV4 (Authorization + presign por query).
+- **Endereçamento** — Path-style (MinIO, Spaces, Linode) e virtual-hosted (AWS S3).
+- **DI** — `Services.UseS3`, `UseMinIO`, `AddS3Storage` em `TDextServices`.
+- **Factories** — `TDextS3Config.ForAws` / `ForMinIO` / `Default`.
+- **Async** — `TAsyncBuilder<T>` (`Await` / `Start` / `ThenBy`).
+- **Umbrella** — `uses Dext.Cloud` reexporta os tipos públicos.
+- **Status** — MVP Fase 1 em implementação; Azure Blob e multipart ainda abertos ([S53](Specs/S53-Storage-ObjectStorage.md)).
+
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consumo de APIs sem componentes visuais. Métodos: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
 - **Factory de Requisições REST Fluente** — Padrão de agrupamento usando `Client.Request.Get('/path')` para isolar o modo de planejamento/builder, evitando o inchaço de escopo na raiz do cliente e limitações de tipo de retorno (Issue #119).

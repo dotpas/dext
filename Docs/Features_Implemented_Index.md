@@ -540,6 +540,16 @@ Exposes delta-tracking mechanisms and transport decompression.
 
 ## 5. Networking
 
+### 5.0 Cloud Object Storage (S53) (`Dext.Cloud` / `Sources/Cloud`)
+- **Unified contract** — `IDextStorageProvider` for Upload / Download / Delete / List / Presigned URL.
+- **S3-compatible provider** — `TDextS3StorageProvider` with AWS SigV4 (Authorization header + query-string presign).
+- **Addressing** — Path-style (MinIO, Spaces, Linode) and virtual-hosted (AWS S3).
+- **DI helpers** — `Services.UseS3`, `UseMinIO`, `AddS3Storage` on `TDextServices`.
+- **Config factories** — `TDextS3Config.ForAws` / `ForMinIO` / `Default`.
+- **Async** — `TAsyncBuilder<T>` via Dext threading (`Await` / `Start` / `ThenBy`).
+- **Umbrella** — `uses Dext.Cloud` re-exports public types.
+- **Status** — MVP Phase 1 implementing; Azure Blob and multipart upload still open ([S53](Specs/S53-Storage-ObjectStorage.md)).
+
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
 - **Fluent REST Request Factory** — Grouping pattern using `Client.Request.Get('/path')` to isolate request building, avoiding root-level client scope bloat and return type limitations (Issue #119).

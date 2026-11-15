@@ -58,7 +58,7 @@ ID | Title | Status | Goal
 **S50** | [Linux Epoll Server Engine Evolution](S50-Linux-Epoll-Evolution.md) | ✅ Finalized | CPU Pinning, TCP_DEFER_ACCEPT, TFO, zero-copy sendfile, lock-free buffer pooling, and keep-alive timing wheels.
 **S51** | [EntityDataSet Remote Sync](S51-EntityDataSet-Remote-Sync.md) | ✅ Finalized | Remote tracking, delta packaging, and transport decompression.
 **S52** | [SOCKS5 Proxy Client & Server](S52-Net-Proxy-Socks5.md) | 📝 Draft | Support SOCKS5 client tunnels, Socks over TLS, and SOCKS5 server backlog.
-**S53** | [Cloud Object Storage](S53-Storage-ObjectStorage.md) | 📝 Draft | Unified object storage API (S3-Compatible, AWS, OCI, MinIO) and cloud backlog (Queues, Email, Document DBs).
+**S53** | [Cloud Object Storage](S53-Storage-ObjectStorage.md) | 🟡 Implementing | S3-compatible MVP (`Sources/Cloud`, SigV4, UseS3/UseMinIO). Azure Blob / queues / email still backlog. |
 **S54** | [Direct Codecs & Static Code Generation](S54-Codegen-Direct-Codecs.md) | ✅ Runtime Finalized | Shared direct-offset and generated-code codec architecture for gRPC, REST/JSON, ORM, and EntityDataSet. IDE Expert DX is deferred to S15/S54.
 **S55** | [Base Path Support (#182)](S55-Base-Path-Support.md) | ✅ Finalized | HTTP.sys URL prefix path binding, TDextPathBaseMiddleware, and Request.ToAppUrl builder.
 **S57** | [FastPath ORM Hydration & Streaming Optimization](S57-FastPath-Orm-Hydration-Optimization.md) | ✅ Finalized | Zero-alloc struct/record hydration, DbSet `ExecuteToUtf8Proc` streaming, and pre-compiled RTTI mappers.
@@ -75,10 +75,26 @@ ID | Title | Status | Goal
 **S75** | [C++Builder Test Explorer](S75-CppBuilder-Test-Explorer.md) | 🟡 In review | Win64x line coverage via llvm-cov, coverage UI hidden on other `.cbproj` platforms, manual expert install. GetIt and a signed DLL are still open. Full C++ support is not announced.
 **S77** | [Async Logging Pipeline & Test Runner Hot Path](S77-Async-Logging-Pipeline.md) | ✅ Finalized | Sidecar off by default, Vyukov MPSC queue with event-based consumer, honoured minimum level, drop reporting, and cached test attributes in the runner.
 
+## 🌱 Evolution Drafts (2026+)
+
+Product bets from [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md). All start as **Draft**.
+
+ID | Title | Status | Goal
+:---: | :--- | :---: | :---
+**S78** | [Observability Hub](S78-Observability-Hub.md) | 📝 Draft | Local APM Hub UI consolidating S03/S24/S27.
+**S79** | [AddDextAI](S79-AddDextAI.md) | 📝 Draft | One-liner AI DX for apps (Agent/Graph/MCP already exist).
+**S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
+**S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
+**S82** | [Dext.Search](S82-Dext-Search.md) | 📝 Draft | Unified FTS + FTS5 fallback + hybrid/vector later.
+**S83** | [Gateway Lite](S83-Gateway-Lite.md) | 📝 Draft | YARP-like microservice gateway (not full APIM).
+**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
+**S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
+**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 📝 Draft | Flutter-inspired DSL; VCL/FMX/Skia/Web renderers.
+
 ---
 
 ## 🔍 Project Status & Roadmap
-For a high-level view of all roadmap items and their current waves, see the [Master Roadmap](../ROADMAP.md).
+For a high-level view of all roadmap items and their current waves, see the [Master Roadmap](../ROADMAP.md) and [Evolution 2026+](../roadmap/EVOLUTION_2026.md).
 
 ---
 
@@ -90,4 +106,4 @@ For a high-level view of all roadmap items and their current waves, see the [Mas
 5. **Finalized**: Feature delivered and documented in the Book.
 
 ---
-*Last update: November 2026*
+*Last update: 2026-11-15 (evolution drafts S78–S86)*

@@ -49,6 +49,11 @@ contains
   Dext.Net.Redis in '..\..\Sources\Net\Dext.Net.Redis.pas',
   Dext.Net.Security in '..\..\Sources\Net\Dext.Net.Security.pas',
   Dext.Net.Security.OpenSSL in '..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas',
-  Dext.Net.Download in '..\..\Sources\Net\Dext.Net.Download.pas';
+  Dext.Net.Download in '..\..\Sources\Net\Dext.Net.Download.pas',
+  Dext.Cloud.Storage in '..\..\Sources\Cloud\Dext.Cloud.Storage.pas',
+  Dext.Cloud.Aws.SigV4 in '..\..\Sources\Cloud\Dext.Cloud.Aws.SigV4.pas',
+  Dext.Cloud.Storage.S3 in '..\..\Sources\Cloud\Dext.Cloud.Storage.S3.pas',
+  Dext.Cloud.Storage.Extensions in '..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas',
+  Dext.Cloud in '..\..\Sources\Cloud\Dext.Cloud.pas';
 
 end.

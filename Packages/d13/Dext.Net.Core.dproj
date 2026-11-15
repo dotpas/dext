@@ -109,6 +109,11 @@
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Security.pas"/>
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas"/>
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Download.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Aws.SigV4.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.S3.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

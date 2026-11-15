@@ -1,0 +1,74 @@
+# Armazenamento de Objetos na Nuvem (S53)
+
+O Dext expõe uma API neutra de object storage (`IDextStorageProvider`) com implementação S3-compatível (AWS S3, MinIO, DigitalOcean Spaces, Linode Objects, Cloudflare R2, OCI). As requisições são assinadas com **AWS Signature Version 4** nativo e enviadas via `TRestClient`.
+
+## Import
+
+```pascal
+uses
+  Dext.Cloud;  // contratos, provider S3, helpers de DI
+```
+
+Pacote: **Dext.Net.Core** (units em `Sources/Cloud`).
+
+## Configuração
+
+```pascal
+var
+  Config: TDextS3Config;
+begin
+  Config := TDextS3Config.ForAws(AccessKey, SecretKey, 'sa-east-1');
+  // MinIO path-style:
+  // Config := TDextS3Config.ForMinIO(AccessKey, SecretKey, 'localhost:9000', False);
+end;
+```
+
+| Campo | Significado |
+|-------|-------------|
+| `AccessKey` / `SecretKey` | Credenciais |
+| `Region` | ex.: `us-east-1` |
+| `Endpoint` | Host sem scheme (ou URL; o scheme é removido) |
+| `UsePathStyle` | `True` para estilo MinIO/Spaces `/bucket/key` |
+| `UseSSL` | HTTPS quando `True` |
+
+## Injeção de dependência
+
+```pascal
+Services.UseS3(AccessKey, SecretKey, 'sa-east-1');
+// ou
+Services.UseMinIO(AccessKey, SecretKey, 'localhost:9000');
+// ou
+Services.AddS3Storage(
+  procedure(var Config: TDextS3Config)
+  begin
+    Config := TDextS3Config.ForAws(AccessKey, SecretKey, 'sa-east-1');
+  end);
+```
+
+Resolva `IDextStorageProvider` e use:
+
+```pascal
+Storage.UploadAsync('notas', '2026/nfe-1.xml', Stream, 'application/xml').Await;
+Storage.DownloadAsync('notas', '2026/nfe-1.xml', OutStream).Await;
+Storage.DeleteAsync('notas', '2026/nfe-1.xml').Await;
+Objects := Storage.ListObjectsAsync('notas', '2026/').Await;
+Url := Storage.GetPresignedUrl('notas', '2026/nfe-1.xml', 15);
+```
+
+A superfície async é o `TAsyncBuilder<T>` do Dext (`Await`, `Start`, `ThenBy`).
+
+## Capacidades (MVP)
+
+- Upload (PUT), Download (GET), Delete, ListObjectsV2, URL pré-assinada GET
+- Endereçamento path-style e virtual-hosted
+- Cabeçalho Authorization SigV4 + presign por query string
+
+## Fora deste MVP
+
+- Provider Azure Blob
+- Multipart upload para objetos multi-GB
+- Filas / e-mail / document DB (backlog S53 e EVOLUTION_2026)
+
+## Spec
+
+[S53 — Cloud Object Storage](../../Specs/S53-Storage-ObjectStorage.md)

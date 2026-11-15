@@ -123,6 +123,7 @@
 - [REST Client](12-networking/rest-client.md) - Fluent HTTP Client
 - [TCP/UDP Sockets](12-networking/low-level-sockets.md) - Low-level networking and connection handling
 - [MQTT Client & Broker](12-networking/mqtt.md) - Pub/sub message routing and MQTT protocol
+- [Cloud Object Storage (S53)](12-networking/cloud-object-storage.md) ⭐ **NEW** - S3-compatible storage (`IDextStorageProvider`)
 
 #### [13. AI Assistants & MCP](13-ai-assistants/README.md) ⭐ NEW
 

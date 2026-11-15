@@ -1,11 +1,12 @@
 # 📑 S53: Cloud Object Storage & Essential Services Specification
 
-**Status:** 📝 Draft  
+**Status:** 🟡 Implementing (MVP Phase 1)  
 **Owner:** Cesar Romero & Engineering Team  
 **Reviewers:** Architecture Team, Community  
 **Created:** 2026-07-08  
-**Last Updated:** 2026-07-08  
-**Dependencies:** S20 (Fluent REST & HTTP Engine)
+**Last Updated:** 2026-11-15  
+**Dependencies:** S20 (Fluent REST & HTTP Engine)  
+**Branch:** `feature/cloud-object-storage`
 
 ---
 
@@ -132,12 +133,45 @@ The following abstractions are planned for future waves:
 
 ---
 
-## 5. Verification Plan
+## 5. Implementation status (2026-11-15)
+
+### Delivered (MVP)
+| Unit | Role |
+|------|------|
+| `Sources/Cloud/Dext.Cloud.Storage.pas` | `IDextStorageProvider`, `TDextS3Config`, exceptions |
+| `Sources/Cloud/Dext.Cloud.Aws.SigV4.pas` | SigV4 sign + presign |
+| `Sources/Cloud/Dext.Cloud.Storage.S3.pas` | S3-compatible provider |
+| `Sources/Cloud/Dext.Cloud.Storage.Extensions.pas` | `AddS3Storage` / `UseS3` / `UseMinIO` on `TDextServices` |
+| `Tests/Cloud/Dext.Cloud.SigV4.Tests.*` | SigV4 + config unit tests |
+
+API note: async surface uses Dext `TAsyncBuilder<T>` (Await/Start/ThenBy), not `ITask<T>` from the original sketch.
+
+```pascal
+Services.UseS3(AccessKey, SecretKey, 'sa-east-1');
+// or
+Services.UseMinIO(AccessKey, SecretKey, 'localhost:9000');
+// or
+Services.AddS3Storage(
+  procedure(var C: TDextS3Config)
+  begin
+    C := TDextS3Config.ForAws('AKIA…', 'secret', 'sa-east-1');
+  end);
+
+Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
+```
+
+### Still open
+- [ ] MinIO container integration tests
+- [ ] Azure Blob provider (Phase 2)
+- [ ] Queues / Email / Document DB backlog interfaces
+- [ ] Package sync for Delphi versions other than d13 (d12+ recommended next)
+
+## 6. Verification Plan
 
 ### Automated Tests
-- Mock integration tests validating AWS Signature V4 generator.
-- Local integration tests using MinIO container.
-- Oracle Cloud OCI Object Storage compatibility tests.
+- [x] Unit tests validating AWS Signature V4 generator (`Tests/Cloud`).
+- [ ] Local integration tests using MinIO container.
+- [ ] Oracle Cloud OCI Object Storage compatibility tests.
 
 ### Manual Verification
 - Benchmarking upload speeds of bulk files (fiscal PDFs/XMLs) comparing Dext 

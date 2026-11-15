@@ -1,11 +1,11 @@
 ---
 name: dext-networking
-description: Make HTTP, REST, TCP, UDP, MQTT, and Redis connections from Delphi using the Dext NET client/server stack. Use when implementing low-level socket communication, custom protocols, MQTT messaging, or Redis caching/PubSub.
+description: Make HTTP, REST, TCP, UDP, MQTT, Redis, and S3-compatible cloud object storage connections from Delphi using the Dext NET/Cloud stack. Use when implementing sockets, MQTT, Redis, or S3/MinIO/Spaces uploads.
 ---
 
-# Dext Networking (REST, Sockets, MQTT, and Redis)
+# Dext Networking (REST, Sockets, MQTT, Redis, Cloud Storage)
 
-Fluent REST client, high-performance low-level TCP/UDP sockets, native MQTT v3.1.1 messaging, and native Redis client.
+Fluent REST client, high-performance low-level TCP/UDP sockets, native MQTT v3.1.1 messaging, native Redis client, and S3-compatible object storage (`Dext.Cloud`).
 
 ## Core Import
 
@@ -324,6 +324,25 @@ uses Dext.Caching.Redis;
 // Register Redis Cache in App Builder
 App.UseRedisCache('127.0.0.1', 6379, 'password_if_any', 0 { database }, 60 { duration seconds });
 ```
+
+---
+
+## Cloud Object Storage (S53)
+
+```pascal
+uses Dext.Cloud;
+
+Services.UseS3(AccessKey, SecretKey, 'sa-east-1');
+// Services.UseMinIO(AccessKey, SecretKey, 'localhost:9000');
+
+// IDextStorageProvider from DI
+Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
+Url := Storage.GetPresignedUrl('bucket', 'path/file.pdf', 15);
+```
+
+- Prefer `Dext.Cloud` umbrella unit for apps.
+- Do **not** use System.Generics.Collections in new Cloud code — use `Dext.Collections`.
+- Spec: `Docs/Specs/S53-Storage-ObjectStorage.md`. Book: `Docs/Book/12-networking/cloud-object-storage.md`.
 
 ---
 

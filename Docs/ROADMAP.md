@@ -79,11 +79,27 @@ Status | Task | Spec | Description
 ✅ | **Net-Advanced & Native TLS** | [S43](Specs/S43-Net-Advanced.md) | Unified TLS abstraction, http.sys HTTPS, OpenSSL 3.x, dev-certs CLI, and fluent TRestClient SSL validation.
 
 ## 🔮 Future / Post-V1
-- [ ] **OData Support**: Full OData query support.
-- [ ] **GraphQL**: Native layer for data graphs.
-- [ ] **Microservices Mesh**: Service discovery and native Load Balancing.
-- [ ] **SOCKS5 Proxy Support**: [S52](Specs/S52-Net-Proxy-Socks5.md) client tunnels, Socks over TLS, and SOCKS5 server backlog.
-- [ ] **Cloud Object Storage & Services**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-Compatible storage (AWS, OCI, MinIO) and cloud integrations backlog (Queues, Email, Document DBs).
+
+> **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
+
+### Wave A–C bets (draft specs)
+- [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) local APM UI (CodeSite/Datadog-like) on S03/S24/S27.
+- [x] **Cloud Object Storage (S53 MVP)**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-compatible (`Sources/Cloud`, SigV4, `UseS3`/`UseMinIO`) — queues/email/Azure Blob still open.
+- [ ] **AWS Lambda custom runtime**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` bootstrap + CLI.
+- [ ] **Dext.Mongo / Atlas**: [S81](Specs/S81-Dext-Mongo.md) document API (not SQL dialect).
+- [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
+- [ ] **AddDextAI project DX**: [S79](Specs/S79-AddDextAI.md).
+- [ ] **Unified Full-Text Search**: [S82](Specs/S82-Dext-Search.md) multi-dialect + FTS5 fallback + hybrid later.
+
+### Wave E / platform
+- [ ] **Gateway Lite**: [S83](Specs/S83-Gateway-Lite.md) YARP-like (not full APIM).
+- [ ] **OData on DataAPI**: [S84](Specs/S84-OData-DataAPI.md) before GraphQL.
+- [ ] **GraphQL**: Thin/native layer only with proven demand.
+- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) VCL/FMX/Skia/Web inside `Dext.UI`.
+- [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
+- [ ] **Aspire AppHost / Testcontainers-like**: see [cloud-roadmap.md](roadmap/cloud-roadmap.md).
+- [ ] **Microservices Mesh**: Service discovery and native load balancing (beyond Gateway Lite).
+- [ ] **SOCKS5 Proxy Support**: [S52](Specs/S52-Net-Proxy-Socks5.md).
 
 ---
 
@@ -152,13 +168,27 @@ Status | Tarefa | Spec | Descrição
 ✅ | **Model Context Protocol (MCP)** | [S23](Specs/S23-Http-Streamable-HTMX.md) | Integração nativa do servidor MCP v2025-03-26 com API builder e suporte a HTTP.sys.
 
 ## 🔮 Futuro / Pós-V1
-- [ ] **Suporte a OData**: Suporte completo a queries OData.
-- [ ] **GraphQL**: Camada nativa para exposição de grafos de dados.
-- [ ] **Microservices Mesh**: Service discovery e Load Balancing nativo.
-- [ ] **Proxy SOCKS5**: [S52](Specs/S52-Net-Proxy-Socks5.md) suporte a túneis de cliente, Socks over TLS e servidor SOCKS5.
-- [ ] **Cloud Object Storage & Serviços**: [S53](Specs/S53-Storage-ObjectStorage.md) armazenamento S3-Compatível (AWS, OCI, MinIO) e backlog de integrações cloud (Filas, E-mail, Document DBs).
 
-- UI Nativo com Skia
+> **Plano vivo:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — ondas A–E, decisões (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
+
+### Apostas ondas A–C (specs draft)
+- [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) APM local (estilo CodeSite/Datadog) sobre S03/S24/S27.
+- [ ] **Cloud Object Storage & Serviços**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-compatível + filas/e-mail/secrets.
+- [ ] **AWS Lambda custom runtime**: [S80](Specs/S80-Dext-Lambda.md) bootstrap `provided.al2023` + CLI.
+- [ ] **Dext.Mongo / Atlas**: [S81](Specs/S81-Dext-Mongo.md) API documental (não dialeto SQL).
+- [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
+- [ ] **AddDextAI (DX de projeto)**: [S79](Specs/S79-AddDextAI.md).
+- [ ] **Full-Text Search unificado**: [S82](Specs/S82-Dext-Search.md) multi-dialeto + fallback FTS5 + hybrid depois.
+
+### Onda E / plataforma
+- [ ] **Gateway Lite**: [S83](Specs/S83-Gateway-Lite.md) estilo YARP (não APIM completo).
+- [ ] **OData no DataAPI**: [S84](Specs/S84-OData-DataAPI.md) antes de GraphQL.
+- [ ] **GraphQL**: camada thin só com demanda comprovada.
+- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) VCL/FMX/Skia/Web dentro de `Dext.UI`.
+- [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
+- [ ] **Aspire AppHost / Testcontainers-like**: ver [cloud-roadmap.md](roadmap/cloud-roadmap.md).
+- [ ] **Microservices Mesh**: discovery e load balancing (além do Gateway Lite).
+- [ ] **Proxy SOCKS5**: [S52](Specs/S52-Net-Proxy-Socks5.md).
 
 ---
-*Last update: July 2026*
+*Last update: November 2026*
