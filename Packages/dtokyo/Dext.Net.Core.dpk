@@ -1,4 +1,4 @@
-﻿package Dext.Net.Core;
+package Dext.Net.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -49,6 +49,9 @@ contains
   Dext.Net.Redis in '..\..\Sources\Net\Dext.Net.Redis.pas',
   Dext.Net.Security in '..\..\Sources\Net\Dext.Net.Security.pas',
   Dext.Net.Security.OpenSSL in '..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas',
-  Dext.Net.Download in '..\..\Sources\Net\Dext.Net.Download.pas';
+  Dext.Net.Download in '..\..\Sources\Net\Dext.Net.Download.pas',
+  Dext.Lambda.Runtime in '..\..\Sources\Lambda\Dext.Lambda.Runtime.pas',
+  Dext.Lambda.Events in '..\..\Sources\Lambda\Dext.Lambda.Events.pas',
+  Dext.Lambda in '..\..\Sources\Lambda\Dext.Lambda.pas';
 
 end.

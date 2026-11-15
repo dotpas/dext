@@ -551,6 +551,12 @@ Oferece controle de alterações distribuído e descompressão de rede.
 
 ## 5. Networking
 
+### 5.0 AWS Lambda Custom Runtime (`Dext.Lambda`, S80)
+- **`TLambdaRuntime.Run`** — Faz polling na Runtime API (`AWS_LAMBDA_RUNTIME_API` / `provided.al2023`), invoca um `TLambdaHandler` e posta `/response` ou `/error`.
+- **`THttpLambdaRuntimeClient` / `TInMemoryLambdaRuntimeClient`** — Transporte HTTP de produção e fake em memória para testes.
+- **`TApiGatewayAdapter`** — Parse de eventos Function URL / HTTP API v2 e resposta proxy JSON; `WrapHttp` liga ao loop do runtime.
+- **Telemetry** — Span `Lambda.Invoke` por invocação via `TTracer`.
+
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consumo de APIs sem componentes visuais. Métodos: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
 - **Factory de Requisições REST Fluente** — Padrão de agrupamento usando `Client.Request.Get('/path')` para isolar o modo de planejamento/builder, evitando o inchaço de escopo na raiz do cliente e limitações de tipo de retorno (Issue #119).

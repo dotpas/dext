@@ -123,6 +123,7 @@
 - [REST Client](12-networking/rest-client.md) - Fluent HTTP Client
 - [TCP/UDP Sockets](12-networking/low-level-sockets.md) - Low-level networking and connection handling
 - [MQTT Client & Broker](12-networking/mqtt.md) - Pub/sub message routing and MQTT protocol
+- [AWS Lambda](12-networking/lambda.md) ⭐ **NEW** - Custom runtime (`provided.al2023`) + Function URL adapter
 
 #### [13. AI Assistants & MCP](13-ai-assistants/README.md) ⭐ NEW
 

@@ -540,6 +540,12 @@ Exposes delta-tracking mechanisms and transport decompression.
 
 ## 5. Networking
 
+### 5.0 AWS Lambda Custom Runtime (`Dext.Lambda`, S80)
+- **`TLambdaRuntime.Run`** — Polls the Lambda Runtime API (`AWS_LAMBDA_RUNTIME_API` / `provided.al2023`), invokes a `TLambdaHandler`, and posts `/response` or `/error`.
+- **`THttpLambdaRuntimeClient` / `TInMemoryLambdaRuntimeClient`** — Production HTTP transport and in-memory fake for unit tests.
+- **`TApiGatewayAdapter`** — Parses Function URL / HTTP API v2 events and builds proxy JSON responses; `WrapHttp` bridges to the runtime loop.
+- **Telemetry** — `Lambda.Invoke` span per invocation via `TTracer`.
+
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
 - **Fluent REST Request Factory** — Grouping pattern using `Client.Request.Get('/path')` to isolate request building, avoiding root-level client scope bloat and return type limitations (Issue #119).

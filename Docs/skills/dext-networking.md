@@ -357,6 +357,28 @@ Supported generated shapes include native scalars, `string`, `TBytes`, `TGUID`, 
 
 ---
 
+## AWS Lambda Custom Runtime (S80)
+
+```pascal
+uses Dext.Lambda;
+
+TLambdaRuntime.Run(
+  function(const Payload: string; const Ctx: TLambdaContext): string
+  begin
+    Result := '{"ok":true}';
+  end);
+
+// Function URL / HTTP API
+TLambdaRuntime.Run(
+  TApiGatewayAdapter.WrapHttp(
+    function(const Req: TApiGatewayRequest): string
+    begin
+      Result := TApiGatewayAdapter.Response(200, '{"hello":"world"}');
+    end));
+```
+
+Compile Linux 64-bit as `bootstrap`, zip at package root, runtime `provided.al2023`. Tests: `TInMemoryLambdaRuntimeClient`.
+
 ## Native TLS/SSL Architecture (`Dext.Net.Security`)
 
 Unified SSL/TLS security subsystem across servers and clients.
