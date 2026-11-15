@@ -145,6 +145,23 @@ App.Builder.UseResponseCache(
 App.Builder.UseRedisCache('127.0.0.1', 6379, 'password_if_any', 0 { database }, 60 { duration });
 ```
 
+## Idempotency-Key (S85)
+
+Replay safe responses for duplicate POST/PUT/PATCH when the client sends `Idempotency-Key`.
+
+```pascal
+App.UseIdempotency;
+App.UseIdempotency(
+  procedure(var B: TIdempotencyBuilder)
+  begin
+    B.Store(TMemoryCacheStore.Create)
+     .DurationSeconds(86400)
+     .HeaderName('Idempotency-Key');
+  end);
+```
+
+Successful 2xx bodies are stored; a repeated key returns the first response with `Idempotency-Replayed: true`. Pair with the transactional outbox (`dext-orm-advanced`).
+
 ## Built-In Filters & Attributes
 
 Dext provides various routing and filter attributes out-of-the-box that can be applied to controllers or individual actions.

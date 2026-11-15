@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -146,6 +146,7 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Compression.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Logging.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Idempotency.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.StartupLock.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.ModelBinding.pas"/>

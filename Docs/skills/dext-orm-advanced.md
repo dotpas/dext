@@ -752,4 +752,22 @@ Db.Users.RemoveRange(UserArray);
 Db.SaveChanges;
 ```
 
+## Transactional Outbox (S85)
+
+Enqueue domain events in the **same** `SaveChanges` transaction, then relay asynchronously.
+
+```pascal
+uses Dext.Entity; // TOutbox, TOutboxInterceptor, TOutboxRelayService, IOutboxPublisher
+
+Db.AddInterceptor(TOutboxInterceptor.Create);
+Db.Orders.Add(Order);
+TOutbox.Enqueue(Db, 'OrderCreated', '{"id":1}');
+Db.SaveChanges;
+
+// Relay (hosted service or on demand)
+TOutbox.ProcessPending(Db, Publisher); // marks OutboxPublished / OutboxFailed
+```
+
+Pair with HTTP idempotency: `App.UseIdempotency` (see `dext-api-features`).
+
 

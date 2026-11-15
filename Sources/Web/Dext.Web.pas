@@ -59,6 +59,7 @@ uses
   Dext.RateLimiting,
   Dext.RateLimiting.Policy,
   Dext.Swagger.Middleware,
+  Dext.Web.Middleware.Idempotency,
   Dext.Web.Builder,
   Dext.Web.Cors,
   {$IFDEF DEXT_ENABLE_ENTITY}
@@ -294,6 +295,13 @@ type
   // Dext.Swagger.Middleware
   TSwaggerMiddleware = Dext.Swagger.Middleware.TSwaggerMiddleware;
   TSwaggerExtensions = Dext.Swagger.Middleware.TSwaggerExtensions;
+
+  // Dext.Web.Middleware.Idempotency (S85)
+  TIdempotencyOptions = Dext.Web.Middleware.Idempotency.TIdempotencyOptions;
+  TIdempotencyBuilder = Dext.Web.Middleware.Idempotency.TIdempotencyBuilder;
+  TIdempotencyBuilderProc = Dext.Web.Middleware.Idempotency.TIdempotencyBuilderProc;
+  TIdempotencyMiddleware = Dext.Web.Middleware.Idempotency.TIdempotencyMiddleware;
+  TIdempotencyExtensions = Dext.Web.Middleware.Idempotency.TIdempotencyExtensions;
 
   // Dext.Web.ApplicationBuilder.Extensions
   TApplicationBuilderExtensions = Dext.Web.ApplicationBuilder.Extensions.TApplicationBuilderExtensions;
@@ -828,6 +836,13 @@ type
     ///   Adds Swagger middleware to the application pipeline with default options.
     /// </summary>
     function UseSwagger: TAppBuilder; overload;
+
+    /// <summary>
+    ///   Enables Idempotency-Key replay for POST/PUT/PATCH (S85).
+    /// </summary>
+    function UseIdempotency: TAppBuilder; overload;
+    function UseIdempotency(const AOptions: TIdempotencyOptions): TAppBuilder; overload;
+    function UseIdempotency(AConfigurator: TIdempotencyBuilderProc): TAppBuilder; overload;
 
     /// <summary>
     ///   Adds Static Files middleware to the pipeline using the provided options.
@@ -1416,6 +1431,24 @@ end;
 function THttpAppBuilderHelper.UseSwagger: TAppBuilder;
 begin
   TSwaggerExtensions.UseSwagger(Self.Unwrap);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseIdempotency: TAppBuilder;
+begin
+  TIdempotencyExtensions.UseIdempotency(Self.Unwrap);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseIdempotency(const AOptions: TIdempotencyOptions): TAppBuilder;
+begin
+  TIdempotencyExtensions.UseIdempotency(Self.Unwrap, AOptions);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseIdempotency(AConfigurator: TIdempotencyBuilderProc): TAppBuilder;
+begin
+  TIdempotencyExtensions.UseIdempotency(Self.Unwrap, AConfigurator);
   Result := Self;
 end;
 

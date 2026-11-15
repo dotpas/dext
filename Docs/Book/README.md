@@ -71,6 +71,7 @@
 - [Migrations](05-orm/migrations.md) - Schema versioning
 - [Scaffolding](05-orm/scaffolding.md) - DB-first code generation
 - [Multi-Tenancy](05-orm/multi-tenancy.md) - Schema/DB/Column isolation
+- [Transactional Outbox](05-orm/transactional-outbox.md) ⭐ **NEW** - Same-TX events, relay, Idempotency-Key
 
 #### [6. Database as API](06-database-as-api/README.md)
 
