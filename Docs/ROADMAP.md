@@ -81,6 +81,7 @@ Status | Task | Spec | Description
 ## 🔮 Future / Post-V1
 - [ ] **OData Support**: Full OData query support.
 - [ ] **GraphQL**: Native layer for data graphs.
+- [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Path/host upstream proxy, per-route FixedWindow limits, trace id (JWT/aggregation/Redis limits deferred).
 - [ ] **Microservices Mesh**: Service discovery and native Load Balancing.
 - [ ] **SOCKS5 Proxy Support**: [S52](Specs/S52-Net-Proxy-Socks5.md) client tunnels, Socks over TLS, and SOCKS5 server backlog.
 - [ ] **Cloud Object Storage & Services**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-Compatible storage (AWS, OCI, MinIO) and cloud integrations backlog (Queues, Email, Document DBs).
@@ -154,6 +155,7 @@ Status | Tarefa | Spec | Descrição
 ## 🔮 Futuro / Pós-V1
 - [ ] **Suporte a OData**: Suporte completo a queries OData.
 - [ ] **GraphQL**: Camada nativa para exposição de grafos de dados.
+- [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Proxy path/host para upstream, limites FixedWindow por rota, trace id (JWT/agregação/limites Redis adiados).
 - [ ] **Microservices Mesh**: Service discovery e Load Balancing nativo.
 - [ ] **Proxy SOCKS5**: [S52](Specs/S52-Net-Proxy-Socks5.md) suporte a túneis de cliente, Socks over TLS e servidor SOCKS5.
 - [ ] **Cloud Object Storage & Serviços**: [S53](Specs/S53-Storage-ObjectStorage.md) armazenamento S3-Compatível (AWS, OCI, MinIO) e backlog de integrações cloud (Filas, E-mail, Document DBs).

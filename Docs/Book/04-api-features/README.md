@@ -12,6 +12,7 @@ Essential features for building production-ready APIs.
 6. [Response Caching](cache.md) - Cache headers & strategies
 7. [Health Checks](health-checks.md) - Monitoring endpoints
 8. [Validation](validation.md) - Dynamic & type-safe request validation
+9. [Gateway Lite](gateway-lite.md) - Path/host proxy to upstreams (S83)
 
 ## Quick Examples
 

@@ -18,7 +18,7 @@ Focused instruction packages for writing correct, idiomatic **Dext** (Delphi mod
 | **dext-testing** | `dext-testing.md` | Unit tests, `Mock<T>`, fluent assertions (`Should`), `[TestFixture]`, snapshot testing, Test Explorer install, Win64x coverage |
 | **dext-collections** | `dext-collections.md` | `IList<T>`, `TCollections`, LINQ operations, ownership semantics, `IChannel<T>` |
 | **dext-json** | `dext-json.md` | JSON serialization (`TDextJson`), custom settings, DOM traversal, S54 direct codec plan behavior |
-| **dext-api-features** | `dext-api-features.md` | Middleware, CORS, rate limiting, response caching, health checks, OpenAPI/Swagger, static files, compression |
+| **dext-api-features** | `dext-api-features.md` | Middleware, CORS, rate limiting, Gateway Lite, response caching, health checks, OpenAPI/Swagger, static files, compression |
 | **dext-validation** | `dext-validation.md` | Attribute-based validation, TAbstractValidator<T>, strongly-typed smart property validation, regex patterns, model binding auto-validation |
 | **dext-background** | `dext-background.md` | Background workers (`IHostedService`), configuration (`IConfiguration`, Options pattern), async tasks (`TAsyncTask`) |
 | **dext-networking** | `dext-networking.md` | REST client, async HTTP, gRPC/protobuf, S54 direct/generated codecs, typed responses, connection pooling |

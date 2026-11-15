@@ -61,6 +61,7 @@ uses
   Dext.Swagger.Middleware,
   Dext.Web.Builder,
   Dext.Web.Cors,
+  Dext.Web.Gateway,
   {$IFDEF DEXT_ENABLE_ENTITY}
   Dext.Web.DataApi,
   {$ENDIF}
@@ -326,6 +327,18 @@ type
   TCorsBuilder = Dext.Web.Cors.TCorsBuilder;
   TApplicationBuilderCorsExtensions = Dext.Web.Cors.TApplicationBuilderCorsExtensions;
   TCorsOptionsHelper = Dext.Web.Cors.TCorsOptionsHelper;
+
+  // Dext.Web.Gateway (S83 Gateway Lite)
+  TGatewayUpstreamResponse = Dext.Web.Gateway.TGatewayUpstreamResponse;
+  IGatewayUpstream = Dext.Web.Gateway.IGatewayUpstream;
+  TGatewayRoute = Dext.Web.Gateway.TGatewayRoute;
+  TGatewayOptions = Dext.Web.Gateway.TGatewayOptions;
+  TGatewayBuilder = Dext.Web.Gateway.TGatewayBuilder;
+  TGatewayBuilderProc = Dext.Web.Gateway.TGatewayBuilderProc;
+  TMemoryGatewayUpstream = Dext.Web.Gateway.TMemoryGatewayUpstream;
+  THttpGatewayUpstream = Dext.Web.Gateway.THttpGatewayUpstream;
+  TGatewayMiddleware = Dext.Web.Gateway.TGatewayMiddleware;
+  TGatewayExtensions = Dext.Web.Gateway.TGatewayExtensions;
 
   // Dext.Web.DataApi
   TApiMethod = Dext.Web.DataApi.TApiMethod;
@@ -925,6 +938,14 @@ type
     // 🚦 Rate Limiting
     // -------------------------------------------------------------------------
     function UseRateLimiting(const APolicy: TRateLimitPolicy): TAppBuilder; overload;
+
+    // -------------------------------------------------------------------------
+    // 🧭 Gateway Lite (path/host → upstream)
+    // -------------------------------------------------------------------------
+    /// <summary>Registers Gateway Lite middleware with pre-built options.</summary>
+    function UseGateway(const AOptions: TGatewayOptions): TAppBuilder; overload;
+    /// <summary>Registers Gateway Lite via fluent <see cref="TGatewayBuilder"/>.</summary>
+    function UseGateway(AConfigurator: TGatewayBuilderProc): TAppBuilder; overload;
 
     // -------------------------------------------------------------------------
     // 💾 Response Caching
@@ -1560,6 +1581,18 @@ end;
 function THttpAppBuilderHelper.UseRateLimiting(const APolicy: TRateLimitPolicy): TAppBuilder;
 begin
   TApplicationBuilderRateLimitExtensions.UseRateLimiting(Self.Unwrap, APolicy);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseGateway(const AOptions: TGatewayOptions): TAppBuilder;
+begin
+  TGatewayExtensions.UseGateway(Self.Unwrap, AOptions);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseGateway(AConfigurator: TGatewayBuilderProc): TAppBuilder;
+begin
+  TGatewayExtensions.UseGateway(Self.Unwrap, AConfigurator);
   Result := Self;
 end;
 

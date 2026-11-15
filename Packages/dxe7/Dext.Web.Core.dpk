@@ -1,4 +1,4 @@
-﻿package Dext.Web.Core;
+package Dext.Web.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -77,6 +77,7 @@ contains
   Dext.Web.Controllers in '..\..\Sources\Web\Dext.Web.Controllers.pas',
   Dext.Web.ControllerScanner in '..\..\Sources\Web\Dext.Web.ControllerScanner.pas',
   Dext.Web.Cors in '..\..\Sources\Web\Dext.Web.Cors.pas',
+  Dext.Web.Gateway in '..\..\Sources\Web\Dext.Web.Gateway.pas',
   Dext.Web.DataApi in '..\..\Sources\Web\Dext.Web.DataApi.pas',
   Dext.Web.DataApi.Resolver in '..\..\Sources\Web\Dext.Web.DataApi.Resolver.pas',
   Dext.Web.DataApi.Utils in '..\..\Sources\Web\Dext.Web.DataApi.Utils.pas',

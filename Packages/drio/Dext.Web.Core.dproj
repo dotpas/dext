@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -126,6 +126,7 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Controllers.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.ControllerScanner.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Cors.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.Gateway.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.Resolver.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.Utils.pas"/>

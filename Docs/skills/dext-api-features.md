@@ -1,6 +1,6 @@
 ---
 name: dext-api-features
-description: Configure cross-cutting API features in Dext — CORS, rate limiting, response caching, health checks, OpenAPI/Swagger, and custom middleware. Use when setting up the HTTP pipeline, protecting endpoints, or documenting APIs.
+description: Configure cross-cutting API features in Dext — CORS, rate limiting, Gateway Lite, response caching, health checks, OpenAPI/Swagger, and custom middleware. Use when setting up the HTTP pipeline, protecting endpoints, or documenting APIs.
 ---
 
 # Dext API Features
@@ -116,6 +116,24 @@ App.Builder.UseRateLimiting(
 
 Exceeded requests return `429 Too Many Requests` with headers:
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
+
+## Gateway Lite (S83)
+
+```pascal
+App.UseGateway(
+  procedure(var Builder: TGatewayBuilder)
+  begin
+    Builder
+      .Map('orders', '/orders', 'http://orders.local:8081', 100, 60)
+      .Map('catalog', '/catalog', 'http://catalog.local:8082')
+      .TraceHeader('X-Trace-Id');
+  end);
+```
+
+- Matched path prefix is stripped; remainder is appended to the upstream base URL.
+- Unmatched paths call `Next`.
+- Per-route FixedWindow when `PermitLimit > 0`.
+- Inject `TMemoryGatewayUpstream` via `.Upstream(...)` in tests.
 
 ## Response Caching
 

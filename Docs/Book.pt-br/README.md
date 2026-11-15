@@ -46,6 +46,7 @@
 - [CORS](04-recursos-api/cors.md) - Requisições cross-origin
 - [Cache de Resposta](04-recursos-api/cache.md) - Headers de cache
 - [Health Checks](04-recursos-api/health-checks.md) - Endpoint `/health`
+- [Gateway Lite](04-recursos-api/gateway-lite.md) - Proxy path/host para upstream (S83)
 
 ---
 
