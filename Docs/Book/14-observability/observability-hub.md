@@ -43,6 +43,25 @@ The UI shows Copy as cURL (HTTP) and Copy as SQL when the payload carries those 
 - If you never call `UseDextObservability` (or `Enabled=False`), no observer is subscribed → near-zero overhead.
 - When the hub is on, events are copied into a fixed ring (`TInProcessTelemetryBuffer`). That path allocates strings for the dashboard; it is a DEBUG/local tool, not the production hot path.
 
+## `[Trace]` on business methods
+
+Mark interface methods (or the type) and register with a Trace proxy:
+
+```pascal
+type
+  {$M+}
+  IOrderService = interface
+    ['{...}']
+    [Trace]
+    function PlaceOrder(const AId: string): string;
+  end;
+
+// In ConfigureServices:
+Services.AddTracedSingleton<IOrderService, TOrderService>;
+```
+
+Requires `uses Dext.Logging.Tracing.DI` (or `Dext`) so the `TDextServices` helper is in scope. Spans only fire when telemetry is active (e.g. after `UseDextObservability`). On exception the span status is `Error` and `data.stack` carries a symbolized stack when a MAP file is available.
+
 ## Relation to Sidecar
 
 | Mode | How |

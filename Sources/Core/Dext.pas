@@ -59,6 +59,9 @@ uses
   Dext.Logging.Console,
   Dext.Logging.Extensions,
   Dext.Logging.Observability.Hub,
+  Dext.Logging.Tracing.Attributes,
+  Dext.Logging.Tracing.Interceptor,
+  Dext.Logging.Tracing.DI,
   Dext.Logging.RingBuffer,
   Dext.Logging,
   Dext.Mapper,
@@ -362,6 +365,10 @@ type
   TBufferedTelemetryEvent = Dext.Logging.Observability.Hub.TBufferedTelemetryEvent;
   IObservabilityHubBuffer = Dext.Logging.Observability.Hub.IObservabilityHubBuffer;
   TInProcessTelemetryBuffer = Dext.Logging.Observability.Hub.TInProcessTelemetryBuffer;
+
+  // Dext.Logging.Tracing.Attributes / Interceptor (S78)
+  TraceAttribute = Dext.Logging.Tracing.Attributes.TraceAttribute;
+  TTraceInterceptor = Dext.Logging.Tracing.Interceptor.TTraceInterceptor;
 
   // Dext.Mapper
   TMemberMapping = Dext.Mapper.TMemberMapping;

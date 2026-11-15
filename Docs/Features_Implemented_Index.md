@@ -885,6 +885,7 @@ Dext is continuously validated by a massive testing infrastructure to ensure int
 - **In-app UI** — `GET /_dext/dashboard` with live stream, simple trace bars, inspector (Copy as cURL / SQL).
 - **Poll API** — `GET /_dext/api/events?since=N`, `POST /_dext/api/clear`.
 - **Cost** — Producers stay gated on `TDiagnosticSource.IsActive`; hub off ⇒ no observer subscribed.
+- **`[Trace]` / DI** — `TraceAttribute`, `TTraceInterceptor`, `AddTracedSingleton/Scoped/Transient`; error spans attach `data.stack` via `TStackTrace`.
 
 - **TDiagnosticSource (S03)** — Centralized event publisher based on JSON payloads, ensuring decoupling between producers (ORM, Web) and consumers. Observers intercept HTTP request lifecycle and SQL execution without coupling monitoring to business logic.
 - **Activity Tracking** — CorrelationId / activity tracking for debugging complex and distributed flows.

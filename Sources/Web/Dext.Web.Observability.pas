@@ -134,7 +134,8 @@ begin
     'return "<div class=\"bar\"><i style=\"width:"+w+"%\"></i><span>"+esc(e.name)+" · "+(e.durationMs||0)+"ms</span></div>";' +
     '}).join("")||"<div style=\"color:var(--muted);padding:8px\">No related spans</div>";' +
     'var curl=buildCurl(selected);var sql=extractSql(selected);' +
-    'inspector.textContent=JSON.stringify(selected,null,2)+(curl?"\n\n# Copy as cURL\n"+curl:"")+(sql?"\n\n-- Copy as SQL\n"+sql:"");}' +
+    'var stack=(selected.data&&(selected.data.stack||selected.data.exceptionStack))||"";' +
+    'inspector.textContent=JSON.stringify(selected,null,2)+(curl?"\n\n# Copy as cURL\n"+curl:"")+(sql?"\n\n-- Copy as SQL\n"+sql:"")+(stack?"\n\n# Stack\n"+stack:"");}' +
     'function render(){' +
     'stats.textContent=items.length+" events";' +
     'stream.innerHTML=items.slice().reverse().map(function(e){' +

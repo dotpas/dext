@@ -7,7 +7,10 @@ uses
   Dext.Testing,
   Dext.Testing.Fluent,
   Dext.Logging.Observability.Hub in '..\..\Sources\Core\Dext.Logging.Observability.Hub.pas',
-  Dext.Web.Observability.Tests in 'Dext.Web.Observability.Tests.pas';
+  Dext.Logging.Tracing.Attributes in '..\..\Sources\Core\Base\Dext.Logging.Tracing.Attributes.pas',
+  Dext.Logging.Tracing.Interceptor in '..\..\Sources\Core\Base\Dext.Logging.Tracing.Interceptor.pas',
+  Dext.Web.Observability.Tests in 'Dext.Web.Observability.Tests.pas',
+  Dext.Logging.Tracing.Interceptor.Tests in 'Dext.Logging.Tracing.Interceptor.Tests.pas';
 
 begin
   ReportMemoryLeaksOnShutdown := True;
@@ -15,7 +18,8 @@ begin
     RunTests(ConfigureTests
       .Verbose
       .RegisterFixtures([
-        TDextObservabilityHubTests
+        TDextObservabilityHubTests,
+        TDextTraceInterceptorTests
       ])
     );
   except

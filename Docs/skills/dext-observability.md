@@ -54,6 +54,27 @@ App.Builder.UseDextObservability(Options);
 | External desktop dashboard | Sidecar (`DEXT_SIDECAR_ENABLED=true`) |
 | Production export | `AddOpenTelemetry` / `AddSeq` |
 
+## `[Trace]` + DI
+
+```pascal
+uses Dext, Dext.Logging.Tracing.DI;
+
+type
+  {$M+}
+  IOrderService = interface
+    ['{...}']
+    [Trace] // or [Trace('Orders.Place', 'APP')]
+    function PlaceOrder(const AId: string): string;
+  end;
+
+Services.AddTracedSingleton<IOrderService, TOrderService>;
+// Also: AddTracedScoped / AddTracedTransient
+```
+
+- Attribute is always compiled; runtime is gated by `TDiagnosticSource.IsActive`.
+- On exception: span status `Error` + `data.stack` from `TStackTrace.Capture` (MAP symbols when available).
+- Manual wrap: `TProxy.CreateInterfaceWithTarget<ISvc>(Target, TTraceInterceptor.Create)`.
+
 ## Do not
 
 - Pull Sidecar Dashboard CLI/test routes into user apps.
