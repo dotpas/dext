@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -129,6 +129,7 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.Resolver.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.Utils.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.OData.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DCS.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Formatters.Interfaces.pas"/>

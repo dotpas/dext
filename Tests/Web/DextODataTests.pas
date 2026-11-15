@@ -1,0 +1,106 @@
+{***************************************************************************}
+{                                                                           }
+{           Dext Framework                                                  }
+{                                                                           }
+{           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
+{                                                                           }
+{***************************************************************************}
+unit DextODataTests;
+
+{$I Dext.inc}
+
+interface
+
+uses
+  System.SysUtils,
+  Dext.Assertions,
+  Dext.Testing,
+  Dext.Testing.Attributes,
+  Dext.Specifications.Base,
+  Dext.Specifications.Interfaces,
+  Dext.Web.DataApi.OData;
+
+type
+  [TestFixture('Dext DataAPI OData')]
+  TDextODataTests = class
+  public
+    [Test]
+    procedure FilterTranslator_MapsODataOperators;
+    [Test]
+    procedure TryApply_TopSkipOrderBySelectExpand;
+    [Test]
+    procedure TryApply_FilterBuildsExpression;
+    [Test]
+    procedure TryApply_IgnoresNonODataKeys;
+  end;
+
+implementation
+
+{ TDextODataTests }
+
+procedure TDextODataTests.FilterTranslator_MapsODataOperators;
+var
+  Legacy: string;
+begin
+  Legacy := TOdataFilterTranslator.ToLegacyFilter('Age eq 18 and Name eq ''Ada''');
+  Dext.Assertions.Should(Legacy.Contains('=')).BeTrue;
+  Dext.Assertions.Should(Legacy.ToUpper.Contains('AND')).BeTrue;
+  Dext.Assertions.Should(not Legacy.ToLower.Contains(' eq ')).BeTrue;
+end;
+
+procedure TDextODataTests.TryApply_TopSkipOrderBySelectExpand;
+var
+  Spec: ISpecification;
+  Orders: TArray<IOrderBy>;
+  Selected: TArray<string>;
+  Includes: TArray<string>;
+begin
+  Spec := TSpecification<TObject>.Create;
+
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('$top', '10', Spec, nil, 100)).BeTrue;
+  Dext.Assertions.Should(Spec.GetTake).Be(10);
+
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('$skip', '5', Spec, nil, 100)).BeTrue;
+  Dext.Assertions.Should(Spec.GetSkip).Be(5);
+
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('$orderby', 'Name desc, Age', Spec,
+    function(const AName: string): string
+    begin
+      Result := AName;
+    end, 100)).BeTrue;
+  Orders := Spec.GetOrderBy;
+  Dext.Assertions.Should(Length(Orders)).Be(2);
+  Dext.Assertions.Should(Orders[0].GetPropertyName).Be('Name');
+  Dext.Assertions.Should(Orders[0].GetAscending).BeFalse;
+  Dext.Assertions.Should(Orders[1].GetPropertyName).Be('Age');
+  Dext.Assertions.Should(Orders[1].GetAscending).BeTrue;
+
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('$select', 'Name,Age', Spec, nil, 100)).BeTrue;
+  Selected := Spec.GetSelectedColumns;
+  Dext.Assertions.Should(Length(Selected)).Be(2);
+
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('$expand', 'Orders', Spec, nil, 100)).BeTrue;
+  Includes := Spec.GetIncludes;
+  Dext.Assertions.Should(Length(Includes)).Be(1);
+  Dext.Assertions.Should(Includes[0]).Be('Orders');
+end;
+
+procedure TDextODataTests.TryApply_FilterBuildsExpression;
+var
+  Spec: ISpecification;
+begin
+  Spec := TSpecification<TObject>.Create;
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('$filter', 'Age gt 21', Spec, nil, 100)).BeTrue;
+  Dext.Assertions.Should(Spec.Expression <> nil).BeTrue;
+end;
+
+procedure TDextODataTests.TryApply_IgnoresNonODataKeys;
+var
+  Spec: ISpecification;
+begin
+  Spec := TSpecification<TObject>.Create;
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('age_gt', '21', Spec, nil, 100)).BeFalse;
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('_limit', '10', Spec, nil, 100)).BeFalse;
+end;
+
+end.

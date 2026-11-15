@@ -117,6 +117,15 @@ App.Builder.UseRateLimiting(
 Exceeded requests return `429 Too Many Requests` with headers:
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
 
+## OData on DataAPI (S84)
+
+```http
+GET /api/customers?$filter=Age gt 21&$orderby=Name desc&$top=20
+GET /api/customers?age_gt=21&_limit=20
+```
+
+OData keys and legacy filters coexist on the same list endpoint. `$count` is deferred.
+
 ## Response Caching
 
 ### Middleware Configuration (Memory Cache)

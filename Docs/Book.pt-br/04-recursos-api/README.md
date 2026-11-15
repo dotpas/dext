@@ -12,6 +12,7 @@ Recursos essenciais para construir APIs prontas para produção.
 6. [Response Caching](cache.md) - Cabeçalhos e estratégias de cache
 7. [Health Checks](health-checks.md) - Endpoints de monitoramento
 8. [Validação](validacao.md) - Validação dinâmica e fortemente tipada de requisições
+9. [OData no DataAPI](odata-dataapi.md) - `$filter` / `$orderby` / `$top` (S84)
 
 ## Exemplos Rápidos
 

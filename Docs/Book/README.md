@@ -54,6 +54,7 @@
 - [CORS](04-api-features/cors.md) - Cross-origin requests
 - [Response Caching](04-api-features/caching.md) - Cache headers
 - [Health Checks](04-api-features/health-checks.md) - `/health` endpoint
+- [OData on DataAPI](04-api-features/odata-dataapi.md) - `$filter` / `$orderby` / `$top` (S84)
 
 ---
 
