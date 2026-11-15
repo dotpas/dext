@@ -59,6 +59,7 @@ uses
   Dext.RateLimiting,
   Dext.RateLimiting.Policy,
   Dext.Swagger.Middleware,
+  Dext.Web.Observability,
   Dext.Web.Builder,
   Dext.Web.Cors,
   {$IFDEF DEXT_ENABLE_ENTITY}
@@ -294,6 +295,14 @@ type
   // Dext.Swagger.Middleware
   TSwaggerMiddleware = Dext.Swagger.Middleware.TSwaggerMiddleware;
   TSwaggerExtensions = Dext.Swagger.Middleware.TSwaggerExtensions;
+
+  // Dext.Web.Observability (S78)
+  TObservabilityHubOptions = Dext.Web.Observability.TObservabilityHubOptions;
+  TBufferedTelemetryEvent = Dext.Web.Observability.TBufferedTelemetryEvent;
+  IObservabilityHubBuffer = Dext.Web.Observability.IObservabilityHubBuffer;
+  TInProcessTelemetryBuffer = Dext.Web.Observability.TInProcessTelemetryBuffer;
+  TObservabilityMiddleware = Dext.Web.Observability.TObservabilityMiddleware;
+  TObservabilityExtensions = Dext.Web.Observability.TObservabilityExtensions;
 
   // Dext.Web.ApplicationBuilder.Extensions
   TApplicationBuilderExtensions = Dext.Web.ApplicationBuilder.Extensions.TApplicationBuilderExtensions;
@@ -828,6 +837,16 @@ type
     ///   Adds Swagger middleware to the application pipeline with default options.
     /// </summary>
     function UseSwagger: TAppBuilder; overload;
+
+    /// <summary>
+    ///   Enables the in-app Observability Hub at /_dext/dashboard (DEBUG-on by default).
+    /// </summary>
+    function UseDextObservability: TAppBuilder; overload;
+
+    /// <summary>
+    ///   Enables the in-app Observability Hub with explicit options.
+    /// </summary>
+    function UseDextObservability(const AOptions: TObservabilityHubOptions): TAppBuilder; overload;
 
     /// <summary>
     ///   Adds Static Files middleware to the pipeline using the provided options.
@@ -1416,6 +1435,18 @@ end;
 function THttpAppBuilderHelper.UseSwagger: TAppBuilder;
 begin
   TSwaggerExtensions.UseSwagger(Self.Unwrap);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseDextObservability: TAppBuilder;
+begin
+  TObservabilityExtensions.UseDextObservability(Self.Unwrap);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseDextObservability(const AOptions: TObservabilityHubOptions): TAppBuilder;
+begin
+  TObservabilityExtensions.UseDextObservability(Self.Unwrap, AOptions);
   Result := Self;
 end;
 

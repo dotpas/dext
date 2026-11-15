@@ -120,6 +120,12 @@
 - [Skills de IA](13-ai-assistants/README.md) - Instruções nativas para integração de IA
 - [Servidor MCP](15-mcp-server/README.md) - Implementação nativa do Model Context Protocol
 
+#### [14. Observabilidade](14-observability/observabilidade.md)
+
+- [Telemetria](14-observability/observabilidade.md) - `TDiagnosticSource`
+- [Logging](14-observability/logging.md) - `ILogger`, Seq, OTLP
+- [Observability Hub (S78)](14-observability/observability-hub.md) - `UseDextObservability` / `/_dext/dashboard`
+
 #### [16. Agentes de IA & Orquestração](16-ai-agents/README.md) ⭐ NOVO
 
 - Dext.AI.Agent - Loop ReAct de agente único (estilo LangChain)

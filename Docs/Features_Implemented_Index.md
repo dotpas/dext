@@ -879,6 +879,13 @@ Dext is continuously validated by a massive testing infrastructure to ensure int
 
 ## 14. Observability
 
+### 14.0 Observability Hub (S78)
+- **One-liner** — `App.Builder.UseDextObservability` (DEBUG on by default; no-op when `Enabled=False`).
+- **In-process ring** — `TInProcessTelemetryBuffer` / `IObservabilityHubBuffer` in `Dext.Logging.Observability.Hub`.
+- **In-app UI** — `GET /_dext/dashboard` with live stream, simple trace bars, inspector (Copy as cURL / SQL).
+- **Poll API** — `GET /_dext/api/events?since=N`, `POST /_dext/api/clear`.
+- **Cost** — Producers stay gated on `TDiagnosticSource.IsActive`; hub off ⇒ no observer subscribed.
+
 - **TDiagnosticSource (S03)** — Centralized event publisher based on JSON payloads, ensuring decoupling between producers (ORM, Web) and consumers. Observers intercept HTTP request lifecycle and SQL execution without coupling monitoring to business logic.
 - **Activity Tracking** — CorrelationId / activity tracking for debugging complex and distributed flows.
 - **Dext Sidecar (`DextSidecar.exe`)** — Sidecar native process for real-time file watching (`Dext.Services.FileWatcher.pas`), log streaming (`Dext.Sidecar.LogStreamer.pas`), embedded telemetry web server (`TSidecarServer`), and System Tray VCL interface (`Dext.Vcl.TrayIcon.pas`).

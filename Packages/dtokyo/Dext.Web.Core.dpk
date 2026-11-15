@@ -1,4 +1,4 @@
-﻿package Dext.Web.Core;
+package Dext.Web.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -72,6 +72,7 @@ contains
   Dext.RateLimiting in '..\..\Sources\Web\Dext.RateLimiting.pas',
   Dext.RateLimiting.Policy in '..\..\Sources\Web\Dext.RateLimiting.Policy.pas',
   Dext.Swagger.Middleware in '..\..\Sources\Web\Dext.Swagger.Middleware.pas',
+  Dext.Web.Observability in '..\..\Sources\Web\Dext.Web.Observability.pas',
   Dext.Web.ApplicationBuilder.Extensions in '..\..\Sources\Web\Dext.Web.ApplicationBuilder.Extensions.pas',
   Dext.Web.Builder in '..\..\Sources\Web\Dext.Web.Builder.pas',
   Dext.Web.Controllers in '..\..\Sources\Web\Dext.Web.Controllers.pas',

@@ -129,6 +129,12 @@
 - [AI Skills](13-ai-assistants/README.md) - Native AI integration skills
 - [MCP Server](15-mcp-server/README.md) - Model Context Protocol implementation
 
+#### [14. Observability](14-observability/telemetry.md)
+
+- [Telemetry & Live Tracing](14-observability/telemetry.md) - `TDiagnosticSource`
+- [Logging](14-observability/logging.md) - `ILogger`, Seq, OTLP
+- [Observability Hub (S78)](14-observability/observability-hub.md) - `UseDextObservability` / `/_dext/dashboard`
+
 #### [16. AI Agents & Orchestration](16-ai-agents/README.md) ⭐ NEW
 
 - Dext.AI.Agent - Single-agent ReAct loop (LangChain-style)

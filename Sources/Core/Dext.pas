@@ -58,6 +58,7 @@ uses
   Dext.Logging.Async,
   Dext.Logging.Console,
   Dext.Logging.Extensions,
+  Dext.Logging.Observability.Hub,
   Dext.Logging.RingBuffer,
   Dext.Logging,
   Dext.Mapper,
@@ -355,6 +356,12 @@ type
   // Dext.Logging.Extensions
   ILoggingBuilder = Dext.Logging.Extensions.ILoggingBuilder;
   TServiceCollectionLoggingExtensions = Dext.Logging.Extensions.TServiceCollectionLoggingExtensions;
+
+  // Dext.Logging.Observability.Hub (S78)
+  TObservabilityHubOptions = Dext.Logging.Observability.Hub.TObservabilityHubOptions;
+  TBufferedTelemetryEvent = Dext.Logging.Observability.Hub.TBufferedTelemetryEvent;
+  IObservabilityHubBuffer = Dext.Logging.Observability.Hub.IObservabilityHubBuffer;
+  TInProcessTelemetryBuffer = Dext.Logging.Observability.Hub.TInProcessTelemetryBuffer;
 
   // Dext.Mapper
   TMemberMapping = Dext.Mapper.TMemberMapping;

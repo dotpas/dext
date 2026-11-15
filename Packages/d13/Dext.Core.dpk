@@ -131,6 +131,7 @@ contains
   Dext.Text.Escaping in '..\..\Sources\Core\Base\Dext.Text.Escaping.pas',
   Dext.Logging.Extensions in '..\..\Sources\Core\Dext.Logging.Extensions.pas',
   Dext.Logging.Telemetry in '..\..\Sources\Core\Base\Dext.Logging.Telemetry.pas',
+  Dext.Logging.Observability.Hub in '..\..\Sources\Core\Dext.Logging.Observability.Hub.pas',
   Dext.Logging.Tracing in '..\..\Sources\Core\Base\Dext.Logging.Tracing.pas',
   Dext.Threading.Sync in '..\..\Sources\Core\Dext.Threading.Sync.pas',
   Dext.Threading.ProcessorGroups in '..\..\Sources\Core\Dext.Threading.ProcessorGroups.pas',

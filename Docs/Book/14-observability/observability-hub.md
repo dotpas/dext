@@ -1,0 +1,54 @@
+# Observability Hub (S78)
+
+The Observability Hub is an in-app live view of HTTP and SQL telemetry. It sits on top of `TDiagnosticSource` and does not replace production OTLP/Seq export.
+
+## Enable
+
+```pascal
+uses Dext.Web;
+
+begin
+  App.Builder
+    .UseDextObservability  // DEBUG builds: on by default
+    .MapGet('/', ...);
+end.
+```
+
+Or with explicit options:
+
+```pascal
+var Options := TObservabilityHubOptions.Default;
+Options.Enabled := True;
+Options.Capacity := 4096;
+Options.PathBase := '/_dext';
+
+App.Builder.UseDextObservability(Options);
+```
+
+Open `http://localhost:<port>/_dext/dashboard`.
+
+## What you get
+
+| Surface | Path | Role |
+| :--- | :--- | :--- |
+| Hub UI | `GET /_dext/dashboard` | Live stream, trace bars, inspector |
+| Events API | `GET /_dext/api/events?since=N` | JSON poll (`lastSequence` + `events`) |
+| Clear | `POST /_dext/api/clear` | Reset the in-process ring |
+
+The UI shows Copy as cURL (HTTP) and Copy as SQL when the payload carries those fields.
+
+## Cost model
+
+- Producers already gate on `TDiagnosticSource.Instance.IsActive`.
+- If you never call `UseDextObservability` (or `Enabled=False`), no observer is subscribed → near-zero overhead.
+- When the hub is on, events are copied into a fixed ring (`TInProcessTelemetryBuffer`). That path allocates strings for the dashboard; it is a DEBUG/local tool, not the production hot path.
+
+## Relation to Sidecar
+
+| Mode | How |
+| :--- | :--- |
+| In-app Hub (S78) | `App.UseDextObservability` → `/_dext/dashboard` |
+| Out-of-process Sidecar | `DEXT_SIDECAR_ENABLED=true` → DextSidecar on `:3030` |
+| Production APM | `AddOpenTelemetry` / Seq (S35) |
+
+Use the Hub while developing; keep OTLP for deployed environments.

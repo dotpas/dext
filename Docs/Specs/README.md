@@ -8,7 +8,7 @@ ID | Title | Status | Goal
 :---: | :--- | :---: | :---
 **S01** | [Advanced Scaffolding](S01-Advanced-Scaffolding.md) | ✅ Finalized | Automate the creation of Startups, Entities, and Endpoints using templates.
 **S02** | [Modernizer: gRPC & Protobuf](S02-Modernizer-gRPC.md) | ✅ Finalized | High-speed binary communication as a legacy replacement for DataSnap/RDW.
-**S03** | [Live Observability Dashboard](S03-Live-Observability.md) | ✅ Finalized | Real-time debugging of SQL, HTTP and Exceptions via Telemetry (Core done, UI next).
+**S03** | [Live Observability Dashboard](S03-Live-Observability.md) | ✅ Finalized | Real-time debugging of SQL, HTTP and Exceptions via Telemetry (Core done; in-app UI in S78).
 **S04** | [DataAPI Conventions](S04-DataApi-Conventions.md) | ✅ Finalized | Simplify REST endpoint exposure using attributes and global defaults.
 **S05** | [Advanced Tooling](S05-Advanced-Tooling.md) | 📝 Draft | IDE Wizards, Code-First Parsers (Pending), and TFDConnection Scaffolding (Implemented).
 **S06** | [Security & Identity](S06-Security-Identity.md) | ✅ Finalized | Native OAuth2, OpenID Connect, and JWT policy-based authorization.
@@ -74,6 +74,7 @@ ID | Title | Status | Goal
 **S68** | [Book Review Gaps — Framework Alignment](S68-Book-Review-Framework-Gaps.md) | ✅ P0+P1 Done | Executable P0+P1 delivered; P2 deferred to `Docs\Specs` S69–S74 (plus partial 415 helper).
 **S75** | [C++Builder Test Explorer](S75-CppBuilder-Test-Explorer.md) | 🟡 In review | Win64x line coverage via llvm-cov, coverage UI hidden on other `.cbproj` platforms, manual expert install. GetIt and a signed DLL are still open. Full C++ support is not announced.
 **S77** | [Async Logging Pipeline & Test Runner Hot Path](S77-Async-Logging-Pipeline.md) | ✅ Finalized | Sidecar off by default, Vyukov MPSC queue with event-based consumer, honoured minimum level, drop reporting, and cached test attributes in the runner.
+**S78** | [Observability Hub](S78-Observability-Hub.md) | 🟡 Implementing | In-app `/_dext/dashboard` + `UseDextObservability` MVP; Trace interceptor still open.
 
 ---
 
