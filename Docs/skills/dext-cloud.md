@@ -39,7 +39,8 @@ Url := Storage.GetPresignedUrl(Bucket, Key, ExpiryMinutes);
 - Async API is `TAsyncBuilder<T>` — call `.Await` or `.Start`, not raw `ITask`.
 - Path-style for MinIO/Spaces; virtual-hosted for AWS (`ForAws`).
 - Credentials never in source — Options / UserSecrets / env.
-- Not yet: Azure Blob, multipart multi-GB upload.
+- Multipart: seekable uploads ≥ `MultipartThresholdBytes` (default 8 MiB) use Create/UploadPart/Complete.
+- Azure Blob: `Services.UseAzureBlob(Account, Key)` or `AddAzureBlobStorage` / `ForAzurite`.
 
 ## Refs
 

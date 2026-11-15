@@ -34,13 +34,16 @@ uses
   System.SysUtils,
   Dext.DI.Interfaces,
   Dext.Cloud.Storage,
-  Dext.Cloud.Storage.S3;
+  Dext.Cloud.Storage.S3,
+  Dext.Cloud.Storage.Azure;
 
 type
   /// <summary>Mutating configurator — record must be var so field writes stick.</summary>
   TDextS3ConfigProc = reference to procedure(var AConfig: TDextS3Config);
+  /// <summary>Mutating configurator for Azure Blob.</summary>
+  TDextAzureBlobConfigProc = reference to procedure(var AConfig: TDextAzureBlobConfig);
 
-  /// <summary>Registers <see cref="IDextStorageProvider"/> backed by S3-compatible storage.</summary>
+  /// <summary>Registers <see cref="IDextStorageProvider"/> backed by S3 or Azure Blob.</summary>
   TDextCloudStorageServicesHelper = record helper for TDextServices
     /// <summary>Registers an S3-compatible storage provider as singleton IDextStorageProvider.</summary>
     function AddS3Storage(const AConfig: TDextS3Config): TDextServices; overload;
@@ -51,6 +54,12 @@ type
     /// <summary>MinIO / path-style convenience.</summary>
     function UseMinIO(const AAccessKey, ASecretKey, AEndpoint: string;
       AUseSSL: Boolean = False): TDextServices;
+    /// <summary>Registers Azure Blob as singleton IDextStorageProvider.</summary>
+    function AddAzureBlobStorage(const AConfig: TDextAzureBlobConfig): TDextServices; overload;
+    /// <summary>Registers Azure Blob using a configurator callback.</summary>
+    function AddAzureBlobStorage(AConfigure: TDextAzureBlobConfigProc): TDextServices; overload;
+    /// <summary>Azure public cloud convenience.</summary>
+    function UseAzureBlob(const AAccountName, AAccountKey: string): TDextServices;
   end;
 
 implementation
@@ -86,6 +95,36 @@ function TDextCloudStorageServicesHelper.UseMinIO(const AAccessKey, ASecretKey, 
   AUseSSL: Boolean): TDextServices;
 begin
   Result := AddS3Storage(TDextS3Config.ForMinIO(AAccessKey, ASecretKey, AEndpoint, AUseSSL));
+end;
+
+function TDextCloudStorageServicesHelper.AddAzureBlobStorage(
+  const AConfig: TDextAzureBlobConfig): TDextServices;
+var
+  Config: TDextAzureBlobConfig;
+begin
+  Config := AConfig;
+  Result := AddSingleton<IDextStorageProvider, TDextAzureBlobProvider>(
+    function(Provider: IServiceProvider): TObject
+    begin
+      Result := TDextAzureBlobProvider.Create(Config);
+    end);
+end;
+
+function TDextCloudStorageServicesHelper.AddAzureBlobStorage(
+  AConfigure: TDextAzureBlobConfigProc): TDextServices;
+var
+  Config: TDextAzureBlobConfig;
+begin
+  Config := TDextAzureBlobConfig.Default;
+  if Assigned(AConfigure) then
+    AConfigure(Config);
+  Result := AddAzureBlobStorage(Config);
+end;
+
+function TDextCloudStorageServicesHelper.UseAzureBlob(const AAccountName,
+  AAccountKey: string): TDextServices;
+begin
+  Result := AddAzureBlobStorage(TDextAzureBlobConfig.ForAzure(AAccountName, AAccountKey));
 end;
 
 end.

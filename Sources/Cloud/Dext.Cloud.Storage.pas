@@ -101,13 +101,41 @@ type
     UsePathStyle: Boolean;
     /// <summary>Use HTTPS when True.</summary>
     UseSSL: Boolean;
-    /// <summary>Returns a config with region us-east-1, SSL on, virtual-hosted.</summary>
+    /// <summary>
+    ///   Seekable uploads at or above this size use multipart (default 8 MiB).
+    ///   Set to 0 to force single PUT.
+    /// </summary>
+    MultipartThresholdBytes: Int64;
+    /// <summary>Part size for multipart uploads (default 8 MiB; AWS minimum is 5 MiB except last part).</summary>
+    MultipartPartSizeBytes: Int64;
+    /// <summary>Returns a config with region us-east-1, SSL on, virtual-hosted, multipart at 8 MiB.</summary>
     class function Default: TDextS3Config; static;
     /// <summary>AWS S3 virtual-hosted defaults for the given region.</summary>
     class function ForAws(const AAccessKey, ASecretKey, ARegion: string): TDextS3Config; static;
     /// <summary>MinIO / path-style endpoint helper.</summary>
     class function ForMinIO(const AAccessKey, ASecretKey, AEndpoint: string;
       AUseSSL: Boolean = False): TDextS3Config; static;
+  end;
+
+  /// <summary>Configuration for Azure Blob Storage (Shared Key + SAS).</summary>
+  TDextAzureBlobConfig = record
+    /// <summary>Storage account name.</summary>
+    AccountName: string;
+    /// <summary>Account key (Base64).</summary>
+    AccountKey: string;
+    /// <summary>Custom endpoint host (empty = {account}.blob.core.windows.net). Azurite: 127.0.0.1:10000.</summary>
+    Endpoint: string;
+    /// <summary>Use HTTPS when True.</summary>
+    UseSSL: Boolean;
+    /// <summary>x-ms-version header value.</summary>
+    ApiVersion: string;
+    /// <summary>Azure public cloud defaults.</summary>
+    class function Default: TDextAzureBlobConfig; static;
+    /// <summary>Account on blob.core.windows.net.</summary>
+    class function ForAzure(const AAccountName, AAccountKey: string): TDextAzureBlobConfig; static;
+    /// <summary>Local Azurite defaults (HTTP, path-style account on host).</summary>
+    class function ForAzurite(const AAccountName: string = 'devstoreaccount1';
+      const AAccountKey: string = ''; const AEndpoint: string = '127.0.0.1:10000'): TDextAzureBlobConfig; static;
   end;
 
   /// <summary>Raised for configuration or S3 HTTP failures.</summary>
@@ -123,6 +151,8 @@ begin
   Result.Endpoint := '';
   Result.UsePathStyle := False;
   Result.UseSSL := True;
+  Result.MultipartThresholdBytes := 8 * 1024 * 1024;
+  Result.MultipartPartSizeBytes := 8 * 1024 * 1024;
 end;
 
 class function TDextS3Config.ForAws(const AAccessKey, ASecretKey, ARegion: string): TDextS3Config;
@@ -146,6 +176,41 @@ begin
   Result.Endpoint := AEndpoint;
   Result.UsePathStyle := True;
   Result.UseSSL := AUseSSL;
+end;
+
+const
+  // Well-known Azurite account key (public test key, not a secret).
+  CAzuriteAccountKey =
+    'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==';
+
+class function TDextAzureBlobConfig.Default: TDextAzureBlobConfig;
+begin
+  Result.AccountName := '';
+  Result.AccountKey := '';
+  Result.Endpoint := '';
+  Result.UseSSL := True;
+  Result.ApiVersion := '2020-10-02';
+end;
+
+class function TDextAzureBlobConfig.ForAzure(const AAccountName, AAccountKey: string): TDextAzureBlobConfig;
+begin
+  Result := Default;
+  Result.AccountName := AAccountName;
+  Result.AccountKey := AAccountKey;
+  Result.Endpoint := Format('%s.blob.core.windows.net', [AAccountName]);
+  Result.UseSSL := True;
+end;
+
+class function TDextAzureBlobConfig.ForAzurite(const AAccountName, AAccountKey, AEndpoint: string): TDextAzureBlobConfig;
+begin
+  Result := Default;
+  Result.AccountName := AAccountName;
+  if AAccountKey <> '' then
+    Result.AccountKey := AAccountKey
+  else
+    Result.AccountKey := CAzuriteAccountKey;
+  Result.Endpoint := AEndpoint;
+  Result.UseSSL := False;
 end;
 
 end.

@@ -62,13 +62,25 @@ type
       const AContentType: string;
       AResponseStream: TStream
     ): TAsyncBuilder<IRestResponse>;
+    function ShouldUseMultipart(Stream: TStream): Boolean;
+    function UploadSingleAsync(const ABucket, AKey: string; Stream: TStream;
+      const AContentType: string): TAsyncBuilder<Boolean>;
+    function UploadMultipartAsync(const ABucket, AKey: string; Stream: TStream;
+      const AContentType: string): TAsyncBuilder<Boolean>;
+    function EffectivePartSize: Int64;
     class function ParseListBucketXml(const AXml: string): TArray<TDextStorageObject>; static;
     class function ExtractTag(const AXml, ATag: string): string; static;
     class function ExtractAllBlocks(const AXml, ATag: string): TArray<string>; static;
   public
+    /// <summary>Builds CompleteMultipartUpload XML from part numbers and ETags.</summary>
+    class function BuildCompleteMultipartXml(const APartNumbers: TArray<Integer>;
+      const AEtags: TArray<string>): string; static;
     /// <summary>Creates a provider from S3-compatible configuration.</summary>
     constructor Create(const AConfig: TDextS3Config);
-    /// <summary>Uploads a stream (PUT Object).</summary>
+    /// <summary>
+    ///   Uploads a stream. Seekable bodies at or above <c>MultipartThresholdBytes</c>
+    ///   use Create/UploadPart/Complete; smaller bodies use a single PUT.
+    /// </summary>
     function UploadAsync(const ABucket, AKey: string; Stream: TStream;
       const AContentType: string = ''): TAsyncBuilder<Boolean>;
     /// <summary>Downloads into the caller stream (GET Object).</summary>
@@ -236,20 +248,67 @@ begin
     Result := Builder.Execute;
 end;
 
-function TDextS3StorageProvider.UploadAsync(const ABucket, AKey: string; Stream: TStream;
+function TDextS3StorageProvider.EffectivePartSize: Int64;
+const
+  MinPart = Int64(5) * 1024 * 1024;
+begin
+  Result := FConfig.MultipartPartSizeBytes;
+  if Result < MinPart then
+    Result := MinPart;
+end;
+
+function TDextS3StorageProvider.ShouldUseMultipart(Stream: TStream): Boolean;
+var
+  Remaining: Int64;
+begin
+  Result := False;
+  if (Stream = nil) or (FConfig.MultipartThresholdBytes <= 0) then
+    Exit;
+  try
+    Remaining := Stream.Size - Stream.Position;
+  except
+    Exit(False);
+  end;
+  Result := Remaining >= FConfig.MultipartThresholdBytes;
+end;
+
+class function TDextS3StorageProvider.BuildCompleteMultipartXml(
+  const APartNumbers: TArray<Integer>; const AEtags: TArray<string>): string;
+var
+  Builder: TStringBuilder;
+  i: Integer;
+  Etag: string;
+begin
+  if Length(APartNumbers) <> Length(AEtags) then
+    raise EDextStorageException.Create('Part numbers and ETags length mismatch');
+
+  Builder := TStringBuilder.Create;
+  try
+    Builder.Append('<CompleteMultipartUpload>');
+    for i := 0 to High(APartNumbers) do
+    begin
+      Etag := AEtags[i];
+      if (Etag <> '') and (Etag[1] <> '"') then
+        Etag := '"' + Etag + '"';
+      Builder.Append('<Part>');
+      Builder.Append('<PartNumber>').Append(APartNumbers[i]).Append('</PartNumber>');
+      Builder.Append('<ETag>').Append(Etag).Append('</ETag>');
+      Builder.Append('</Part>');
+    end;
+    Builder.Append('</CompleteMultipartUpload>');
+    Result := Builder.ToString;
+  finally
+    Builder.Free;
+  end;
+end;
+
+function TDextS3StorageProvider.UploadSingleAsync(const ABucket, AKey: string; Stream: TStream;
   const AContentType: string): TAsyncBuilder<Boolean>;
 var
   Uri: string;
-  ContentType: string;
 begin
-  if Stream = nil then
-    raise EDextStorageException.Create('Upload stream is required');
   Uri := ObjectUri(ABucket, AKey);
-  ContentType := AContentType;
-  if ContentType = '' then
-    ContentType := 'application/octet-stream';
-
-  Result := SignAndExecute(hmPUT, ABucket, Uri, '', Stream, False, ContentType, nil)
+  Result := SignAndExecute(hmPUT, ABucket, Uri, '', Stream, False, AContentType, nil)
     .ThenBy<Boolean>(
       function(Resp: IRestResponse): Boolean
       begin
@@ -258,6 +317,134 @@ begin
             'S3 upload failed (%d): %s', [Resp.StatusCode, Resp.ContentString]);
         Result := True;
       end);
+end;
+
+function TDextS3StorageProvider.UploadMultipartAsync(const ABucket, AKey: string; Stream: TStream;
+  const AContentType: string): TAsyncBuilder<Boolean>;
+var
+  Bucket: string;
+  Key: string;
+  ContentType: string;
+  Source: TStream;
+  PartSize: Int64;
+begin
+  Bucket := ABucket;
+  Key := AKey;
+  ContentType := AContentType;
+  Source := Stream;
+  PartSize := EffectivePartSize;
+
+  Result := TAsyncTask.Run<Boolean>(
+    function: Boolean
+    var
+      Uri: string;
+      UploadId: string;
+      Resp: IRestResponse;
+      PartStream: TMemoryStream;
+      BytesRead: Integer;
+      PartNumber: Integer;
+      PartNumbers: TArray<Integer>;
+      Etags: TArray<string>;
+      Buffer: TBytes;
+      Query: string;
+      CompleteXml: string;
+      CompleteBody: TStringStream;
+      EtagHeader: string;
+    begin
+      Uri := ObjectUri(Bucket, Key);
+      UploadId := '';
+      PartNumber := 0;
+      SetLength(PartNumbers, 0);
+      SetLength(Etags, 0);
+      try
+        Resp := SignAndExecute(hmPOST, Bucket, Uri, 'uploads', nil, False, ContentType, nil).Await;
+        if not Resp.IsSuccess then
+          raise EDextStorageException.CreateFmt(
+            'S3 CreateMultipartUpload failed (%d): %s', [Resp.StatusCode, Resp.ContentString]);
+        UploadId := ExtractTag(Resp.ContentString, 'UploadId');
+        if UploadId = '' then
+          raise EDextStorageException.Create('S3 CreateMultipartUpload missing UploadId');
+
+        SetLength(Buffer, PartSize);
+        while True do
+        begin
+          PartStream := TMemoryStream.Create;
+          try
+            BytesRead := Source.Read(Buffer[0], Length(Buffer));
+            if BytesRead <= 0 then
+              Break;
+            PartStream.WriteBuffer(Buffer[0], BytesRead);
+            PartStream.Position := 0;
+            Inc(PartNumber);
+            Query := 'partNumber=' + IntToStr(PartNumber) +
+              '&uploadId=' + TDextAwsSigV4.UriEncode(UploadId);
+            Resp := SignAndExecute(hmPUT, Bucket, Uri, Query, PartStream, False,
+              'application/octet-stream', nil).Await;
+            if not Resp.IsSuccess then
+              raise EDextStorageException.CreateFmt(
+                'S3 UploadPart %d failed (%d): %s',
+                [PartNumber, Resp.StatusCode, Resp.ContentString]);
+            EtagHeader := Resp.GetHeader('ETag');
+            if EtagHeader = '' then
+              EtagHeader := Resp.GetHeader('etag');
+            SetLength(PartNumbers, PartNumber);
+            SetLength(Etags, PartNumber);
+            PartNumbers[PartNumber - 1] := PartNumber;
+            Etags[PartNumber - 1] := EtagHeader;
+          finally
+            PartStream.Free;
+          end;
+          if BytesRead < PartSize then
+            Break;
+        end;
+
+        if PartNumber = 0 then
+          raise EDextStorageException.Create('S3 multipart upload has no parts');
+
+        CompleteXml := BuildCompleteMultipartXml(PartNumbers, Etags);
+        CompleteBody := TStringStream.Create(CompleteXml, TEncoding.UTF8);
+        try
+          Query := 'uploadId=' + TDextAwsSigV4.UriEncode(UploadId);
+          Resp := SignAndExecute(hmPOST, Bucket, Uri, Query, CompleteBody, False,
+            'application/xml', nil).Await;
+          if not Resp.IsSuccess then
+            raise EDextStorageException.CreateFmt(
+              'S3 CompleteMultipartUpload failed (%d): %s',
+              [Resp.StatusCode, Resp.ContentString]);
+        finally
+          CompleteBody.Free;
+        end;
+        Result := True;
+      except
+        if UploadId <> '' then
+        begin
+          try
+            Query := 'uploadId=' + TDextAwsSigV4.UriEncode(UploadId);
+            SignAndExecute(hmDELETE, Bucket, Uri, Query, nil, False, '', nil).Await;
+          except
+            // best-effort abort
+          end;
+        end;
+        raise;
+      end;
+    end);
+end;
+
+function TDextS3StorageProvider.UploadAsync(const ABucket, AKey: string; Stream: TStream;
+  const AContentType: string): TAsyncBuilder<Boolean>;
+var
+  ContentType: string;
+begin
+  if Stream = nil then
+    raise EDextStorageException.Create('Upload stream is required');
+  ContentType := AContentType;
+  if ContentType = '' then
+    ContentType := 'application/octet-stream';
+
+  if ShouldUseMultipart(Stream) then
+    Result := UploadMultipartAsync(ABucket, AKey, Stream, ContentType)
+  else
+    Result := UploadSingleAsync(ABucket, AKey, Stream, ContentType);
 end;
 
 function TDextS3StorageProvider.DownloadAsync(const ABucket, AKey: string;

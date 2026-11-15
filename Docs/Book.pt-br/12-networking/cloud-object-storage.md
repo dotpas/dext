@@ -57,17 +57,22 @@ Url := Storage.GetPresignedUrl('notas', '2026/nfe-1.xml', 15);
 
 A superfície async é o `TAsyncBuilder<T>` do Dext (`Await`, `Start`, `ThenBy`).
 
-## Capacidades (MVP)
+## Capacidades
 
 - Upload (PUT), Download (GET), Delete, ListObjectsV2, URL pré-assinada GET
 - Endereçamento path-style e virtual-hosted
 - Cabeçalho Authorization SigV4 + presign por query string
+- Multipart transparente quando o tamanho seekable ≥ `MultipartThresholdBytes` (padrão 8 MiB)
+- Azure Blob via `UseAzureBlob` / `AddAzureBlobStorage` (Shared Key + SAS)
+
+```pascal
+Services.UseAzureBlob('myaccount', 'accountKeyBase64');
+```
 
 ## Fora deste MVP
 
-- Provider Azure Blob
-- Multipart upload para objetos multi-GB
 - Filas / e-mail / document DB (backlog S53 e EVOLUTION_2026)
+- Azure block-list / autenticação Entra ID
 
 ## Spec
 

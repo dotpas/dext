@@ -58,7 +58,7 @@ ID | Title | Status | Goal
 **S50** | [Linux Epoll Server Engine Evolution](S50-Linux-Epoll-Evolution.md) | ✅ Finalized | CPU Pinning, TCP_DEFER_ACCEPT, TFO, zero-copy sendfile, lock-free buffer pooling, and keep-alive timing wheels.
 **S51** | [EntityDataSet Remote Sync](S51-EntityDataSet-Remote-Sync.md) | ✅ Finalized | Remote tracking, delta packaging, and transport decompression.
 **S52** | [SOCKS5 Proxy Client & Server](S52-Net-Proxy-Socks5.md) | 📝 Draft | Support SOCKS5 client tunnels, Socks over TLS, and SOCKS5 server backlog.
-**S53** | [Cloud Object Storage](S53-Storage-ObjectStorage.md) | 🟡 Implementing | S3-compatible MVP (`Sources/Cloud`, SigV4, UseS3/UseMinIO). Azure Blob / queues / email still backlog. |
+**S53** | [Cloud Object Storage](S53-Storage-ObjectStorage.md) | 🟡 Implementing | S3 + multipart + Azure Blob (`UseS3`/`UseAzureBlob`). Queues/email still backlog. |
 **S54** | [Direct Codecs & Static Code Generation](S54-Codegen-Direct-Codecs.md) | ✅ Runtime Finalized | Shared direct-offset and generated-code codec architecture for gRPC, REST/JSON, ORM, and EntityDataSet. IDE Expert DX is deferred to S15/S54.
 **S55** | [Base Path Support (#182)](S55-Base-Path-Support.md) | ✅ Finalized | HTTP.sys URL prefix path binding, TDextPathBaseMiddleware, and Request.ToAppUrl builder.
 **S57** | [FastPath ORM Hydration & Streaming Optimization](S57-FastPath-Orm-Hydration-Optimization.md) | ✅ Finalized | Zero-alloc struct/record hydration, DbSet `ExecuteToUtf8Proc` streaming, and pre-compiled RTTI mappers.

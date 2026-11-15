@@ -34,7 +34,9 @@ uses
   Dext.Testing,
   Dext.Testing.Attributes,
   Dext.Cloud.Aws.SigV4,
-  Dext.Cloud.Storage;
+  Dext.Cloud.Azure.SharedKey,
+  Dext.Cloud.Storage,
+  Dext.Cloud.Storage.S3;
 
 type
   [TestFixture('Dext.Cloud AWS SigV4')]
@@ -63,6 +65,26 @@ type
     procedure ForAws_ShouldUseVirtualHostedDefaults;
     [Test]
     procedure ForMinIO_ShouldUsePathStyle;
+    [Test]
+    procedure Default_ShouldEnableMultipartThreshold;
+  end;
+
+  [TestFixture('Dext.Cloud S3 Multipart')]
+  TDextS3MultipartTests = class
+  public
+    [Test]
+    procedure BuildCompleteXml_ShouldIncludePartsAndQuotedEtags;
+  end;
+
+  [TestFixture('Dext.Cloud Azure Shared Key')]
+  TDextAzureSharedKeyTests = class
+  public
+    [Test]
+    procedure AuthorizationHeader_ShouldStartWithSharedKey;
+    [Test]
+    procedure BuildBlobReadSas_ShouldContainRequiredParams;
+    [Test]
+    procedure ForAzure_ShouldSetPublicEndpoint;
   end;
 
 implementation
@@ -207,6 +229,83 @@ begin
   Should(Config.Endpoint).Be('localhost:9000');
   Should(Config.UsePathStyle).BeTrue;
   Should(Config.UseSSL).BeFalse;
+end;
+
+procedure TDextS3ConfigTests.Default_ShouldEnableMultipartThreshold;
+var
+  Config: TDextS3Config;
+begin
+  Config := TDextS3Config.Default;
+  Should(Config.MultipartThresholdBytes).Be(8 * 1024 * 1024);
+  Should(Config.MultipartPartSizeBytes).Be(8 * 1024 * 1024);
+end;
+
+{ TDextS3MultipartTests }
+
+procedure TDextS3MultipartTests.BuildCompleteXml_ShouldIncludePartsAndQuotedEtags;
+var
+  Xml: string;
+  Parts: TArray<Integer>;
+  Etags: TArray<string>;
+begin
+  SetLength(Parts, 2);
+  Parts[0] := 1;
+  Parts[1] := 2;
+  SetLength(Etags, 2);
+  Etags[0] := 'aaa';
+  Etags[1] := '"bbb"';
+  Xml := TDextS3StorageProvider.BuildCompleteMultipartXml(Parts, Etags);
+  Should(Xml.Contains('<PartNumber>1</PartNumber>')).BeTrue;
+  Should(Xml.Contains('<ETag>"aaa"</ETag>')).BeTrue;
+  Should(Xml.Contains('<ETag>"bbb"</ETag>')).BeTrue;
+  Should(Xml.StartsWith('<CompleteMultipartUpload>')).BeTrue;
+end;
+
+{ TDextAzureSharedKeyTests }
+
+procedure TDextAzureSharedKeyTests.AuthorizationHeader_ShouldStartWithSharedKey;
+var
+  Req: TAzureSharedKeyRequest;
+  StringToSign: string;
+  Auth: string;
+begin
+  Req.Method := 'GET';
+  Req.ContentLength := '';
+  Req.ContentType := '';
+  Req.CanonicalizedHeaders := 'x-ms-date:2024-01-01T00:00:00Z'#10'x-ms-version:2020-10-02'#10;
+  Req.CanonicalizedResource := '/devstoreaccount1/container/blob';
+  StringToSign := TDextAzureSharedKey.BuildStringToSign(Req);
+  Auth := TDextAzureSharedKey.AuthorizationHeader(
+    'devstoreaccount1',
+    'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==',
+    StringToSign);
+  Should(Auth.StartsWith('SharedKey devstoreaccount1:')).BeTrue;
+  Should(Length(Auth) > Length('SharedKey devstoreaccount1:')).BeTrue;
+end;
+
+procedure TDextAzureSharedKeyTests.BuildBlobReadSas_ShouldContainRequiredParams;
+var
+  Sas: string;
+begin
+  Sas := TDextAzureSharedKey.BuildBlobReadSas(
+    'acct',
+    'Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==',
+    'container', 'file.bin',
+    EncodeDateTime(2024, 6, 1, 12, 0, 0, 0), 'r', '2020-10-02');
+  Should(Sas.Contains('sv=')).BeTrue;
+  Should(Sas.Contains('se=')).BeTrue;
+  Should(Sas.Contains('sr=b')).BeTrue;
+  Should(Sas.Contains('sp=r')).BeTrue;
+  Should(Sas.Contains('sig=')).BeTrue;
+end;
+
+procedure TDextAzureSharedKeyTests.ForAzure_ShouldSetPublicEndpoint;
+var
+  Config: TDextAzureBlobConfig;
+begin
+  Config := TDextAzureBlobConfig.ForAzure('myacct', 'key');
+  Should(Config.Endpoint).Be('myacct.blob.core.windows.net');
+  Should(Config.UseSSL).BeTrue;
 end;
 
 end.

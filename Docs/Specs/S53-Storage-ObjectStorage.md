@@ -1,6 +1,6 @@
 # 📑 S53: Cloud Object Storage & Essential Services Specification
 
-**Status:** 🟡 Implementing (MVP Phase 1)  
+**Status:** 🟡 Implementing (S3 + multipart + Azure Blob)  
 **Owner:** Cesar Romero & Engineering Team  
 **Reviewers:** Architecture Team, Community  
 **Created:** 2026-07-08  
@@ -160,11 +160,14 @@ Services.AddS3Storage(
 Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
 ```
 
+### Done in this wave
+- [x] Transparent S3 multipart (`MultipartThresholdBytes` / `MultipartPartSizeBytes`)
+- [x] Azure Blob provider (`TDextAzureBlobProvider`, Shared Key, SAS, `UseAzureBlob`)
+
 ### Still open
-- [ ] MinIO container integration tests
-- [ ] Azure Blob provider (Phase 2)
+- [ ] MinIO / Azurite container integration tests
 - [ ] Queues / Email / Document DB backlog interfaces
-- [ ] Package sync for Delphi versions other than d13 (d12+ recommended next)
+- [ ] Azure block-list / Entra ID
 
 ## 6. Verification Plan
 

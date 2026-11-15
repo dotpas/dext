@@ -84,7 +84,7 @@ Status | Task | Spec | Description
 
 ### Wave A–C bets (draft specs)
 - [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) local APM UI (CodeSite/Datadog-like) on S03/S24/S27.
-- [x] **Cloud Object Storage (S53 MVP)**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-compatible (`Sources/Cloud`, SigV4, `UseS3`/`UseMinIO`) — queues/email/Azure Blob still open.
+- [x] **Cloud Object Storage (S53)**: [S53](Specs/S53-Storage-ObjectStorage.md) S3 + multipart + Azure Blob (`UseS3`/`UseAzureBlob`) — queues/email still open.
 - [ ] **AWS Lambda custom runtime**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` bootstrap + CLI.
 - [ ] **Dext.Mongo / Atlas**: [S81](Specs/S81-Dext-Mongo.md) document API (not SQL dialect).
 - [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).

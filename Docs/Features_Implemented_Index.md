@@ -548,7 +548,9 @@ Exposes delta-tracking mechanisms and transport decompression.
 - **Config factories** — `TDextS3Config.ForAws` / `ForMinIO` / `Default`.
 - **Async** — `TAsyncBuilder<T>` via Dext threading (`Await` / `Start` / `ThenBy`).
 - **Umbrella** — `uses Dext.Cloud` re-exports public types.
-- **Status** — MVP Phase 1 implementing; Azure Blob and multipart upload still open ([S53](Specs/S53-Storage-ObjectStorage.md)).
+- **Multipart** — Transparent Create/UploadPart/Complete when size ≥ `MultipartThresholdBytes` (default 8 MiB).
+- **Azure Blob** — `TDextAzureBlobProvider`, Shared Key + SAS, `UseAzureBlob` / `AddAzureBlobStorage` / `ForAzurite`.
+- **Status** — S3 + multipart + Azure Blob CRUD/presign; queues/email still backlog ([S53](Specs/S53-Storage-ObjectStorage.md)).
 
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
