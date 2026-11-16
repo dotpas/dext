@@ -105,7 +105,7 @@ Evolução da `Fluent Tasks API` para suportar cenários complexos de orquestra�
 - [ ] **Resilience Patterns**:
   - **Retry**: `.Retry(Count, Delay)` para falhas transientes.
   - **Circuit Breaker**: Proteger recursos externos de sobrecarga.
-  - **Timeout**: `Timeout(500ms)` forçando cancelamento se exceder o tempo.
+  - **Timeout** ([S92](../../Specs/S92-Async-Timeout.md)): `Timeout(500ms)` forçando cancelamento se exceder o tempo — done.
 - [ ] **Progress Reporting**:
   - Suporte a `IProgress<T>` para notificar progresso granular sem acoplar com UI.
 - [ ] **Telemetry Hooks**:
