@@ -600,6 +600,11 @@ O Dext inclui uma biblioteca cliente nativa e de alta performance para o Redis, 
 ### 5.3.4 Integração com RedisJSON & Dext.Json
 - **Suporte ao Módulo RedisJSON** — Integração nativa com a engine `Dext.Json` para serializar e deserializar objetos complexos em Delphi diretamente de e para o servidor Redis.
 
+### 5.3.5 Busca unificada (S82) (`Dext.Search`)
+- **`IDextSearch` / `IDextSearchIndex`** — Index / Remove / Rebuild / Search com Top/Skip.
+- **`TMemorySearchEngine`** — Fallback FTS obrigatório em memória (tokenização AND); `AddDextSearch(spAuto|spMemory)`.
+- **`[Searchable]` / `[SearchField]`** — Atributos para indexação dirigida por entidade (`spSqliteFts5` / providers por dialeto adiados).
+
 ### 5.4 Arquitetura TLS/SSL (`Dext.Net.Security`)
 - **Abstração Unificada de TLS** — Definições de `IDextTLSEngine`, `IDextTLSContextProvider` e `IDextTLSStream` para desacoplamento de transporte.
 - **Motor OpenSSL 3.x Memory BIO** — Zero-copy/lock-free TLS handshake e framing criptografado em memória para sockets TCP assíncronos (`epoll` no Linux e `IOCP` no Windows).

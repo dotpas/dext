@@ -123,6 +123,7 @@
 - [REST Client](12-networking/rest-client.md) - Fluent HTTP Client
 - [TCP/UDP Sockets](12-networking/low-level-sockets.md) - Low-level networking and connection handling
 - [MQTT Client & Broker](12-networking/mqtt.md) - Pub/sub message routing and MQTT protocol
+- [Search](12-networking/search.md) - Unified FTS (`IDextSearch`, S82)
 
 #### [13. AI Assistants & MCP](13-ai-assistants/README.md) ⭐ NEW
 

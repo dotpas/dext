@@ -19,7 +19,7 @@ Organized by module — Core, Web, ORM, Networking, Testing, and the rest of the
 2. [Collections](#2-collections) — lists, dictionaries, LINQ, SIMD, channels
 3. [Web Framework](#3-web-framework) — Minimal APIs, Controllers, middleware, DataAPI, HTTP/2, SSR
 4. [ORM & Entity](#4-orm--entity) — DbContext, queries, dialects, EntityDataSet
-5. [Networking](#5-networking) — REST client, Redis, TLS, sockets, MQTT, gRPC
+5. [Networking](#5-networking) — REST client, Redis, TLS, sockets, MQTT, gRPC, Search
 6. [Event Bus](#6-event-bus)
 7. [Testing & Quality](#7-testing--quality)
 8. [Template Engine](#8-template-engine)
@@ -588,6 +588,11 @@ Dext features a native, high-performance Redis client library supporting RESP2/R
 
 ### 5.3.4 RedisJSON & Dext.Json Integration
 - **RedisJSON Module Support** — Native integration with the `Dext.Json` serialization engine to store and retrieve structured Delphi objects directly as JSON values.
+
+### 5.3.5 Unified Search (S82) (`Dext.Search`)
+- **`IDextSearch` / `IDextSearchIndex`** — Index / Remove / Rebuild / Search with Top/Skip.
+- **`TMemorySearchEngine`** — Mandatory in-memory FTS fallback (AND tokenization); `AddDextSearch(spAuto|spMemory)`.
+- **`[Searchable]` / `[SearchField]`** — Attributes for upcoming entity-driven indexing (`spSqliteFts5` / dialect providers deferred).
 
 ### 5.4 Native TLS/SSL (`Dext.Net.Security`)
 - **Unified TLS Abstraction** — `IDextTLSEngine`, `IDextTLSContextProvider`, and `IDextTLSStream` definitions for decoupled transport security.
