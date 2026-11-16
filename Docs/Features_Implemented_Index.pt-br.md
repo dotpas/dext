@@ -466,6 +466,7 @@ O framework inclui suporte nativo à especificação **HTTP/2 (RFC 9113)** e ao 
 
 ### 4.5 Migrations System
 - Evolução Code-First automatizada com snapshots cronológicos do modelo de dados.
+- **Foreign Keys compostas (S90)** — `TTableBuilder.ForeignKey` / `TSchemaBuilder.AddForeignKey` aceitam arrays de colunas; o codegen emite a sobrecarga com arrays; o SQL do dialeto lista todas as colunas locais e referenciadas.
 
 ### 4.6 Dialect Support (Poliglota)
 - PostgreSQL, SQL Server, MySQL, SQLite, Oracle, Firebird, InterBase.
