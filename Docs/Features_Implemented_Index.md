@@ -456,6 +456,7 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 
 ### 4.5 Migrations System
 - Automated Code-First evolution with chronological database model snapshots.
+- **Composite Foreign Keys (S90)** — `TTableBuilder.ForeignKey` / `TSchemaBuilder.AddForeignKey` accept column arrays; migration codegen emits the array overload; dialect SQL lists every local and referenced column.
 
 ### 4.6 Dialect Support (Polyglot)
 - PostgreSQL, SQL Server, MySQL, SQLite, Oracle, Firebird, InterBase.
