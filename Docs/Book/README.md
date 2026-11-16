@@ -106,6 +106,7 @@
 - [Background Services](10-advanced/background-services.md)
 - [Configuration](10-advanced/configuration.md) - `IOptions<T>` (JSON, YAML)
 - [Async API](10-advanced/async-api.md) - `TAsyncTask`
+- [Async Parallel For (S94)](10-advanced/async-parallel-for.md) - `For(From, To).Process`
 - [Template Engine (S09)](10-advanced/templating.md) ⭐ **NEW** - Razor-style AST engine
 - [Serialization & Globalization](10-advanced/serialization-globalization.md) ⭐ **NEW** - Handling locales and JSON formats
 - [Resilience Pipeline (S32)](10-advanced/resilience.md) ⭐ **NEW** - Polly-style fault handling (Retry, Circuit Breaker, Fallback, Timeout)

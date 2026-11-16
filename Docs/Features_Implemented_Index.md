@@ -141,7 +141,7 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **IDeferred / TDeferredAction** (`Dext.Core.Memory`) — Defer pattern (Go-inspired). Action executed automatically in the destructor when the interface goes out of scope. Useful for temporary resource cleanup.
 
 ### 1.10 Threading & Async (`Dext.Threading.*`)
-- **TAsyncTask** — Fluent Async/Await implementation for asynchronous operations.
+- **TAsyncTask** — Fluent Async/Await implementation for asynchronous operations. `For(From, To).Process` (S94) runs a parallel integer range.
 - **Work-Stealing Scheduler** — Efficient task distribution across CPU cores for maximum parallel performance.
 - **ICancellationToken** — Cooperative cancellation with `WaitForCancellation(timeout)` and `IsCancellationRequested`. Integrated with Event Bus Lifecycle and Background Services.
 - **Windows Processor Groups** — Native support for Windows machines with >64 logical cores. Automatically detects multiple processor groups and binds worker threads using `SetThreadGroupAffinity` to scale and balance workloads.

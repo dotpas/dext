@@ -98,6 +98,7 @@
 - [Background Services](10-avancado/background-services.md)
 - [Configuração](10-avancado/configuracao.md) - `IOptions<T>` (JSON, YAML)
 - [API Assíncrona](10-avancado/async-api.md) - `TAsyncTask`
+- [Async Parallel For (S94)](10-avancado/async-parallel-for.md) - `For(From, To).Process`
 - [Serialização e Globalização](10-avancado/serializacao-globalizacao.md) ⭐ **NOVO** - Lidar com locales e formatos JSON
 - [Pipeline de Resiliência (S32)](10-avancado/resiliencia.md) ⭐ **NOVO** - Tratamento de falhas estilo Polly (Retry, Circuit Breaker, Fallback, Timeout)
 - [Otimização com Delphi64RTL (Win64)](10-avancado/performance-delphi64rtl.md) ⭐ **NOVO** - Usando assembly otimizado e SIMD

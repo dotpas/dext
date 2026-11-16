@@ -168,6 +168,24 @@ type
   end;
 
   /// <summary>
+  ///   S94: fluent builder for a parallel integer range.
+  ///   <c>AToExclusive</c> is exclusive (same convention as <c>TParallel.For</c>).
+  /// </summary>
+  TAsyncForBuilder = record
+  private
+    FFromInclusive: Integer;
+    FToExclusive: Integer;
+    FBody: TProc<Integer>;
+    FToken: ICancellationToken;
+  public
+    constructor Create(AFromInclusive, AToExclusive: Integer);
+    function Process(const ABody: TProc<Integer>): TAsyncForBuilder;
+    function WithCancellation(const AToken: ICancellationToken): TAsyncForBuilder;
+    function Start: IAsyncTask;
+    procedure Await;
+  end;
+
+  /// <summary>
   ///   Static entry point for creating Asynchronous Tasks.
   /// </summary>
   TAsyncTask = record
@@ -181,6 +199,11 @@ type
     ///   Starts defining an async task that performs an action (procedure) and returns Boolean (True).
     /// </summary>
     class function Run(const AProc: TProc): TAsyncBuilder<Boolean>; overload; static;
+
+    /// <summary>
+    ///   S94: parallel loop over <c>[AFromInclusive, AToExclusive)</c>.
+    /// </summary>
+    class function &For(AFromInclusive, AToExclusive: Integer): TAsyncForBuilder; static;
 
     /// <summary>
     ///   Waits for a task while processing the main-thread queue, so callbacks queued
@@ -482,6 +505,88 @@ begin
     end, 
     nil
   );
+end;
+
+class function TAsyncTask.&For(AFromInclusive, AToExclusive: Integer): TAsyncForBuilder;
+begin
+  Result := TAsyncForBuilder.Create(AFromInclusive, AToExclusive);
+end;
+
+{ TAsyncForBuilder }
+
+constructor TAsyncForBuilder.Create(AFromInclusive, AToExclusive: Integer);
+begin
+  FFromInclusive := AFromInclusive;
+  FToExclusive := AToExclusive;
+  FBody := nil;
+  FToken := nil;
+end;
+
+function TAsyncForBuilder.Process(const ABody: TProc<Integer>): TAsyncForBuilder;
+begin
+  FBody := ABody;
+  Result := Self;
+end;
+
+function TAsyncForBuilder.WithCancellation(
+  const AToken: ICancellationToken): TAsyncForBuilder;
+begin
+  FToken := AToken;
+  Result := Self;
+end;
+
+procedure TAsyncForBuilder.Await;
+var
+  Body: TProc<Integer>;
+  Token: ICancellationToken;
+begin
+  Body := FBody;
+  Token := FToken;
+  if not Assigned(Body) then
+    Exit;
+  if FToExclusive <= FFromInclusive then
+    Exit;
+  if (Token <> nil) and Token.IsCancellationRequested then
+    Token.ThrowIfCancellationRequested;
+  // TParallel.For uses an inclusive high bound; our API is half-open [From, To).
+  TParallel.&For(FFromInclusive, FToExclusive - 1,
+    procedure(Index: Integer)
+    begin
+      if (Token <> nil) and Token.IsCancellationRequested then
+        Token.ThrowIfCancellationRequested;
+      Body(Index);
+    end);
+  if (Token <> nil) and Token.IsCancellationRequested then
+    Token.ThrowIfCancellationRequested;
+end;
+
+function TAsyncForBuilder.Start: IAsyncTask;
+var
+  FromInclusive, ToExclusive: Integer;
+  Body: TProc<Integer>;
+  Token: ICancellationToken;
+begin
+  FromInclusive := FFromInclusive;
+  ToExclusive := FToExclusive;
+  Body := FBody;
+  Token := FToken;
+  Result := TAsyncTask.Run(
+    procedure
+    begin
+      if not Assigned(Body) then
+        Exit;
+      if ToExclusive <= FromInclusive then
+        Exit;
+      if (Token <> nil) and Token.IsCancellationRequested then
+        Token.ThrowIfCancellationRequested;
+      TParallel.&For(FromInclusive, ToExclusive - 1,
+        procedure(Index: Integer)
+        begin
+          if (Token <> nil) and Token.IsCancellationRequested then
+            Token.ThrowIfCancellationRequested;
+          Body(Index);
+        end);
+    end).Start;
 end;
 
 end.

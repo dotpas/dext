@@ -99,7 +99,7 @@ Evolução da `Fluent Tasks API` para suportar cenários complexos de orquestra�
 - [ ] **Composition Patterns (Fork/Join)**:
   - `WhenAll(Tasks)`: Aguardar múltiplas tasks finalizarem (Scatter-Gather).
   - `WhenAny(Tasks)`: Retornar assim que a primeira task finalizar (Redundancy/Race).
-- [ ] **Parallel Data Processing**:
+- [x] **Parallel Data Processing** ([S94](../../Specs/S94-Async-Parallel-For.md)):
   - Integração com loops paralelos fluentes.
   - *Exemplo*: `TAsyncTask.For(0, 1000).Process(procedure(I) ...).Start`
 - [ ] **Resilience Patterns**:

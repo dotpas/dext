@@ -79,6 +79,7 @@ Status | Task | Spec | Description
 ✅ | **Net-Advanced & Native TLS** | [S43](Specs/S43-Net-Advanced.md) | Unified TLS abstraction, http.sys HTTPS, OpenSSL 3.x, dev-certs CLI, and fluent TRestClient SSL validation.
 
 ## 🔮 Future / Post-V1
+- [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) fluent `For(From, To).Process`.
 - [ ] **OData Support**: Full OData query support.
 - [ ] **GraphQL**: Native layer for data graphs.
 - [ ] **Microservices Mesh**: Service discovery and native Load Balancing.
@@ -152,6 +153,7 @@ Status | Tarefa | Spec | Descrição
 ✅ | **Model Context Protocol (MCP)** | [S23](Specs/S23-Http-Streamable-HTMX.md) | Integração nativa do servidor MCP v2025-03-26 com API builder e suporte a HTTP.sys.
 
 ## 🔮 Futuro / Pós-V1
+- [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) `For(From, To).Process` fluente.
 - [ ] **Suporte a OData**: Suporte completo a queries OData.
 - [ ] **GraphQL**: Camada nativa para exposição de grafos de dados.
 - [ ] **Microservices Mesh**: Service discovery e Load Balancing nativo.
