@@ -95,6 +95,11 @@ type
     ///   Class services are managed explicitly by the DI container (Free).
     /// </summary>
     IsInterfaceService: Boolean;
+    /// <summary>
+    ///   Optional service key (S89). Empty string = unkeyed registration.
+    ///   Keyed and unkeyed registrations of the same type coexist.
+    /// </summary>
+    ServiceKey: string;
     
     constructor Create(const AServiceType: TServiceType;
       AImplementationClass: TClass; ALifetime: TServiceLifetime;
@@ -129,6 +134,15 @@ type
                        const AImplementationClass: TClass;
                        const AFactory: TFunc<IServiceProvider, TObject> = nil): IServiceCollection;
 
+    /// <summary>S89: register a keyed singleton (empty key raises).</summary>
+    function AddKeyedSingleton(const AServiceType: TServiceType;
+      const AServiceKey: string; const AImplementationClass: TClass;
+      const AFactory: TFunc<IServiceProvider, TObject> = nil): IServiceCollection;
+    /// <summary>S89: register a keyed transient.</summary>
+    function AddKeyedTransient(const AServiceType: TServiceType;
+      const AServiceKey: string; const AImplementationClass: TClass;
+      const AFactory: TFunc<IServiceProvider, TObject> = nil): IServiceCollection;
+
     procedure AddRange(const AOther: IServiceCollection);
     function BuildServiceProvider: IServiceProvider;
   end;
@@ -138,6 +152,15 @@ type
     function GetService(const AServiceType: TServiceType): TObject;
     function GetServiceAsInterface(const AServiceType: TServiceType): IInterface;
     function GetRequiredService(const AServiceType: TServiceType): TObject;
+    /// <summary>S89: resolve a keyed service (nil if missing).</summary>
+    function GetKeyedService(const AServiceType: TServiceType;
+      const AServiceKey: string): TObject;
+    /// <summary>S89: resolve a keyed interface service (nil if missing).</summary>
+    function GetKeyedServiceAsInterface(const AServiceType: TServiceType;
+      const AServiceKey: string): IInterface;
+    /// <summary>S89: resolve a keyed service or raise.</summary>
+    function GetRequiredKeyedService(const AServiceType: TServiceType;
+      const AServiceKey: string): TObject;
     function CreateScope: IServiceScope;
   end;
 
@@ -212,6 +235,16 @@ type
     class function GetRequiredServiceObject<T: class>(const AProvider: IServiceProvider): T; static; inline;
     class function GetService<T: IInterface>(const AProvider: IServiceProvider): T; static; inline;
     class function GetRequiredService<T: IInterface>(const AProvider: IServiceProvider): T; static; inline;
+
+    // S89 Keyed DI
+    function AddKeyedSingleton<TService: IInterface; TImplementation: class>(
+      const AServiceKey: string): TDextServices; overload; inline;
+    function AddKeyedTransient<TService: IInterface; TImplementation: class>(
+      const AServiceKey: string): TDextServices; overload; inline;
+    class function GetKeyedService<T: IInterface>(const AProvider: IServiceProvider;
+      const AServiceKey: string): T; static; inline;
+    class function GetRequiredKeyedService<T: IInterface>(const AProvider: IServiceProvider;
+      const AServiceKey: string): T; static; inline;
   end;
 
   TDextDIFactory = class
@@ -238,6 +271,7 @@ begin
   Factory := AFactory;
   Instance := nil;  // Initialize as nil (will be set for instance registration)
   OwnsInstance := False;
+  ServiceKey := '';
   // Determine ownership model based on how the service was registered
   IsInterfaceService := AServiceType.IsInterface;
 end;
@@ -254,6 +288,7 @@ begin
   Result.IsInterfaceService := IsInterfaceService;
   Result.Instance := Instance;  // Copy instance reference (for instance registration)
   Result.OwnsInstance := OwnsInstance;
+  Result.ServiceKey := ServiceKey;
 end;
 
 { TServiceType }
@@ -577,6 +612,51 @@ begin
   if LObj = nil then
     Exit(nil);
   Result := T(LObj);
+end;
+
+function TDextServices.AddKeyedSingleton<TService; TImplementation>(
+  const AServiceKey: string): TDextServices;
+begin
+  FServices.AddKeyedSingleton(TServiceType.FromInterface(TypeInfo(TService)),
+    AServiceKey, TImplementation, nil);
+  Result := Self;
+end;
+
+function TDextServices.AddKeyedTransient<TService; TImplementation>(
+  const AServiceKey: string): TDextServices;
+begin
+  FServices.AddKeyedTransient(TServiceType.FromInterface(TypeInfo(TService)),
+    AServiceKey, TImplementation, nil);
+  Result := Self;
+end;
+
+class function TDextServices.GetKeyedService<T>(const AProvider: IServiceProvider;
+  const AServiceKey: string): T;
+var
+  Intf: IInterface;
+begin
+  if AProvider = nil then
+    Exit(Default(T));
+  Intf := AProvider.GetKeyedServiceAsInterface(
+    TServiceType.FromInterface(TypeInfo(T)), AServiceKey);
+  if Intf = nil then
+    Exit(Default(T));
+  IInterface(Result) := Intf;
+end;
+
+class function TDextServices.GetRequiredKeyedService<T>(const AProvider: IServiceProvider;
+  const AServiceKey: string): T;
+var
+  Intf: IInterface;
+begin
+  if AProvider = nil then
+    raise EDextDIException.Create('Service provider is not initialized');
+  Intf := AProvider.GetKeyedServiceAsInterface(
+    TServiceType.FromInterface(TypeInfo(T)), AServiceKey);
+  if not Assigned(Intf) then
+    raise EDextDIException.CreateFmt('Keyed service not registered: %s [%s]',
+      [string(PTypeInfo(TypeInfo(T))^.Name), AServiceKey]);
+  IInterface(Result) := Intf;
 end;
 
 end.

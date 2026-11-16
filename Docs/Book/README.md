@@ -103,6 +103,7 @@
 #### [10. Advanced Topics](10-advanced/README.md)
 
 - [Dependency Injection](10-advanced/dependency-injection.md)
+- [Keyed DI (S89)](10-advanced/keyed-di.md) - Multiple implementations by key
 - [Background Services](10-advanced/background-services.md)
 - [Configuration](10-advanced/configuration.md) - `IOptions<T>` (JSON, YAML)
 - [Async API](10-advanced/async-api.md) - `TAsyncTask`

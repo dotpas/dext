@@ -108,6 +108,12 @@ type
     function GetService(const AServiceType: TServiceType): TObject;
     function GetServiceAsInterface(const AServiceType: TServiceType): IInterface;
     function GetRequiredService(const AServiceType: TServiceType): TObject;
+    function GetKeyedService(const AServiceType: TServiceType;
+      const AServiceKey: string): TObject;
+    function GetKeyedServiceAsInterface(const AServiceType: TServiceType;
+      const AServiceKey: string): IInterface;
+    function GetRequiredKeyedService(const AServiceType: TServiceType;
+      const AServiceKey: string): TObject;
     function CreateScope: IServiceScope;
   end;
 
@@ -260,6 +266,27 @@ function TTestServiceProvider.GetRequiredService(const AServiceType: TServiceTyp
 begin
   EnsureBuilt;
   Result := FProvider.GetRequiredService(AServiceType);
+end;
+
+function TTestServiceProvider.GetKeyedService(const AServiceType: TServiceType;
+  const AServiceKey: string): TObject;
+begin
+  EnsureBuilt;
+  Result := FProvider.GetKeyedService(AServiceType, AServiceKey);
+end;
+
+function TTestServiceProvider.GetKeyedServiceAsInterface(const AServiceType: TServiceType;
+  const AServiceKey: string): IInterface;
+begin
+  EnsureBuilt;
+  Result := FProvider.GetKeyedServiceAsInterface(AServiceType, AServiceKey);
+end;
+
+function TTestServiceProvider.GetRequiredKeyedService(const AServiceType: TServiceType;
+  const AServiceKey: string): TObject;
+begin
+  EnsureBuilt;
+  Result := FProvider.GetRequiredKeyedService(AServiceType, AServiceKey);
 end;
 
 function TTestServiceProvider.CreateScope: IServiceScope;
