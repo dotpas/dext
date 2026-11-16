@@ -561,7 +561,8 @@ Oferece controle de alterações distribuído e descompressão de rede.
 - **Umbrella** — `uses Dext.Cloud` reexporta os tipos públicos.
 - **Multipart** — Create/UploadPart/Complete transparente quando tamanho ≥ `MultipartThresholdBytes` (padrão 8 MiB).
 - **Azure Blob** — `TDextAzureBlobProvider`, Shared Key + SAS, `UseAzureBlob` / `AddAzureBlobStorage` / `ForAzurite`.
-- **Status** — S3 + multipart + Azure Blob CRUD/presign; filas/e-mail ainda no backlog ([S53](Specs/S53-Storage-ObjectStorage.md)).
+- **Filas (SQS)** — `IDextQueueProvider` / `TDextSqsQueueProvider` com `UseSqs` (Send/Receive/Delete, Query API SigV4).
+- **Status** — S3 + multipart + Azure Blob + SQS; e-mail/document DB / Service Bus ainda no backlog ([S53](Specs/S53-Storage-ObjectStorage.md)).
 
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consumo de APIs sem componentes visuais. Métodos: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.

@@ -21,7 +21,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  Umbrella unit for Dext.Cloud (S53 object storage MVP).                   }
+{  Umbrella unit for Dext.Cloud (S53 storage + queues).                     }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Cloud;
@@ -34,6 +34,8 @@ uses
   Dext.Cloud.Storage,
   Dext.Cloud.Storage.S3,
   Dext.Cloud.Storage.Azure,
+  Dext.Cloud.Queue,
+  Dext.Cloud.Queue.Sqs,
   Dext.Cloud.Storage.Extensions,
   Dext.Cloud.Aws.SigV4,
   Dext.Cloud.Azure.SharedKey;
@@ -53,6 +55,14 @@ type
   TDextS3StorageProvider = Dext.Cloud.Storage.S3.TDextS3StorageProvider;
   /// <summary>Alias: Azure Blob provider.</summary>
   TDextAzureBlobProvider = Dext.Cloud.Storage.Azure.TDextAzureBlobProvider;
+  /// <summary>Alias: queue message.</summary>
+  TDextQueueMessage = Dext.Cloud.Queue.TDextQueueMessage;
+  /// <summary>Alias: vendor-neutral queue contract.</summary>
+  IDextQueueProvider = Dext.Cloud.Queue.IDextQueueProvider;
+  /// <summary>Alias: SQS configuration.</summary>
+  TDextSqsConfig = Dext.Cloud.Queue.TDextSqsConfig;
+  /// <summary>Alias: SQS provider.</summary>
+  TDextSqsQueueProvider = Dext.Cloud.Queue.Sqs.TDextSqsQueueProvider;
   /// <summary>Alias: AWS SigV4 helpers.</summary>
   TDextAwsSigV4 = Dext.Cloud.Aws.SigV4.TDextAwsSigV4;
   /// <summary>Alias: SigV4 request input.</summary>
@@ -65,6 +75,8 @@ type
   TDextS3ConfigProc = Dext.Cloud.Storage.Extensions.TDextS3ConfigProc;
   /// <summary>Alias: Azure Blob config configurator.</summary>
   TDextAzureBlobConfigProc = Dext.Cloud.Storage.Extensions.TDextAzureBlobConfigProc;
+  /// <summary>Alias: SQS config configurator.</summary>
+  TDextSqsConfigProc = Dext.Cloud.Storage.Extensions.TDextSqsConfigProc;
 
 implementation
 

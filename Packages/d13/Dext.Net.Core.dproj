@@ -112,6 +112,10 @@
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Aws.SigV4.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.S3.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Azure.SharedKey.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Azure.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.Sqs.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.pas"/>
         <BuildConfiguration Include="Base">

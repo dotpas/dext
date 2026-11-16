@@ -69,10 +69,22 @@ Async surface is Dext `TAsyncBuilder<T>` (`Await`, `Start`, `ThenBy`).
 Services.UseAzureBlob('myaccount', 'accountKeyBase64');
 ```
 
-## Not in this MVP
+## Queues (SQS)
 
-- Queues / email / document DB (see S53 backlog and EVOLUTION_2026)
+```pascal
+Services.UseSqs(AccessKey, SecretKey, 'sa-east-1');
+
+Queue.SendAsync(QueueUrl, '{"orderId":1}').Await;
+Messages := Queue.ReceiveAsync(QueueUrl, 10, 20).Await;
+Queue.DeleteAsync(QueueUrl, Messages[0].ReceiptHandle).Await;
+```
+
+## Still open
+
+- Email / document DB providers
+- Azure Service Bus
 - Azure block-list / Entra ID auth
+- Container integration tests (MinIO / Azurite / LocalStack)
 
 ## Spec
 

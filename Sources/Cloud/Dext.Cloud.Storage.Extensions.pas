@@ -21,7 +21,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  S53 — DI helpers: AddS3Storage / UseS3 / UseMinIO.                       }
+{  S53 — DI helpers: storage + SQS.                                         }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Cloud.Storage.Extensions;
@@ -35,15 +35,19 @@ uses
   Dext.DI.Interfaces,
   Dext.Cloud.Storage,
   Dext.Cloud.Storage.S3,
-  Dext.Cloud.Storage.Azure;
+  Dext.Cloud.Storage.Azure,
+  Dext.Cloud.Queue,
+  Dext.Cloud.Queue.Sqs;
 
 type
   /// <summary>Mutating configurator — record must be var so field writes stick.</summary>
   TDextS3ConfigProc = reference to procedure(var AConfig: TDextS3Config);
   /// <summary>Mutating configurator for Azure Blob.</summary>
   TDextAzureBlobConfigProc = reference to procedure(var AConfig: TDextAzureBlobConfig);
+  /// <summary>Mutating configurator for SQS.</summary>
+  TDextSqsConfigProc = reference to procedure(var AConfig: TDextSqsConfig);
 
-  /// <summary>Registers <see cref="IDextStorageProvider"/> backed by S3 or Azure Blob.</summary>
+  /// <summary>Registers cloud storage and queue providers.</summary>
   TDextCloudStorageServicesHelper = record helper for TDextServices
     /// <summary>Registers an S3-compatible storage provider as singleton IDextStorageProvider.</summary>
     function AddS3Storage(const AConfig: TDextS3Config): TDextServices; overload;
@@ -60,6 +64,12 @@ type
     function AddAzureBlobStorage(AConfigure: TDextAzureBlobConfigProc): TDextServices; overload;
     /// <summary>Azure public cloud convenience.</summary>
     function UseAzureBlob(const AAccountName, AAccountKey: string): TDextServices;
+    /// <summary>Registers AWS SQS as singleton IDextQueueProvider.</summary>
+    function AddSqsQueue(const AConfig: TDextSqsConfig): TDextServices; overload;
+    /// <summary>Registers SQS using a configurator callback.</summary>
+    function AddSqsQueue(AConfigure: TDextSqsConfigProc): TDextServices; overload;
+    /// <summary>AWS SQS convenience.</summary>
+    function UseSqs(const AAccessKey, ASecretKey, ARegion: string): TDextServices;
   end;
 
 implementation
@@ -125,6 +135,36 @@ function TDextCloudStorageServicesHelper.UseAzureBlob(const AAccountName,
   AAccountKey: string): TDextServices;
 begin
   Result := AddAzureBlobStorage(TDextAzureBlobConfig.ForAzure(AAccountName, AAccountKey));
+end;
+
+function TDextCloudStorageServicesHelper.AddSqsQueue(
+  const AConfig: TDextSqsConfig): TDextServices;
+var
+  Config: TDextSqsConfig;
+begin
+  Config := AConfig;
+  Result := AddSingleton<IDextQueueProvider, TDextSqsQueueProvider>(
+    function(Provider: IServiceProvider): TObject
+    begin
+      Result := TDextSqsQueueProvider.Create(Config);
+    end);
+end;
+
+function TDextCloudStorageServicesHelper.AddSqsQueue(
+  AConfigure: TDextSqsConfigProc): TDextServices;
+var
+  Config: TDextSqsConfig;
+begin
+  Config := TDextSqsConfig.Default;
+  if Assigned(AConfigure) then
+    AConfigure(Config);
+  Result := AddSqsQueue(Config);
+end;
+
+function TDextCloudStorageServicesHelper.UseSqs(const AAccessKey, ASecretKey,
+  ARegion: string): TDextServices;
+begin
+  Result := AddSqsQueue(TDextSqsConfig.ForAws(AAccessKey, ASecretKey, ARegion));
 end;
 
 end.

@@ -1,6 +1,6 @@
 ---
 name: dext-cloud
-description: Use Dext.Cloud S3-compatible object storage (IDextStorageProvider, UseS3, UseMinIO, SigV4). Use when uploading/downloading files to AWS S3, MinIO, DigitalOcean Spaces, Linode, R2, or OCI.
+description: Use Dext.Cloud object storage and SQS queues (IDextStorageProvider, IDextQueueProvider, UseS3, UseMinIO, UseAzureBlob, UseSqs, SigV4).
 ---
 
 # Dext.Cloud — Object Storage (S53)
@@ -41,6 +41,7 @@ Url := Storage.GetPresignedUrl(Bucket, Key, ExpiryMinutes);
 - Credentials never in source — Options / UserSecrets / env.
 - Multipart: seekable uploads ≥ `MultipartThresholdBytes` (default 8 MiB) use Create/UploadPart/Complete.
 - Azure Blob: `Services.UseAzureBlob(Account, Key)` or `AddAzureBlobStorage` / `ForAzurite`.
+- SQS: `Services.UseSqs(AccessKey, SecretKey, Region)` → `IDextQueueProvider` Send/Receive/Delete.
 
 ## Refs
 
