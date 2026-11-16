@@ -141,7 +141,7 @@ Veja a **[Matriz de Compatibilidade Delphi](Delphi_Compatibility_Matrix.md)** pa
 - **IDeferred / TDeferredAction** (`Dext.Core.Memory`) — Padrão Defer (inspirado em Go). Ação executada automaticamente no destructor quando a interface sai de escopo. Útil para cleanup de recursos temporários.
 
 ### 1.10 Threading & Async (`Dext.Threading.*`)
-- **TAsyncTask** — Implementação fluente de Async/Await para operações assíncronas.
+- **TAsyncTask** — Implementação fluente de Async/Await para operações assíncronas. `WhenAll` / `WhenAny` (S88) compõem conjuntos de `ITask` (conjunto vazio completa imediatamente).
 - **Escalonador Work-Stealing** — Distribuição eficiente de tarefas entre os núcleos da CPU para máxima performance paralela.
 - **ICancellationToken** — Cancelamento cooperativo com `WaitForCancellation(timeout)` e `IsCancellationRequested`. Integrado com Event Bus Lifecycle e Background Services.
 - **Windows Processor Groups** — Suporte nativo para máquinas Windows com >64 cores lógicos. Detecta automaticamente múltiplos grupos de processadores e vincula threads de worker usando `SetThreadGroupAffinity` para otimização e balanceamento.
