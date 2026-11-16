@@ -48,6 +48,13 @@ The Navigator framework is functional and integrated into the CustomerCRUD examp
 
 ## 🔮 Future (Post V1.0)
 
+### Multi-Renderer UI DSL (S86)
+- [x] Widget primitives (`Column` / `Row` / `Text` / `Button` / `TextField` / `List`)
+- [x] `IDextUiRenderer` + `TMemoryUiRenderer` + `TVclUiRenderer` spike
+- [x] `AddDextUI` / `UseMemory` / `UseVcl`
+- [ ] FMX / Skia / Web renderers
+- [ ] Navigator integration of widget trees
+
 ### Deep Linking
 - [ ] URL-based navigation (`myapp://customers/edit/123`)
 - [ ] Command-line argument routing

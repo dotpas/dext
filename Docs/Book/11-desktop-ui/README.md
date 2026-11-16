@@ -15,6 +15,7 @@
 | **Navigator** | Flutter-inspired navigation with middleware support |
 | **Magic Binding** | Automatic two-way data binding via attributes |
 | **MVVM Patterns** | Clean architecture with ViewModel and Controller patterns |
+| **UI DSL** | Declarative widget tree with memory/VCL renderers (S86) |
 | **Testability** | Full unit testing support with dependency injection |
 
 ### Hosting a Web Server (Sidecar)
@@ -35,6 +36,7 @@ FHost.Start; // Does not freeze the UI!
 - [Magic Binding](magic-binding.md) - Declarative UI data binding
 - [MVVM Patterns](mvvm-patterns.md) - Architecture guide
 - [Entity DataSet](entity-dataset.md) - DB-Aware traditional grid compatibility
+- [Multi-Renderer UI DSL](ui-dsl.md) - Widget tree + memory/VCL renderers (S86)
 
 ---
 

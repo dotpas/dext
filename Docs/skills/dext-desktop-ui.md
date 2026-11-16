@@ -1,6 +1,6 @@
 ---
 name: dext-desktop-ui
-description: Build VCL desktop applications with the Dext UI framework — Navigator for Flutter-inspired view management, Magic Binding for declarative two-way data binding, and MVVM architecture patterns.
+description: Build VCL desktop applications with the Dext UI framework — Navigator for Flutter-inspired view management, Magic Binding for declarative two-way data binding, MVVM patterns, and the multi-renderer UI DSL (S86).
 ---
 
 # Dext Desktop UI
@@ -289,4 +289,34 @@ Services
   .AddScoped<ICustomerController, TCustomerController>
   .AddSingleton<ISimpleNavigator>(NavigatorFactory);
 ```
+
+---
+
+## Multi-Renderer UI DSL (S86)
+
+Declarative widget trees with pluggable backends. Spike: memory (tests) + VCL.
+
+```pascal
+uses Dext.UI;
+
+Root := TUiWidget.Column([
+  TUiWidget.Text('Hello Dext'),
+  TUiWidget.List(['Alpha', 'Beta']),
+  TUiWidget.Button('Save', 'save')
+]);
+try
+  Renderer := TMemoryUiRenderer.Create; // or TVclUiRenderer
+  Renderer.Mount(HostPanel, Root);      // HostPanel: TWinControl for VCL
+finally
+  Root.Free;
+end;
+
+TDextUiServiceExtensions.AddDextUI(Services, TDextUiOptions.Default.UseVcl);
+```
+
+| Backend | Class | Status |
+|---------|-------|--------|
+| Memory | `TMemoryUiRenderer` | Spike |
+| VCL | `TVclUiRenderer` | Spike |
+| FMX / Skia / Web | — | Deferred |
 

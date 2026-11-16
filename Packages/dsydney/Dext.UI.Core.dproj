@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -95,6 +95,10 @@
         <DCCReference Include="..\..\Sources\UI\Dext.UI.Navigator.Types.pas"/>
         <DCCReference Include="..\..\Sources\UI\Dext.UI.pas"/>
         <DCCReference Include="..\..\Sources\UI\Dext.UI.State.pas"/>
+        <DCCReference Include="..\..\Sources\UI\Dext.UI.Widgets.pas"/>
+        <DCCReference Include="..\..\Sources\UI\Dext.UI.Renderer.pas"/>
+        <DCCReference Include="..\..\Sources\UI\Dext.UI.Renderer.Vcl.pas"/>
+        <DCCReference Include="..\..\Sources\UI\Dext.UI.Extensions.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

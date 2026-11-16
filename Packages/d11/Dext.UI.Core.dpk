@@ -1,4 +1,4 @@
-﻿package Dext.UI.Core;
+package Dext.UI.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -46,6 +46,10 @@ contains
   Dext.UI.Navigator in '..\..\Sources\UI\Dext.UI.Navigator.pas',
   Dext.UI.Navigator.Types in '..\..\Sources\UI\Dext.UI.Navigator.Types.pas',
   Dext.UI in '..\..\Sources\UI\Dext.UI.pas',
-  Dext.UI.State in '..\..\Sources\UI\Dext.UI.State.pas';
+  Dext.UI.State in '..\..\Sources\UI\Dext.UI.State.pas',
+  Dext.UI.Widgets in '..\..\Sources\UI\Dext.UI.Widgets.pas',
+  Dext.UI.Renderer in '..\..\Sources\UI\Dext.UI.Renderer.pas',
+  Dext.UI.Renderer.Vcl in '..\..\Sources\UI\Dext.UI.Renderer.Vcl.pas',
+  Dext.UI.Extensions in '..\..\Sources\UI\Dext.UI.Extensions.pas';
 
 end.

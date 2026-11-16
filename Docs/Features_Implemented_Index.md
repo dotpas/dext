@@ -860,6 +860,13 @@ Dext is continuously validated by a massive testing infrastructure to ensure int
 - **Enhanced Meta-Inference** — Precise AutoInc detection via RTTI and `ftAutoInc`, ensuring 1:1 parity with database schema.
 - **IOTA Automation** — Seamless creation of new units in memory and automatic association with the active Delphi project.
 
+### 12.6 Multi-Renderer UI DSL (S86) (`Dext.UI.Widgets`, `Dext.UI.Renderer`)
+- **`TUiWidget`** — Declarative primitives: `Column`, `Row`, `Text`, `Button`, `TextField`, `List`.
+- **`IDextUiRenderer`** — Pluggable backend contract (`Mount` / `BackendName` / `Describe`).
+- **`TMemoryUiRenderer`** — Textual tree capture for tests (no form host required).
+- **`TVclUiRenderer`** — Mounts the same tree into a `TWinControl` (Panel/Label/Button/Edit/ListBox).
+- **`AddDextUI` / `TDextUiOptions`** — DI registration (`UseMemory` / `UseVcl`; FMX/Skia/Web deferred).
+
 ---
 
 ---

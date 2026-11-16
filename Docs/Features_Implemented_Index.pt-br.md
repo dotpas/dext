@@ -867,6 +867,13 @@ O Dext é validado continuamente por uma infraestrutura de testes massiva para g
 - **Inferência de Metadados Avançada** — Detecção precisa de AutoInc via RTTI e `ftAutoInc`, garantindo paridade 1:1 com o schema do banco de dados.
 - **Automação IOTA** — Criação fluida de novas units em memória e associação automática com o projeto Delphi ativo.
 
+### 12.6 DSL multi-renderer de UI (S86) (`Dext.UI.Widgets`, `Dext.UI.Renderer`)
+- **`TUiWidget`** — Primitivos declarativos: `Column`, `Row`, `Text`, `Button`, `TextField`, `List`.
+- **`IDextUiRenderer`** — Contrato plugável de backend (`Mount` / `BackendName` / `Describe`).
+- **`TMemoryUiRenderer`** — Captura textual da árvore para testes (sem host de formulário).
+- **`TVclUiRenderer`** — Monta a mesma árvore em um `TWinControl` (Panel/Label/Button/Edit/ListBox).
+- **`AddDextUI` / `TDextUiOptions`** — Registro DI (`UseMemory` / `UseVcl`; FMX/Skia/Web adiados).
+
 ---
 
 ## 13. CLI & Scaffolding

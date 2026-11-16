@@ -26,7 +26,7 @@ Focused instruction packages for writing correct, idiomatic **Dext** (Delphi mod
 | **dext-resilience** | `dext-resilience.md` | Resilience Pipeline, Polly-style fault handling (Retry, Circuit Breaker, Fallback, Timeout) |
 | **dext-realtime** | `dext-realtime.md` | Hubs (`THub`), SignalR-compatible real-time messaging, groups, `IHubContext<T>` |
 | **dext-database-as-api** | `dext-database-as-api.md` | Zero-code CRUD REST API from ORM entities (`MapDataApi<T>`) |
-| **dext-desktop-ui** | `dext-desktop-ui.md` | VCL desktop apps, Navigator (Flutter-inspired), Magic Binding (declarative two-way), MVVM |
+| **dext-desktop-ui** | `dext-desktop-ui.md` | VCL desktop apps, Navigator (Flutter-inspired), Magic Binding (declarative two-way), MVVM, multi-renderer UI DSL (S86) |
 | **dext-server-adapters** | `dext-server-adapters.md` | Indy adapter (self-hosted), SSL/HTTPS (OpenSSL/Taurus), `Run` vs `Start`, deployment patterns, WebBroker/ISAPI (roadmap) |
 | **dext-mcp** | `dext-mcp.md` | Model Context Protocol, MCP servers, registering tools, resources, and prompts, database function calling |
 | **dext-symbols** | `dext-symbols.md` | Locate codebase classes, interfaces, records, methods, properties, and constants using pre-generated root maps |
@@ -176,6 +176,7 @@ Skills are loaded dynamically when the agent needs them. The README is always lo
 - Building VCL desktop applications with Dext Navigator
 - Implementing Magic Binding (declarative two-way binding)
 - Following MVVM pattern with ViewModel + Controller + Frame
+- Using the multi-renderer UI DSL (`TUiWidget`, `IDextUiRenderer`, `AddDextUI`)
 
 **Load `dext-mcp`** when:
 
