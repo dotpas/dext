@@ -153,6 +153,12 @@ type
     function WithCancellation(const AToken: ICancellationToken): TAsyncBuilder<T>;
 
     /// <summary>
+    ///   S91: retry the work up to <paramref name="AMaxAttempts"/> times on failure.
+    ///   <paramref name="ADelayMs"/> sleeps between attempts. Cancellation is never retried.
+    /// </summary>
+    function Retry(AMaxAttempts: Integer; ADelayMs: Integer = 0): TAsyncBuilder<T>;
+
+    /// <summary>
     ///   Finalizes the configuration, creates the TAsyncTask, and immediately starts it in the ThreadPool.
     /// </summary>
     /// <returns>An interface to the running task.</returns>
@@ -414,6 +420,48 @@ end;
 function TAsyncBuilder<T>.WithCancellation(const AToken: ICancellationToken): TAsyncBuilder<T>;
 begin
   FToken := AToken;
+  Result := Self;
+end;
+
+function TAsyncBuilder<T>.Retry(AMaxAttempts: Integer; ADelayMs: Integer): TAsyncBuilder<T>;
+var
+  LPrevious: TFunc<T>;
+  LMaxAttempts: Integer;
+  LDelayMs: Integer;
+  LToken: ICancellationToken;
+begin
+  if AMaxAttempts < 1 then
+    AMaxAttempts := 1;
+  LPrevious := FWork;
+  LMaxAttempts := AMaxAttempts;
+  LDelayMs := ADelayMs;
+  LToken := FToken;
+  FWork :=
+    function: T
+    var
+      Attempt: Integer;
+    begin
+      Attempt := 0;
+      while True do
+      begin
+        Inc(Attempt);
+        if (LToken <> nil) and LToken.IsCancellationRequested then
+          LToken.ThrowIfCancellationRequested;
+        try
+          Exit(LPrevious());
+        except
+          on EOperationCancelled do
+            raise;
+          on Exception do
+          begin
+            if Attempt >= LMaxAttempts then
+              raise;
+            if LDelayMs > 0 then
+              TThread.Sleep(LDelayMs);
+          end;
+        end;
+      end;
+    end;
   Result := Self;
 end;
 

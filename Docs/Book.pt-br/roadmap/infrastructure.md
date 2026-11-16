@@ -91,7 +91,7 @@ Eliminar o custo de conversão `UTF-8` <-> `UTF-16` (UnicodeString) no core do f
 - [x] **Callbacks Não-Sincronizados**: Execução de callbacks em thread de background (evitando gargalos na Main Thread).
 - [ ] **Testing Scheduler**: Scheduler para permitir testes unitários determinísticos de código assíncrono.
 - [ ] **Padrões de Composição (Fork/Join)**: `WhenAll` e `WhenAny`.
-- [ ] **Padrões de Resiliência**: `Retry`, `Circuit Breaker` e `Timeout`.
+- [ ] **Padrões de Resiliência**: `Retry` ([S91](../../Specs/S91-Async-Retry.md) feito), `Circuit Breaker` e `Timeout`.
 - [ ] **Relatório de Progresso**: Suporte a `IProgress<T>` para notificações granulares.
 
 ---

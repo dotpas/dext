@@ -107,7 +107,7 @@ Evolução da `Fluent Tasks API` para suportar cenários complexos de orquestra�
   - Integração com loops paralelos fluentes.
   - *Exemplo*: `TAsyncTask.For(0, 1000).Process(procedure(I) ...).Start`
 - [ ] **Resilience Patterns**:
-  - **Retry**: `.Retry(Count, Delay)` para falhas transientes.
+  - **Retry** ([S91](../Specs/S91-Async-Retry.md)): `.Retry(Count, Delay)` para falhas transientes — done (backoff/predicate deferred to S32).
   - **Circuit Breaker**: Proteger recursos externos de sobrecarga.
   - **Timeout**: `Timeout(500ms)` forçando cancelamento se exceder o tempo.
 - [ ] **Progress Reporting**:
