@@ -34,7 +34,8 @@ uses
   System.TimeSpan,
   System.Rtti,
   System.TypInfo,
-  Dext.Threading.CancellationToken;
+  Dext.Threading.CancellationToken,
+  Dext.Threading.Progress;
 
 type
   /// <summary>
@@ -181,6 +182,14 @@ type
     ///   Starts defining an async task that performs an action (procedure) and returns Boolean (True).
     /// </summary>
     class function Run(const AProc: TProc): TAsyncBuilder<Boolean>; overload; static;
+
+    /// <summary>
+    ///   S93: starts work that can report progress through <paramref name="AProgress"/>.
+    ///   Prefer <see cref="TDextProgress.Create{T}"/> for the sink.
+    /// </summary>
+    class function RunWithProgress<TProgress, TResult>(
+      const AFunc: TFunc<IDextProgress<TProgress>, TResult>;
+      const AProgress: IDextProgress<TProgress>): TAsyncBuilder<TResult>; static;
 
     /// <summary>
     ///   Waits for a task while processing the main-thread queue, so callbacks queued
@@ -482,6 +491,18 @@ begin
     end, 
     nil
   );
+end;
+
+class function TAsyncTask.RunWithProgress<TProgress, TResult>(
+  const AFunc: TFunc<IDextProgress<TProgress>, TResult>;
+  const AProgress: IDextProgress<TProgress>): TAsyncBuilder<TResult>;
+begin
+  Result := TAsyncBuilder<TResult>.Create(
+    function: TResult
+    begin
+      Result := AFunc(AProgress);
+    end,
+    nil);
 end;
 
 end.

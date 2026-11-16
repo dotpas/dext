@@ -92,7 +92,7 @@ Eliminar o custo de conversão `UTF-8` <-> `UTF-16` (UnicodeString) no core do f
 - [ ] **Testing Scheduler**: Scheduler para permitir testes unitários determinísticos de código assíncrono.
 - [ ] **Padrões de Composição (Fork/Join)**: `WhenAll` e `WhenAny`.
 - [ ] **Padrões de Resiliência**: `Retry`, `Circuit Breaker` e `Timeout`.
-- [ ] **Relatório de Progresso**: Suporte a `IProgress<T>` para notificações granulares.
+- [x] **Relatório de Progresso** ([S93](../../Specs/S93-Async-Progress.md)): `IDextProgress<T>` / `RunWithProgress`.
 
 ---
 

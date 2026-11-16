@@ -130,6 +130,7 @@
         <DCCReference Include="..\..\Sources\Core\Dext.Specifications.Interfaces.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Specifications.OrderBy.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Specifications.Types.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Threading.Progress.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Threading.Async.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Resilience.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Validation.pas"/>
