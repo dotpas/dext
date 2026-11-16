@@ -136,7 +136,8 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **TSpan\<T\>** — Zero-allocation reference to a contiguous memory region. `Slice`, `ToArray`, `Clear`, `GetEnumerator` (for-in). Bounds checking on all accesses.
 - **TVector\<T\>** — Efficient, growable stack-allocated vectors for high-speed buffer management.
 - **TReadOnlySpan\<T\>** — Immutable version of `TSpan<T>`. Implicit operator `TSpan<T>→TReadOnlySpan<T>` and `TArray<T>→TReadOnlySpan<T>`.
-- **TByteSpan** — Specialized span for bytes. `Equals` via `TDextSimd.EqualsBytes` (SIMD-accelerated). `EqualsString` compares with UTF-8 without allocation. `IndexOf`, `ToString` (UTF-8→string), `ToBytes`. Optimized for JSON/REST parsers and network protocols.
+- **TByteSpan** — Specialized span for bytes. `Equals` via `TDextSimd.EqualsBytes` (SIMD-accelerated). `EqualsString` compares with UTF-8 without allocation. `IndexOf`, `ToString` (UTF-8→string), `ToBytes`. `TryWriteInt64` / `TryWriteUInt64` (S29 FastItoa, zero-alloc). Optimized for JSON/REST parsers and network protocols.
+- **FastItoa (S29)** (`Dext.Core.FastItoa`) — Base-100 digit-pair writers into caller buffers; used by ValueConverters and `TByteSpan`.
 - **ILifetime\<T\>** (`Dext.Core.Memory`) — ARC wrapper for Non-ARC object lifecycle management. `TLifetime<T>` encapsulates an object and automatically releases it when the interface goes out of scope.
 - **IDeferred / TDeferredAction** (`Dext.Core.Memory`) — Defer pattern (Go-inspired). Action executed automatically in the destructor when the interface goes out of scope. Useful for temporary resource cleanup.
 
@@ -229,6 +230,7 @@ High-performance collections in `Sources\Core`. Binary Code Folding (`TRawList`)
   - `EqualsBytes` — Byte array comparison via **AVX2** (32 bytes/cycle), **SSE2** (16 bytes/cycle), or Pascal fallback.
   - `IndexOfByte` — Linear search accelerated via vector instructions.
   - `FillByte` / `MoveMem` — Optimized memory fill and copy.
+  - `FormatInt64Batch` (S29) — Batch Int64→decimal UTF-8 via scalar FastItoa cascade (AVX2/NEON reserved).
 - **Runtime Detection** — CPUID detection at startup. Automatic selection of the best available path.
 
 ### 2.7 Comparers & Algorithms (`Dext.Collections.Comparers`, `Dext.Collections.Algorithms`)

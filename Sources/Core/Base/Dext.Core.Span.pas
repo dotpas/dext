@@ -29,7 +29,8 @@ interface
 
 uses
   System.SysUtils,
-  Dext.Collections.Simd;
+  Dext.Collections.Simd,
+  Dext.Core.FastItoa;
 
 type
   /// <summary>
@@ -146,6 +147,11 @@ type
     
     /// <summary>Returns the span as a raw TBytes.</summary>
     function ToBytes: TBytes;
+
+    /// <summary>S29: write Int64 decimal UTF-8 into this span (zero alloc).</summary>
+    function TryWriteInt64(AValue: Int64; out ABytesWritten: Integer): Boolean;
+    /// <summary>S29: write UInt64 decimal UTF-8 into this span (zero alloc).</summary>
+    function TryWriteUInt64(AValue: UInt64; out ABytesWritten: Integer): Boolean;
 
     property Data: PByte read FData;
     property Length: Integer read FLength;
@@ -439,6 +445,16 @@ begin
   if FLength = 0 then
     Exit('');
   Result := TEncoding.UTF8.GetString(ToBytes);
+end;
+
+function TByteSpan.TryWriteInt64(AValue: Int64; out ABytesWritten: Integer): Boolean;
+begin
+  Result := TFastItoa.TryWriteInt64(AValue, FData, FLength, ABytesWritten);
+end;
+
+function TByteSpan.TryWriteUInt64(AValue: UInt64; out ABytesWritten: Integer): Boolean;
+begin
+  Result := TFastItoa.TryWriteUInt64(AValue, FData, FLength, ABytesWritten);
 end;
 
 end.

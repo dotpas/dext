@@ -1,4 +1,4 @@
-﻿package Dext.Core;
+package Dext.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -38,6 +38,7 @@ contains
   Dext.Core.Activator in '..\..\Sources\Core\Base\Dext.Core.Activator.pas',
   Dext.Core.Memory in '..\..\Sources\Core\Base\Dext.Core.Memory.pas',
   Dext.Threading.CancellationToken in '..\..\Sources\Core\Dext.Threading.CancellationToken.pas',
+  Dext.Core.FastItoa in '..\..\Sources\Core\Base\Dext.Core.FastItoa.pas',
   Dext.Core.ValueConverters in '..\..\Sources\Core\Base\Dext.Core.ValueConverters.pas',
   Dext.Utils in '..\..\Sources\Core\Base\Dext.Utils.pas',
   Dext.Types.Nullable in '..\..\Sources\Core\Base\Dext.Types.Nullable.pas',

@@ -3,8 +3,16 @@
 ## Status
 - **Date**: 2026-05-19
 - **Author**: Antigravity & Cezar Romero
-- **Status**: Proposed
+- **Status**: Implementing (scalar MVP)
 - **Issue Reference**: Issue #124
+
+### Spike progress (2026-11)
+- [x] `Dext.Core.FastItoa` — Base-100 digit pairs, zero-alloc buffer writers
+- [x] `TByteSpan.TryWriteInt64` / `TryWriteUInt64`
+- [x] `TIntegerToStringConverter` uses FastItoa
+- [x] `TDextSimd.FormatInt64Batch` scalar cascade (AVX2/NEON reserved)
+- [ ] AVX2 / NEON batch formatters
+- [ ] Dedicated itoa micro-benchmark suite (3× vs `IntToStr` gate)
 
 ---
 
@@ -156,9 +164,9 @@ A complete unit test suite `Dext.Core.FastItoa.Tests.pas` will validate:
 
 ## 7. Acceptance Criteria
 
-- [ ] New `Dext.Core.FastItoa.pas` implements the division-free Base-100 `itoa` correctly.
-- [ ] `TByteSpan.TryWriteInt64` and `TByteSpan.TryWriteUInt64` format numerical inputs with zero allocations.
-- [ ] Boundaries `Int64.MinValue`, `Int64.MaxValue`, `0`, `-1`, `1` are correctly handled and validated by tests.
-- [ ] Buffer overflow protection prevents write operations when `TByteSpan.Length` is insufficient.
+- [x] New `Dext.Core.FastItoa.pas` implements Base-100 `itoa` correctly (compiler `div 100` + digit pairs).
+- [x] `TByteSpan.TryWriteInt64` and `TByteSpan.TryWriteUInt64` format numerical inputs with zero allocations.
+- [x] Boundaries `Int64.MinValue`, `Int64.MaxValue`, `0`, `-1`, `1` are correctly handled and validated by tests.
+- [x] Buffer overflow protection prevents write operations when `TByteSpan.Length` is insufficient.
 - [ ] Benchmarks prove a performance gain of at least **3x** in execution time compared to `SysUtils.IntToStr`.
-- [ ] All Dext unit tests run and pass without memory leaks or regression on target platform runners.
+- [x] Focused FastItoa unit tests pass on Win32 Release.

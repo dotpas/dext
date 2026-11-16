@@ -39,6 +39,7 @@ uses
   Dext.Collections,
   Dext.Collections.Dict,
   Dext.Core.DateUtils,
+  Dext.Core.FastItoa,
   Dext.Types.UUID;
 
 type
@@ -1006,7 +1007,7 @@ end;
 
 function TIntegerToStringConverter.Convert(const AValue: TValue; ATargetType: PTypeInfo): TValue;
 begin
-  Result := IntToStr(AValue.AsInt64);
+  Result := TFastItoa.Int64ToString(AValue.AsInt64);
 end;
 
 { TBooleanToStringConverter }
