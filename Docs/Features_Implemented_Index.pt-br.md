@@ -927,6 +927,12 @@ O framework inclui uma suíte de observabilidade premium, de alta performance e 
 
 ## 16. MCP Server
 
+### 16.0 AddDextAI (S79)
+- **`AddDextAI`** — registro DI a partir de `provider:model` (`openai`, `anthropic`, `ollama`) ou `TAgentConfig` / `ILLMProvider` injetado.
+- **`IDextAIChat`** — fachada de chat sobre `TAgentRunner`.
+- **`MapAIChat`** — helper `POST /ai/chat` JSON (`message` → `answer`).
+
+
 O framework fornece uma implementação nativa e sem dependências da especificação **MCP 2025-03-26**, permitindo que aplicações Dext exponham ferramentas, recursos e prompts para agentes de IA (como Claude Desktop e Claude Code).
 
 - **Transportes Suportados** — `HTTP Streamable` (POST síncrono com sessões), `SSE` (Legado Server-Sent Events) e `Stdio`.

@@ -28,7 +28,7 @@ Focused instruction packages for writing correct, idiomatic **Dext** (Delphi mod
 | **dext-database-as-api** | `dext-database-as-api.md` | Zero-code CRUD REST API from ORM entities (`MapDataApi<T>`) |
 | **dext-desktop-ui** | `dext-desktop-ui.md` | VCL desktop apps, Navigator (Flutter-inspired), Magic Binding (declarative two-way), MVVM |
 | **dext-server-adapters** | `dext-server-adapters.md` | Indy adapter (self-hosted), SSL/HTTPS (OpenSSL/Taurus), `Run` vs `Start`, deployment patterns, WebBroker/ISAPI (roadmap) |
-| **dext-mcp** | `dext-mcp.md` | Model Context Protocol, MCP servers, registering tools, resources, and prompts, database function calling |
+| **dext-mcp** | `dext-mcp.md` | AddDextAI chat DX (S79), Model Context Protocol, MCP servers, tools/resources/prompts |
 | **dext-symbols** | `dext-symbols.md` | Locate codebase classes, interfaces, records, methods, properties, and constants using pre-generated root maps |
 
 

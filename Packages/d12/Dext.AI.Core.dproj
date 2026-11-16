@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -130,6 +130,10 @@
         <DCCReference Include="..\..\Sources\AI\Graph\Dext.AI.Graph.Checkpointer.pas"/>
         <DCCReference Include="..\..\Sources\AI\Graph\Nodes\Dext.AI.Graph.Node.LLM.pas"/>
         <DCCReference Include="..\..\Sources\AI\Graph\Nodes\Dext.AI.Graph.Node.Tools.pas"/>
+        <DCCReference Include="..\..\Sources\AI\Dext.AI.Chat.pas"/>
+        <DCCReference Include="..\..\Sources\AI\Dext.AI.Extensions.pas"/>
+        <DCCReference Include="..\..\Sources\AI\Dext.AI.Web.pas"/>
+        <DCCReference Include="..\..\Sources\AI\Dext.AI.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

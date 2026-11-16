@@ -1,4 +1,4 @@
-﻿package Dext.AI.Core;
+package Dext.AI.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -61,6 +61,10 @@ contains
   Dext.AI.Graph.Compiled in '..\..\Sources\AI\Graph\Dext.AI.Graph.Compiled.pas',
   Dext.AI.Graph.Checkpointer in '..\..\Sources\AI\Graph\Dext.AI.Graph.Checkpointer.pas',
   Dext.AI.Graph.Node.LLM in '..\..\Sources\AI\Graph\Nodes\Dext.AI.Graph.Node.LLM.pas',
-  Dext.AI.Graph.Node.Tools in '..\..\Sources\AI\Graph\Nodes\Dext.AI.Graph.Node.Tools.pas';
+  Dext.AI.Graph.Node.Tools in '..\..\Sources\AI\Graph\Nodes\Dext.AI.Graph.Node.Tools.pas',
+  Dext.AI.Chat in '..\..\Sources\AI\Dext.AI.Chat.pas',
+  Dext.AI.Extensions in '..\..\Sources\AI\Dext.AI.Extensions.pas',
+  Dext.AI.Web in '..\..\Sources\AI\Dext.AI.Web.pas',
+  Dext.AI in '..\..\Sources\AI\Dext.AI.pas';
 
 end.

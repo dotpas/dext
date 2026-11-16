@@ -921,6 +921,11 @@ The framework embeds a premium, high-performance, asynchronous observability sui
 
 ## 16. MCP Server
 
+### 16.0 AddDextAI (S79)
+- **`AddDextAI`** — DI registration from `provider:model` (`openai`, `anthropic`, `ollama`) or `TAgentConfig` / injected `ILLMProvider`.
+- **`IDextAIChat`** — Chat façade over `TAgentRunner`.
+- **`MapAIChat`** — `POST /ai/chat` JSON helper (`message` → `answer`).
+
 The framework provides a native, zero-dependency implementation of the **MCP 2025-03-26** specification, enabling Dext applications to expose tools, resources, and prompts to AI agents (like Claude Desktop and Claude Code).
 
 - **Supported Transports** — `HTTP Streamable` (Synchronous POST with Sessions), `SSE` (Legacy Server-Sent Events), and `Stdio`.
