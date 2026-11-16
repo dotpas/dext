@@ -1,6 +1,6 @@
 ---
 name: dext-cloud
-description: Use Dext.Cloud object storage and SQS queues (IDextStorageProvider, IDextQueueProvider, UseS3, UseMinIO, UseAzureBlob, UseSqs, SigV4).
+description: Use Dext.Cloud storage, queues, and email (IDextStorageProvider, IDextQueueProvider, IDextEmailProvider, UseS3, UseMinIO, UseAzureBlob, UseSqs, UseServiceBus, UseSes, SigV4).
 ---
 
 # Dext.Cloud — Object Storage (S53)
@@ -41,7 +41,9 @@ Url := Storage.GetPresignedUrl(Bucket, Key, ExpiryMinutes);
 - Credentials never in source — Options / UserSecrets / env.
 - Multipart: seekable uploads ≥ `MultipartThresholdBytes` (default 8 MiB) use Create/UploadPart/Complete.
 - Azure Blob: `Services.UseAzureBlob(Account, Key)` or `AddAzureBlobStorage` / `ForAzurite`.
-- SQS: `Services.UseSqs(AccessKey, SecretKey, Region)` → `IDextQueueProvider` Send/Receive/Delete.
+- SQS: `Services.UseSqs(AccessKey, SecretKey, Region)` → `IDextQueueProvider`.
+- Service Bus: `Services.UseServiceBus(NamespaceHost, KeyName, Key)`.
+- SES: `Services.UseSes(AccessKey, SecretKey, Region)` → `IDextEmailProvider.SendAsync`.
 
 ## Refs
 

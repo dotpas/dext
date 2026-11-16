@@ -69,20 +69,34 @@ A superfície async é o `TAsyncBuilder<T>` do Dext (`Await`, `Start`, `ThenBy`)
 Services.UseAzureBlob('myaccount', 'accountKeyBase64');
 ```
 
-## Filas (SQS)
+## Filas (SQS / Service Bus)
 
 ```pascal
 Services.UseSqs(AccessKey, SecretKey, 'sa-east-1');
+// ou
+Services.UseServiceBus('mybus.servicebus.windows.net', 'RootManageSharedAccessKey', Key);
 
-Queue.SendAsync(QueueUrl, '{"orderId":1}').Await;
-Messages := Queue.ReceiveAsync(QueueUrl, 10, 20).Await;
-Queue.DeleteAsync(QueueUrl, Messages[0].ReceiptHandle).Await;
+Queue.SendAsync(QueueUrlOrEntity, '{"orderId":1}').Await;
+Messages := Queue.ReceiveAsync(QueueUrlOrEntity, 10, 20).Await;
+Queue.DeleteAsync(QueueUrlOrEntity, Messages[0].ReceiptHandle).Await;
+```
+
+## E-mail (SES)
+
+```pascal
+Services.UseSes(AccessKey, SecretKey, 'sa-east-1');
+
+Msg.FromAddress := 'noreply@example.com';
+Msg.ToAddresses := ['user@example.com'];
+Msg.Subject := 'Olá';
+Msg.TextBody := 'E-mail nativo Dext.Cloud';
+Email.SendAsync(Msg).Await;
 ```
 
 ## Ainda aberto
 
-- E-mail / document DB
-- Azure Service Bus
+- Document DB (Cosmos / Mongo Atlas)
+- SendGrid
 - Azure block-list / autenticação Entra ID
 - Testes de integração com container (MinIO / Azurite / LocalStack)
 

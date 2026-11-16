@@ -21,7 +21,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  S53 — DI helpers: storage + SQS.                                         }
+{  S53 — DI helpers: storage, queues, email.                                }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Cloud.Storage.Extensions;
@@ -37,7 +37,10 @@ uses
   Dext.Cloud.Storage.S3,
   Dext.Cloud.Storage.Azure,
   Dext.Cloud.Queue,
-  Dext.Cloud.Queue.Sqs;
+  Dext.Cloud.Queue.Sqs,
+  Dext.Cloud.Queue.ServiceBus,
+  Dext.Cloud.Email,
+  Dext.Cloud.Email.Ses;
 
 type
   /// <summary>Mutating configurator — record must be var so field writes stick.</summary>
@@ -46,8 +49,12 @@ type
   TDextAzureBlobConfigProc = reference to procedure(var AConfig: TDextAzureBlobConfig);
   /// <summary>Mutating configurator for SQS.</summary>
   TDextSqsConfigProc = reference to procedure(var AConfig: TDextSqsConfig);
+  /// <summary>Mutating configurator for Service Bus.</summary>
+  TDextServiceBusConfigProc = reference to procedure(var AConfig: TDextServiceBusConfig);
+  /// <summary>Mutating configurator for SES.</summary>
+  TDextSesConfigProc = reference to procedure(var AConfig: TDextSesConfig);
 
-  /// <summary>Registers cloud storage and queue providers.</summary>
+  /// <summary>Registers cloud storage, queue, and email providers.</summary>
   TDextCloudStorageServicesHelper = record helper for TDextServices
     /// <summary>Registers an S3-compatible storage provider as singleton IDextStorageProvider.</summary>
     function AddS3Storage(const AConfig: TDextS3Config): TDextServices; overload;
@@ -70,6 +77,16 @@ type
     function AddSqsQueue(AConfigure: TDextSqsConfigProc): TDextServices; overload;
     /// <summary>AWS SQS convenience.</summary>
     function UseSqs(const AAccessKey, ASecretKey, ARegion: string): TDextServices;
+    /// <summary>Registers Azure Service Bus as singleton IDextQueueProvider.</summary>
+    function AddServiceBusQueue(const AConfig: TDextServiceBusConfig): TDextServices; overload;
+    function AddServiceBusQueue(AConfigure: TDextServiceBusConfigProc): TDextServices; overload;
+    /// <summary>Azure Service Bus convenience.</summary>
+    function UseServiceBus(const ANamespaceHost, AKeyName, AKey: string): TDextServices;
+    /// <summary>Registers AWS SES as singleton IDextEmailProvider.</summary>
+    function AddSesEmail(const AConfig: TDextSesConfig): TDextServices; overload;
+    function AddSesEmail(AConfigure: TDextSesConfigProc): TDextServices; overload;
+    /// <summary>AWS SES convenience.</summary>
+    function UseSes(const AAccessKey, ASecretKey, ARegion: string): TDextServices;
   end;
 
 implementation
@@ -165,6 +182,67 @@ function TDextCloudStorageServicesHelper.UseSqs(const AAccessKey, ASecretKey,
   ARegion: string): TDextServices;
 begin
   Result := AddSqsQueue(TDextSqsConfig.ForAws(AAccessKey, ASecretKey, ARegion));
+end;
+
+function TDextCloudStorageServicesHelper.AddServiceBusQueue(
+  const AConfig: TDextServiceBusConfig): TDextServices;
+var
+  Config: TDextServiceBusConfig;
+begin
+  Config := AConfig;
+  Result := AddSingleton<IDextQueueProvider, TDextServiceBusQueueProvider>(
+    function(Provider: IServiceProvider): TObject
+    begin
+      Result := TDextServiceBusQueueProvider.Create(Config);
+    end);
+end;
+
+function TDextCloudStorageServicesHelper.AddServiceBusQueue(
+  AConfigure: TDextServiceBusConfigProc): TDextServices;
+var
+  Config: TDextServiceBusConfig;
+begin
+  Config := TDextServiceBusConfig.Default;
+  if Assigned(AConfigure) then
+    AConfigure(Config);
+  Result := AddServiceBusQueue(Config);
+end;
+
+function TDextCloudStorageServicesHelper.UseServiceBus(const ANamespaceHost,
+  AKeyName, AKey: string): TDextServices;
+begin
+  Result := AddServiceBusQueue(
+    TDextServiceBusConfig.ForNamespace(ANamespaceHost, AKeyName, AKey));
+end;
+
+function TDextCloudStorageServicesHelper.AddSesEmail(
+  const AConfig: TDextSesConfig): TDextServices;
+var
+  Config: TDextSesConfig;
+begin
+  Config := AConfig;
+  Result := AddSingleton<IDextEmailProvider, TDextSesEmailProvider>(
+    function(Provider: IServiceProvider): TObject
+    begin
+      Result := TDextSesEmailProvider.Create(Config);
+    end);
+end;
+
+function TDextCloudStorageServicesHelper.AddSesEmail(
+  AConfigure: TDextSesConfigProc): TDextServices;
+var
+  Config: TDextSesConfig;
+begin
+  Config := TDextSesConfig.Default;
+  if Assigned(AConfigure) then
+    AConfigure(Config);
+  Result := AddSesEmail(Config);
+end;
+
+function TDextCloudStorageServicesHelper.UseSes(const AAccessKey, ASecretKey,
+  ARegion: string): TDextServices;
+begin
+  Result := AddSesEmail(TDextSesConfig.ForAws(AAccessKey, ASecretKey, ARegion));
 end;
 
 end.

@@ -21,7 +21,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  Umbrella unit for Dext.Cloud (S53 storage + queues).                     }
+{  Umbrella unit for Dext.Cloud (S53 storage, queues, email).               }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Cloud;
@@ -36,47 +36,43 @@ uses
   Dext.Cloud.Storage.Azure,
   Dext.Cloud.Queue,
   Dext.Cloud.Queue.Sqs,
+  Dext.Cloud.Queue.ServiceBus,
+  Dext.Cloud.Email,
+  Dext.Cloud.Email.Ses,
   Dext.Cloud.Storage.Extensions,
   Dext.Cloud.Aws.SigV4,
-  Dext.Cloud.Azure.SharedKey;
+  Dext.Cloud.Azure.SharedKey,
+  Dext.Cloud.Azure.ServiceBus.Sas;
 
 type
-  /// <summary>Alias: object listing metadata.</summary>
   TDextStorageObject = Dext.Cloud.Storage.TDextStorageObject;
-  /// <summary>Alias: vendor-neutral storage contract.</summary>
   IDextStorageProvider = Dext.Cloud.Storage.IDextStorageProvider;
-  /// <summary>Alias: S3-compatible configuration.</summary>
   TDextS3Config = Dext.Cloud.Storage.TDextS3Config;
-  /// <summary>Alias: Azure Blob configuration.</summary>
   TDextAzureBlobConfig = Dext.Cloud.Storage.TDextAzureBlobConfig;
-  /// <summary>Alias: storage / S3 errors.</summary>
   EDextStorageException = Dext.Cloud.Storage.EDextStorageException;
-  /// <summary>Alias: S3-compatible provider.</summary>
   TDextS3StorageProvider = Dext.Cloud.Storage.S3.TDextS3StorageProvider;
-  /// <summary>Alias: Azure Blob provider.</summary>
   TDextAzureBlobProvider = Dext.Cloud.Storage.Azure.TDextAzureBlobProvider;
-  /// <summary>Alias: queue message.</summary>
   TDextQueueMessage = Dext.Cloud.Queue.TDextQueueMessage;
-  /// <summary>Alias: vendor-neutral queue contract.</summary>
   IDextQueueProvider = Dext.Cloud.Queue.IDextQueueProvider;
-  /// <summary>Alias: SQS configuration.</summary>
   TDextSqsConfig = Dext.Cloud.Queue.TDextSqsConfig;
-  /// <summary>Alias: SQS provider.</summary>
   TDextSqsQueueProvider = Dext.Cloud.Queue.Sqs.TDextSqsQueueProvider;
-  /// <summary>Alias: AWS SigV4 helpers.</summary>
+  TDextServiceBusConfig = Dext.Cloud.Queue.ServiceBus.TDextServiceBusConfig;
+  TDextServiceBusQueueProvider = Dext.Cloud.Queue.ServiceBus.TDextServiceBusQueueProvider;
+  TDextEmailMessage = Dext.Cloud.Email.TDextEmailMessage;
+  TDextEmailSendResult = Dext.Cloud.Email.TDextEmailSendResult;
+  IDextEmailProvider = Dext.Cloud.Email.IDextEmailProvider;
+  TDextSesConfig = Dext.Cloud.Email.TDextSesConfig;
+  TDextSesEmailProvider = Dext.Cloud.Email.Ses.TDextSesEmailProvider;
   TDextAwsSigV4 = Dext.Cloud.Aws.SigV4.TDextAwsSigV4;
-  /// <summary>Alias: SigV4 request input.</summary>
   TSigV4Request = Dext.Cloud.Aws.SigV4.TSigV4Request;
-  /// <summary>Alias: SigV4 sign result.</summary>
   TSigV4SignResult = Dext.Cloud.Aws.SigV4.TSigV4SignResult;
-  /// <summary>Alias: Azure Shared Key helpers.</summary>
   TDextAzureSharedKey = Dext.Cloud.Azure.SharedKey.TDextAzureSharedKey;
-  /// <summary>Alias: S3 config configurator.</summary>
+  TDextServiceBusSas = Dext.Cloud.Azure.ServiceBus.Sas.TDextServiceBusSas;
   TDextS3ConfigProc = Dext.Cloud.Storage.Extensions.TDextS3ConfigProc;
-  /// <summary>Alias: Azure Blob config configurator.</summary>
   TDextAzureBlobConfigProc = Dext.Cloud.Storage.Extensions.TDextAzureBlobConfigProc;
-  /// <summary>Alias: SQS config configurator.</summary>
   TDextSqsConfigProc = Dext.Cloud.Storage.Extensions.TDextSqsConfigProc;
+  TDextServiceBusConfigProc = Dext.Cloud.Storage.Extensions.TDextServiceBusConfigProc;
+  TDextSesConfigProc = Dext.Cloud.Storage.Extensions.TDextSesConfigProc;
 
 implementation
 

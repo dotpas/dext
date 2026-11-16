@@ -57,6 +57,10 @@ contains
   Dext.Cloud.Storage.Azure in '..\..\Sources\Cloud\Dext.Cloud.Storage.Azure.pas',
   Dext.Cloud.Queue in '..\..\Sources\Cloud\Dext.Cloud.Queue.pas',
   Dext.Cloud.Queue.Sqs in '..\..\Sources\Cloud\Dext.Cloud.Queue.Sqs.pas',
+  Dext.Cloud.Azure.ServiceBus.Sas in '..\..\Sources\Cloud\Dext.Cloud.Azure.ServiceBus.Sas.pas',
+  Dext.Cloud.Queue.ServiceBus in '..\..\Sources\Cloud\Dext.Cloud.Queue.ServiceBus.pas',
+  Dext.Cloud.Email in '..\..\Sources\Cloud\Dext.Cloud.Email.pas',
+  Dext.Cloud.Email.Ses in '..\..\Sources\Cloud\Dext.Cloud.Email.Ses.pas',
   Dext.Cloud.Storage.Extensions in '..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas',
   Dext.Cloud in '..\..\Sources\Cloud\Dext.Cloud.pas';
 

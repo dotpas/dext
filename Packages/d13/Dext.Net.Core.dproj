@@ -116,6 +116,10 @@
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Azure.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.Sqs.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Azure.ServiceBus.Sas.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.ServiceBus.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Email.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Email.Ses.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.pas"/>
         <BuildConfiguration Include="Base">

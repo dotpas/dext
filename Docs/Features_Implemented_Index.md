@@ -550,8 +550,9 @@ Exposes delta-tracking mechanisms and transport decompression.
 - **Umbrella** — `uses Dext.Cloud` re-exports public types.
 - **Multipart** — Transparent Create/UploadPart/Complete when size ≥ `MultipartThresholdBytes` (default 8 MiB).
 - **Azure Blob** — `TDextAzureBlobProvider`, Shared Key + SAS, `UseAzureBlob` / `AddAzureBlobStorage` / `ForAzurite`.
-- **Queues (SQS)** — `IDextQueueProvider` / `TDextSqsQueueProvider` with `UseSqs` (Send/Receive/Delete, SigV4 Query API).
-- **Status** — S3 + multipart + Azure Blob + SQS; email/document DB / Service Bus still backlog ([S53](Specs/S53-Storage-ObjectStorage.md)).
+- **Queues** — `IDextQueueProvider` with AWS SQS (`UseSqs`) and Azure Service Bus (`UseServiceBus`, SAS).
+- **Email** — `IDextEmailProvider` / SES (`UseSes`, Query API SendEmail + SigV4).
+- **Status** — S3 + multipart + Azure Blob + SQS + Service Bus + SES; document DB / SendGrid / Entra still backlog ([S53](Specs/S53-Storage-ObjectStorage.md)).
 
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.

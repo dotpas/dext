@@ -164,11 +164,13 @@ Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
 - [x] Transparent S3 multipart (`MultipartThresholdBytes` / `MultipartPartSizeBytes`)
 - [x] Azure Blob provider (`TDextAzureBlobProvider`, Shared Key, SAS, `UseAzureBlob`)
 - [x] Queue contract + AWS SQS (`IDextQueueProvider`, `TDextSqsQueueProvider`, `UseSqs`)
+- [x] Transactional email + AWS SES (`IDextEmailProvider`, `TDextSesEmailProvider`, `UseSes`)
+- [x] Azure Service Bus queue (`TDextServiceBusQueueProvider`, SAS, `UseServiceBus`)
 
 ### Still open
 - [ ] MinIO / Azurite / LocalStack container integration tests
-- [ ] Email (`IDextEmailProvider` / SES) and Document DB backlog
-- [ ] Azure Service Bus queue provider
+- [ ] Document DB backlog (`IDextDocumentDbProvider` / Cosmos / Mongo Atlas wire)
+- [ ] SendGrid email provider
 - [ ] Azure block-list / Entra ID
 
 ## 6. Verification Plan
