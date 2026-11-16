@@ -543,6 +543,8 @@ Exposes delta-tracking mechanisms and transport decompression.
 ### 5.0 AWS Lambda Custom Runtime (`Dext.Lambda`, S80)
 - **`TLambdaRuntime.Run`** — Polls the Lambda Runtime API (`AWS_LAMBDA_RUNTIME_API` / `provided.al2023`), invokes a `TLambdaHandler`, and posts `/response` or `/error`.
 - **`THttpLambdaRuntimeClient` / `TInMemoryLambdaRuntimeClient`** — Production HTTP transport and in-memory fake for unit tests.
+- **`TSqsAdapter` / `TEventBridgeAdapter`** — SQS batch with `batchItemFailures` and EventBridge envelope parsing.
+- **Sample + scripts** — `Samples/Cloud/Lambda.Hello` plus `Scripts/lambda` package/deploy/RIE for native Linux `bootstrap`.
 - **`TApiGatewayAdapter`** — Parses Function URL / HTTP API v2 events and builds proxy JSON responses; `WrapHttp` bridges to the runtime loop.
 - **Telemetry** — `Lambda.Invoke` span per invocation via `TTracer`.
 

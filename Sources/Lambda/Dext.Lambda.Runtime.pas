@@ -150,6 +150,9 @@ uses
 {$IFDEF MSWINDOWS}
   Winapi.Windows,
 {$ENDIF}
+{$IFDEF POSIX}
+  Posix.Stdlib,
+{$ENDIF}
   Dext.Logging.Tracing;
 
 function EnvOrDefault(const AName, ADefault: string): string;
@@ -269,10 +272,16 @@ begin
     Result.Context.FunctionName := EnvOrDefault('AWS_LAMBDA_FUNCTION_NAME', '');
     Result.Context.MemoryLimitInMB := StrToIntDef(
       EnvOrDefault('AWS_LAMBDA_FUNCTION_MEMORY_SIZE', '128'), 128);
-{$IFDEF MSWINDOWS}
     if Result.Context.TraceId <> '' then
+    begin
+{$IFDEF MSWINDOWS}
       SetEnvironmentVariable(PChar('_X_AMZN_TRACE_ID'), PChar(Result.Context.TraceId));
 {$ENDIF}
+{$IFDEF POSIX}
+      setenv(PAnsiChar(AnsiString('_X_AMZN_TRACE_ID')),
+        PAnsiChar(AnsiString(Result.Context.TraceId)), 1);
+{$ENDIF}
+    end;
   finally
     Client.Free;
   end;

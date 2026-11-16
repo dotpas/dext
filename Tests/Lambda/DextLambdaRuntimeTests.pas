@@ -30,6 +30,10 @@ type
     procedure ApiGateway_TryParse_AndResponse;
     [Test]
     procedure WrapHttp_ReturnsProxyJson;
+    [Test]
+    procedure Sqs_Wrap_ReportsBatchItemFailures;
+    [Test]
+    procedure EventBridge_TryParse_AndWrap;
   end;
 
 implementation
@@ -109,6 +113,56 @@ begin
   TLambdaRuntime.Run(Runtime, Handler);
   Dext.Assertions.Should(Client.Responses.Count).Be(1);
   Dext.Assertions.Should(Client.Responses[0].Contains('201')).BeTrue;
+end;
+
+procedure TDextLambdaTests.Sqs_Wrap_ReportsBatchItemFailures;
+var
+  Client: TInMemoryLambdaRuntimeClient;
+  Runtime: ILambdaRuntimeClient;
+  Handler: TLambdaHandler;
+  EventJson: string;
+begin
+  EventJson :=
+    '{"Records":[{"messageId":"m1","body":"ok","eventSource":"aws:sqs"},' +
+    '{"messageId":"m2","body":"fail","eventSource":"aws:sqs"}]}';
+  Handler := TSqsAdapter.Wrap(
+    function(const Msg: TSqsMessage; const Ctx: TLambdaContext): Boolean
+    begin
+      Result := Msg.Body = 'ok';
+    end);
+  Client := TInMemoryLambdaRuntimeClient.Create;
+  Runtime := Client;
+  Client.Enqueue(EventJson, 'req-sqs', 'inv-sqs');
+  TLambdaRuntime.Run(Runtime, Handler);
+  Dext.Assertions.Should(Client.Responses.Count).Be(1);
+  Dext.Assertions.Should(Client.Responses[0].Contains('m2')).BeTrue;
+  Dext.Assertions.Should(Client.Responses[0].Contains('batchItemFailures')).BeTrue;
+end;
+
+procedure TDextLambdaTests.EventBridge_TryParse_AndWrap;
+var
+  Event: TEventBridgeEvent;
+  Client: TInMemoryLambdaRuntimeClient;
+  Runtime: ILambdaRuntimeClient;
+  Handler: TLambdaHandler;
+  Payload: string;
+begin
+  Payload :=
+    '{"id":"e1","source":"dext.app","detail-type":"OrderCreated",' +
+    '"time":"2026-11-15T00:00:00Z","detail":{"orderId":42}}';
+  Dext.Assertions.Should(TEventBridgeAdapter.TryParse(Payload, Event)).BeTrue;
+  Dext.Assertions.Should(Event.Source).Be('dext.app');
+  Dext.Assertions.Should(Event.DetailType).Be('OrderCreated');
+  Handler := TEventBridgeAdapter.Wrap(
+    function(const Ev: TEventBridgeEvent; const Ctx: TLambdaContext): string
+    begin
+      Result := '{"handled":"' + Ev.Id + '"}';
+    end);
+  Client := TInMemoryLambdaRuntimeClient.Create;
+  Runtime := Client;
+  Client.Enqueue(Payload, 'req-eb', 'inv-eb');
+  TLambdaRuntime.Run(Runtime, Handler);
+  Dext.Assertions.Should(Client.Responses[0].Contains('e1')).BeTrue;
 end;
 
 end.

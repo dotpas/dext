@@ -1,6 +1,10 @@
-# AWS Lambda — Runtime Customizado (S80)
+# AWS Lambda Custom Runtime (S80)
 
-Rode um binário Delphi nativo no Lambda com o runtime `provided.al2023`. O processo se chama `bootstrap` e faz polling na Runtime API até a AWS congelar o processo entre invocações.
+Rode um **binário Delphi nativo** no Lambda com o runtime `provided.al2023`. O processo se chama `bootstrap` e faz poll na Runtime API até a AWS congelar o processo entre invocações.
+
+## Por que Delphi nativo no Lambda
+
+Runtimes gerenciados pagam JVM, CLR ou isolate Node a cada cold start. Um `bootstrap` Delphi Linux64 é um ELF: carrega a imagem, roda `initialization`, entra no loop. Memória fica perto do que suas units alocam — em geral bem abaixo dos defaults gerenciados para o mesmo “hello HTTP”. A narrativa do produto: **FaaS sem alugar outro runtime**.
 
 ## Loop do handler
 
@@ -16,7 +20,7 @@ begin
 end.
 ```
 
-`AWS_LAMBDA_RUNTIME_API` é definida pela própria Lambda. Nos testes unitários use `TInMemoryLambdaRuntimeClient` no lugar do HTTP.
+`AWS_LAMBDA_RUNTIME_API` é definida pelo Lambda. Testes unitários usam `TInMemoryLambdaRuntimeClient`.
 
 ## Function URL / HTTP API
 
@@ -32,11 +36,30 @@ TLambdaRuntime.Run(
     end));
 ```
 
-## Deploy
+## SQS e EventBridge
 
-1. Compile para Linux 64-bit; o executável deve se chamar `bootstrap`.
-2. Zip com `bootstrap` na raiz do pacote (bit de execução ligado).
-3. Crie a função com `--runtime provided.al2023`.
-4. Prefira Function URL no primeiro smoke test.
+```pascal
+TLambdaRuntime.Run(TSqsAdapter.Wrap(
+  function(const Msg: TSqsMessage; const Ctx: TLambdaContext): Boolean
+  begin
+    Process(Msg.Body);
+    Result := True; // False → batchItemFailures para Msg.MessageId
+  end));
 
-Templates CLI (`dext new lambda`) e o Runtime Interface Emulator ainda estão em aberto.
+TLambdaRuntime.Run(TEventBridgeAdapter.Wrap(
+  function(const Ev: TEventBridgeEvent; const Ctx: TLambdaContext): string
+  begin
+    Result := '{}';
+  end));
+```
+
+## Deploy (caminho nativo)
+
+1. Compile para **Linux 64-bit**; o executável deve se chamar `bootstrap`.
+2. `Scripts/lambda/package-bootstrap.ps1` → zip com `bootstrap` na raiz (`chmod +x` no Linux/WSL).
+3. `Scripts/lambda/deploy-function.ps1` com role de execução (`DEXT_LAMBDA_ROLE_ARN`) → `provided.al2023` + Function URL.
+4. Sample: [Samples/Cloud/Lambda.Hello](../../../Samples/Cloud/Lambda.Hello/README.md).
+
+Emulador local: `Scripts/lambda/run-rie.ps1` (Docker + AWS RIE).
+
+Templates CLI (`dext new lambda`) ainda estão adiados; o sample + scripts são o caminho suportado hoje.

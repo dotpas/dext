@@ -21,7 +21,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  S80 — Lambda event adapters (API Gateway HTTP API / Function URL).       }
+{  S80 — Lambda event adapters (HTTP API, SQS, EventBridge).                }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Lambda.Events;
@@ -63,6 +63,53 @@ type
     ///   and returns a proxy response; non-HTTP events are passed through.
     /// </summary>
     class function WrapHttp(const AHttpHandler: TApiGatewayHttpHandler): TLambdaHandler; static;
+  end;
+
+  /// <summary>One record from an SQS event batch.</summary>
+  TSqsMessage = record
+    MessageId: string;
+    ReceiptHandle: string;
+    Body: string;
+    EventSourceArn: string;
+  end;
+
+  /// <summary>Handler for a single SQS message; return False to report failure for that message.</summary>
+  TSqsMessageHandler = reference to function(const AMessage: TSqsMessage;
+    const AContext: TLambdaContext): Boolean;
+
+  /// <summary>Parses SQS event batches and builds partial-batch failure responses.</summary>
+  TSqsAdapter = class
+  public
+    /// <summary>True when the payload has a Records array with eventSource aws:sqs.</summary>
+    class function IsSqsEvent(const APayload: string): Boolean; static;
+    /// <summary>Extracts SQS records from a Lambda event JSON.</summary>
+    class function TryParseMessages(const APayload: string;
+      out AMessages: TArray<TSqsMessage>): Boolean; static;
+    /// <summary>
+    ///   Invokes AHandler for each record. Returns JSON with batchItemFailures for
+    ///   messages that returned False or raised (ReportBatchItemFailures).
+    /// </summary>
+    class function Wrap(const AHandler: TSqsMessageHandler): TLambdaHandler; static;
+  end;
+
+  /// <summary>Parsed EventBridge / CloudWatch Events envelope.</summary>
+  TEventBridgeEvent = record
+    Id: string;
+    Source: string;
+    DetailType: string;
+    DetailJson: string;
+    Time: string;
+  end;
+
+  /// <summary>Handler for a single EventBridge event; returns optional response body.</summary>
+  TEventBridgeHandler = reference to function(const AEvent: TEventBridgeEvent;
+    const AContext: TLambdaContext): string;
+
+  /// <summary>Parses EventBridge scheduled / custom events.</summary>
+  TEventBridgeAdapter = class
+  public
+    class function TryParse(const APayload: string; out AEvent: TEventBridgeEvent): Boolean; static;
+    class function Wrap(const AHandler: TEventBridgeHandler): TLambdaHandler; static;
   end;
 
 implementation
@@ -176,6 +223,179 @@ begin
       if not TApiGatewayAdapter.TryParseRequest(APayload, Request) then
         Exit(TApiGatewayAdapter.Response(400, '{"error":"not an HTTP API event"}'));
       Result := AHttpHandler(Request);
+    end;
+end;
+
+{ TSqsAdapter }
+
+class function TSqsAdapter.IsSqsEvent(const APayload: string): Boolean;
+var
+  Messages: TArray<TSqsMessage>;
+begin
+  Result := TryParseMessages(APayload, Messages) and (Length(Messages) > 0);
+end;
+
+class function TSqsAdapter.TryParseMessages(const APayload: string;
+  out AMessages: TArray<TSqsMessage>): Boolean;
+var
+  Root: TJSONValue;
+  Obj: TJSONObject;
+  Records: TJSONArray;
+  I: Integer;
+  Rec: TJSONObject;
+  Value: TJSONValue;
+  Msg: TSqsMessage;
+begin
+  SetLength(AMessages, 0);
+  Result := False;
+  Root := TJSONObject.ParseJSONValue(APayload);
+  if Root = nil then
+    Exit;
+  try
+    if not (Root is TJSONObject) then
+      Exit;
+    Obj := TJSONObject(Root);
+    Records := Obj.Values['Records'] as TJSONArray;
+    if (Records = nil) or (Records.Count = 0) then
+      Exit;
+    SetLength(AMessages, Records.Count);
+    for I := 0 to Records.Count - 1 do
+    begin
+      Rec := Records.Items[I] as TJSONObject;
+      if Rec = nil then
+        Continue;
+      Value := Rec.Values['eventSource'];
+      if (Value = nil) or not SameText(Value.Value, 'aws:sqs') then
+      begin
+        SetLength(AMessages, 0);
+        Exit(False);
+      end;
+      Msg := Default(TSqsMessage);
+      Value := Rec.Values['messageId'];
+      if Value <> nil then
+        Msg.MessageId := Value.Value;
+      Value := Rec.Values['receiptHandle'];
+      if Value <> nil then
+        Msg.ReceiptHandle := Value.Value;
+      Value := Rec.Values['body'];
+      if Value <> nil then
+        Msg.Body := Value.Value;
+      Value := Rec.Values['eventSourceARN'];
+      if Value <> nil then
+        Msg.EventSourceArn := Value.Value;
+      AMessages[I] := Msg;
+    end;
+    Result := Length(AMessages) > 0;
+  finally
+    Root.Free;
+  end;
+end;
+
+class function TSqsAdapter.Wrap(const AHandler: TSqsMessageHandler): TLambdaHandler;
+begin
+  Result :=
+    function(const APayload: string; const AContext: TLambdaContext): string
+    var
+      Messages: TArray<TSqsMessage>;
+      Failures: TJSONArray;
+      Root: TJSONObject;
+      Item: TJSONObject;
+      I: Integer;
+      Ok: Boolean;
+    begin
+      if not Assigned(AHandler) then
+        Exit('{"batchItemFailures":[]}');
+      if not TSqsAdapter.TryParseMessages(APayload, Messages) then
+        Exit('{"batchItemFailures":[]}');
+      Failures := TJSONArray.Create;
+      try
+        for I := 0 to High(Messages) do
+        begin
+          Ok := False;
+          try
+            Ok := AHandler(Messages[I], AContext);
+          except
+            Ok := False;
+          end;
+          if not Ok then
+          begin
+            Item := TJSONObject.Create;
+            Item.AddPair('itemIdentifier', Messages[I].MessageId);
+            Failures.AddElement(Item);
+          end;
+        end;
+        Root := TJSONObject.Create;
+        try
+          Root.AddPair('batchItemFailures', Failures);
+          Failures := nil;
+          Result := Root.ToJSON;
+        finally
+          Root.Free;
+        end;
+      finally
+        Failures.Free;
+      end;
+    end;
+end;
+
+{ TEventBridgeAdapter }
+
+class function TEventBridgeAdapter.TryParse(const APayload: string;
+  out AEvent: TEventBridgeEvent): Boolean;
+var
+  Root: TJSONValue;
+  Obj: TJSONObject;
+  Value: TJSONValue;
+  Detail: TJSONValue;
+begin
+  AEvent := Default(TEventBridgeEvent);
+  Result := False;
+  Root := TJSONObject.ParseJSONValue(APayload);
+  if Root = nil then
+    Exit;
+  try
+    if not (Root is TJSONObject) then
+      Exit;
+    Obj := TJSONObject(Root);
+    Value := Obj.Values['source'];
+    if Value = nil then
+      Exit;
+    AEvent.Source := Value.Value;
+    Value := Obj.Values['id'];
+    if Value <> nil then
+      AEvent.Id := Value.Value;
+    Value := Obj.Values['detail-type'];
+    if Value <> nil then
+      AEvent.DetailType := Value.Value;
+    Value := Obj.Values['time'];
+    if Value <> nil then
+      AEvent.Time := Value.Value;
+    Detail := Obj.Values['detail'];
+    if Detail <> nil then
+      AEvent.DetailJson := Detail.ToJSON
+    else
+      AEvent.DetailJson := '{}';
+    Result := AEvent.Source <> '';
+  finally
+    Root.Free;
+  end;
+end;
+
+class function TEventBridgeAdapter.Wrap(
+  const AHandler: TEventBridgeHandler): TLambdaHandler;
+begin
+  Result :=
+    function(const APayload: string; const AContext: TLambdaContext): string
+    var
+      Event: TEventBridgeEvent;
+    begin
+      if not Assigned(AHandler) then
+        Exit('{}');
+      if not TEventBridgeAdapter.TryParse(APayload, Event) then
+        Exit('{"error":"not an EventBridge event"}');
+      Result := AHandler(Event, AContext);
+      if Result = '' then
+        Result := '{}';
     end;
 end;
 

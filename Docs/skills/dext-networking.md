@@ -377,6 +377,8 @@ TLambdaRuntime.Run(
     end));
 ```
 
+Also: `TSqsAdapter.Wrap`, `TEventBridgeAdapter.Wrap`. Sample: `Samples/Cloud/Lambda.Hello`. Scripts: `Scripts/lambda/package-bootstrap.ps1`, `deploy-function.ps1`, `run-rie.ps1`.
+
 Compile Linux 64-bit as `bootstrap`, zip at package root, runtime `provided.al2023`. Tests: `TInMemoryLambdaRuntimeClient`.
 
 ## Native TLS/SSL Architecture (`Dext.Net.Security`)

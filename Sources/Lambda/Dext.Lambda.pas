@@ -33,6 +33,12 @@ type
   TApiGatewayRequest = Dext.Lambda.Events.TApiGatewayRequest;
   TApiGatewayHttpHandler = Dext.Lambda.Events.TApiGatewayHttpHandler;
   TApiGatewayAdapter = Dext.Lambda.Events.TApiGatewayAdapter;
+  TSqsMessage = Dext.Lambda.Events.TSqsMessage;
+  TSqsMessageHandler = Dext.Lambda.Events.TSqsMessageHandler;
+  TSqsAdapter = Dext.Lambda.Events.TSqsAdapter;
+  TEventBridgeEvent = Dext.Lambda.Events.TEventBridgeEvent;
+  TEventBridgeHandler = Dext.Lambda.Events.TEventBridgeHandler;
+  TEventBridgeAdapter = Dext.Lambda.Events.TEventBridgeAdapter;
 
 implementation
 

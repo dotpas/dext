@@ -555,6 +555,8 @@ Oferece controle de alterações distribuído e descompressão de rede.
 - **`TLambdaRuntime.Run`** — Faz polling na Runtime API (`AWS_LAMBDA_RUNTIME_API` / `provided.al2023`), invoca um `TLambdaHandler` e posta `/response` ou `/error`.
 - **`THttpLambdaRuntimeClient` / `TInMemoryLambdaRuntimeClient`** — Transporte HTTP de produção e fake em memória para testes.
 - **`TApiGatewayAdapter`** — Parse de eventos Function URL / HTTP API v2 e resposta proxy JSON; `WrapHttp` liga ao loop do runtime.
+- **`TSqsAdapter` / `TEventBridgeAdapter`** — Lote SQS com `batchItemFailures` e envelope EventBridge.
+- **Sample + scripts** — `Samples/Cloud/Lambda.Hello` e `Scripts/lambda` (package/deploy/RIE) para `bootstrap` Linux nativo.
 - **Telemetry** — Span `Lambda.Invoke` por invocação via `TTracer`.
 
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
