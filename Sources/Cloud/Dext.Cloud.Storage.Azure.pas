@@ -60,6 +60,12 @@ type
     function Client: TRestClient;
     function CanonicalizedResource(const AAccountPath: string;
       const AQueryPairs: TArray<string>): string;
+    function ShouldUseBlockList(Stream: TStream): Boolean;
+    function EffectivePartSize: Int64;
+    function UploadSingleAsync(const ABucket, AKey: string; Stream: TStream;
+      const AContentType: string): TAsyncBuilder<Boolean>;
+    function UploadBlockListAsync(const ABucket, AKey: string; Stream: TStream;
+      const AContentType: string): TAsyncBuilder<Boolean>;
     class procedure SortStrings(var AItems: TArray<string>); static;
     class procedure SortMsHeaders(var AHeaders: TArray<TAzureMsHeader>); static;
     function SignAndExecute(
@@ -77,6 +83,10 @@ type
     class function ExtractTag(const AXml, ATag: string): string; static;
     class function ExtractAllBlocks(const AXml, ATag: string): TArray<string>; static;
   public
+    /// <summary>Base64 block id from zero-padded index (fixed length).</summary>
+    class function BlockIdForIndex(AIndex: Integer): string; static;
+    /// <summary>Builds Put Block List XML body.</summary>
+    class function BuildBlockListXml(const ABlockIds: TArray<string>): string; static;
     /// <summary>Creates a provider from Azure Blob configuration.</summary>
     constructor Create(const AConfig: TDextAzureBlobConfig);
     function UploadAsync(const ABucket, AKey: string; Stream: TStream;
@@ -94,8 +104,62 @@ implementation
 
 uses
   System.DateUtils,
+  System.NetEncoding,
   System.StrUtils,
   Dext.Net.RestRequest;
+
+function TDextAzureBlobProvider.ShouldUseBlockList(Stream: TStream): Boolean;
+var
+  Threshold: Int64;
+  Remaining: Int64;
+begin
+  Threshold := FConfig.MultipartThresholdBytes;
+  if Threshold <= 0 then
+    Exit(False);
+  try
+    Remaining := Stream.Size - Stream.Position;
+  except
+    Exit(False);
+  end;
+  Result := Remaining >= Threshold;
+end;
+
+function TDextAzureBlobProvider.EffectivePartSize: Int64;
+begin
+  Result := FConfig.MultipartPartSizeBytes;
+  if Result <= 0 then
+    Result := 8 * 1024 * 1024;
+end;
+
+class function TDextAzureBlobProvider.BlockIdForIndex(AIndex: Integer): string;
+var
+  Raw: string;
+begin
+  // Fixed-width ASCII so all block ids share the same decoded length.
+  Raw := Format('block-%6.6d', [AIndex]);
+  Result := TNetEncoding.Base64.EncodeBytesToString(TEncoding.UTF8.GetBytes(Raw));
+  Result := StringReplace(Result, #13, '', [rfReplaceAll]);
+  Result := StringReplace(Result, #10, '', [rfReplaceAll]);
+end;
+
+class function TDextAzureBlobProvider.BuildBlockListXml(
+  const ABlockIds: TArray<string>): string;
+var
+  I: Integer;
+  Builder: TStringBuilder;
+begin
+  Builder := TStringBuilder.Create;
+  try
+    Builder.Append('<?xml version="1.0" encoding="utf-8"?>');
+    Builder.Append('<BlockList>');
+    for I := 0 to High(ABlockIds) do
+      Builder.Append('<Latest>').Append(ABlockIds[I]).Append('</Latest>');
+    Builder.Append('</BlockList>');
+    Result := Builder.ToString;
+  finally
+    Builder.Free;
+  end;
+end;
 
 function TDextAzureBlobProvider.Scheme: string;
 begin
@@ -399,19 +463,13 @@ begin
   end;
 end;
 
-function TDextAzureBlobProvider.UploadAsync(const ABucket, AKey: string; Stream: TStream;
-  const AContentType: string): TAsyncBuilder<Boolean>;
+function TDextAzureBlobProvider.UploadSingleAsync(const ABucket, AKey: string;
+  Stream: TStream; const AContentType: string): TAsyncBuilder<Boolean>;
 var
   Path: string;
   AccountPath: string;
-  ContentType: string;
   Extra: TArray<TAzureMsHeader>;
 begin
-  if Stream = nil then
-    raise EDextStorageException.Create('Upload stream is required');
-  ContentType := AContentType;
-  if ContentType = '' then
-    ContentType := 'application/octet-stream';
   Path := BlobPath(ABucket, AKey);
   AccountPath := '/' + ABucket + '/' + AKey;
   SetLength(Extra, 1);
@@ -419,7 +477,7 @@ begin
   Extra[0].Value := 'BlockBlob';
 
   Result := SignAndExecute(hmPUT, Path, '', AccountPath, nil, Stream, False,
-    ContentType, nil, Extra)
+    AContentType, nil, Extra)
     .ThenBy<Boolean>(
       function(Resp: IRestResponse): Boolean
       begin
@@ -428,6 +486,123 @@ begin
             'Azure Blob upload failed (%d): %s', [Resp.StatusCode, Resp.ContentString]);
         Result := True;
       end);
+end;
+
+function TDextAzureBlobProvider.UploadBlockListAsync(const ABucket, AKey: string;
+  Stream: TStream; const AContentType: string): TAsyncBuilder<Boolean>;
+var
+  Bucket: string;
+  Key: string;
+  ContentType: string;
+  Source: TStream;
+  PartSize: Int64;
+begin
+  Bucket := ABucket;
+  Key := AKey;
+  ContentType := AContentType;
+  Source := Stream;
+  PartSize := EffectivePartSize;
+
+  Result := TAsyncTask.Run<Boolean>(
+    function: Boolean
+    var
+      Path: string;
+      AccountPath: string;
+      Resp: IRestResponse;
+      PartStream: TMemoryStream;
+      BytesRead: Integer;
+      BlockIndex: Integer;
+      BlockIds: TArray<string>;
+      Buffer: TBytes;
+      BlockId: string;
+      Query: string;
+      Pairs: TArray<string>;
+      EncodedBlockId: string;
+      ListXml: string;
+      ListBody: TStringStream;
+      Extra: TArray<TAzureMsHeader>;
+    begin
+      Path := BlobPath(Bucket, Key);
+      AccountPath := '/' + Bucket + '/' + Key;
+      BlockIndex := 0;
+      SetLength(BlockIds, 0);
+      SetLength(Buffer, PartSize);
+      while True do
+      begin
+        PartStream := TMemoryStream.Create;
+        try
+          BytesRead := Source.Read(Buffer[0], Length(Buffer));
+          if BytesRead <= 0 then
+            Break;
+          PartStream.WriteBuffer(Buffer[0], BytesRead);
+          PartStream.Position := 0;
+          Inc(BlockIndex);
+          BlockId := BlockIdForIndex(BlockIndex);
+          EncodedBlockId := TNetEncoding.URL.Encode(BlockId);
+          Query := 'comp=block&blockid=' + EncodedBlockId;
+          SetLength(Pairs, 2);
+          Pairs[0] := 'blockid:' + BlockId;
+          Pairs[1] := 'comp:block';
+          Resp := SignAndExecute(hmPUT, Path, Query, AccountPath, Pairs,
+            PartStream, False, 'application/octet-stream', nil, nil).Await;
+          if not Resp.IsSuccess then
+            raise EDextStorageException.CreateFmt(
+              'Azure Put Block %d failed (%d): %s',
+              [BlockIndex, Resp.StatusCode, Resp.ContentString]);
+          SetLength(BlockIds, BlockIndex);
+          BlockIds[BlockIndex - 1] := BlockId;
+        finally
+          PartStream.Free;
+        end;
+        if BytesRead < PartSize then
+          Break;
+      end;
+
+      if BlockIndex = 0 then
+        raise EDextStorageException.Create('Azure block upload has no blocks');
+
+      ListXml := BuildBlockListXml(BlockIds);
+      ListBody := TStringStream.Create(ListXml, TEncoding.UTF8);
+      try
+        Query := 'comp=blocklist';
+        SetLength(Pairs, 1);
+        Pairs[0] := 'comp:blocklist';
+        SetLength(Extra, 0);
+        if ContentType <> '' then
+        begin
+          // Put Block List does not set blob content-type via body; use x-ms-blob-content-type.
+          SetLength(Extra, 1);
+          Extra[0].Name := 'x-ms-blob-content-type';
+          Extra[0].Value := ContentType;
+        end;
+        Resp := SignAndExecute(hmPUT, Path, Query, AccountPath, Pairs,
+          ListBody, False, 'application/xml', nil, Extra).Await;
+        if not Resp.IsSuccess then
+          raise EDextStorageException.CreateFmt(
+            'Azure Put Block List failed (%d): %s',
+            [Resp.StatusCode, Resp.ContentString]);
+      finally
+        ListBody.Free;
+      end;
+      Result := True;
+    end);
+end;
+
+function TDextAzureBlobProvider.UploadAsync(const ABucket, AKey: string; Stream: TStream;
+  const AContentType: string): TAsyncBuilder<Boolean>;
+var
+  ContentType: string;
+begin
+  if Stream = nil then
+    raise EDextStorageException.Create('Upload stream is required');
+  ContentType := AContentType;
+  if ContentType = '' then
+    ContentType := 'application/octet-stream';
+
+  if ShouldUseBlockList(Stream) then
+    Result := UploadBlockListAsync(ABucket, AKey, Stream, ContentType)
+  else
+    Result := UploadSingleAsync(ABucket, AKey, Stream, ContentType);
 end;
 
 function TDextAzureBlobProvider.DownloadAsync(const ABucket, AKey: string;

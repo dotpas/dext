@@ -1,6 +1,6 @@
 ---
 name: dext-cloud
-description: Use Dext.Cloud storage, queues, and email (IDextStorageProvider, IDextQueueProvider, IDextEmailProvider, UseS3, UseMinIO, UseAzureBlob, UseSqs, UseServiceBus, UseSes, SigV4).
+description: Use Dext.Cloud storage, queues, email, and document DB (IDextStorageProvider, IDextQueueProvider, IDextEmailProvider, IDextDocumentDbProvider, UseS3, UseMinIO, UseAzureBlob, UseSqs, UseServiceBus, UseSes, UseSendGrid, UseCosmosDb, SigV4).
 ---
 
 # Dext.Cloud — Object Storage (S53)
@@ -39,11 +39,14 @@ Url := Storage.GetPresignedUrl(Bucket, Key, ExpiryMinutes);
 - Async API is `TAsyncBuilder<T>` — call `.Await` or `.Start`, not raw `ITask`.
 - Path-style for MinIO/Spaces; virtual-hosted for AWS (`ForAws`).
 - Credentials never in source — Options / UserSecrets / env.
-- Multipart: seekable uploads ≥ `MultipartThresholdBytes` (default 8 MiB) use Create/UploadPart/Complete.
+- Multipart: seekable uploads ≥ `MultipartThresholdBytes` (default 8 MiB) use Create/UploadPart/Complete (S3) or Put Block / Put Block List (Azure).
 - Azure Blob: `Services.UseAzureBlob(Account, Key)` or `AddAzureBlobStorage` / `ForAzurite`.
 - SQS: `Services.UseSqs(AccessKey, SecretKey, Region)` → `IDextQueueProvider`.
 - Service Bus: `Services.UseServiceBus(NamespaceHost, KeyName, Key)`.
 - SES: `Services.UseSes(AccessKey, SecretKey, Region)` → `IDextEmailProvider.SendAsync`.
+- SendGrid: `Services.UseSendGrid(ApiKey)`.
+- Cosmos: `Services.UseCosmosDb(Account, MasterKey)` → `IDextDocumentDbProvider` Upsert/Get/Delete.
+- Entra ID for HTTP APIs: `UseEntraIdAuthentication` (Web Auth / S06), not a Cloud unit.
 
 ## Refs
 

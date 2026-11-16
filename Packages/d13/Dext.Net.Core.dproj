@@ -120,6 +120,9 @@
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.ServiceBus.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Email.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Email.Ses.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Email.SendGrid.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.DocumentDb.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.DocumentDb.Cosmos.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.pas"/>
         <BuildConfiguration Include="Base">

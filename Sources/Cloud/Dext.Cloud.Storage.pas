@@ -129,6 +129,13 @@ type
     UseSSL: Boolean;
     /// <summary>x-ms-version header value.</summary>
     ApiVersion: string;
+    /// <summary>
+    ///   Seekable uploads at or above this size use Put Block / Put Block List
+    ///   (default 8 MiB). Set to 0 to force single PUT.
+    /// </summary>
+    MultipartThresholdBytes: Int64;
+    /// <summary>Block size for staged uploads (default 8 MiB).</summary>
+    MultipartPartSizeBytes: Int64;
     /// <summary>Azure public cloud defaults.</summary>
     class function Default: TDextAzureBlobConfig; static;
     /// <summary>Account on blob.core.windows.net.</summary>
@@ -190,6 +197,8 @@ begin
   Result.Endpoint := '';
   Result.UseSSL := True;
   Result.ApiVersion := '2020-10-02';
+  Result.MultipartThresholdBytes := 8 * 1024 * 1024;
+  Result.MultipartPartSizeBytes := 8 * 1024 * 1024;
 end;
 
 class function TDextAzureBlobConfig.ForAzure(const AAccountName, AAccountKey: string): TDextAzureBlobConfig;

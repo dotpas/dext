@@ -64,6 +64,7 @@ A superfície async é o `TAsyncBuilder<T>` do Dext (`Await`, `Start`, `ThenBy`)
 - Cabeçalho Authorization SigV4 + presign por query string
 - Multipart transparente quando o tamanho seekable ≥ `MultipartThresholdBytes` (padrão 8 MiB)
 - Azure Blob via `UseAzureBlob` / `AddAzureBlobStorage` (Shared Key + SAS)
+- Uploads grandes no Azure via Put Block / Put Block List (mesmos limiares)
 
 ```pascal
 Services.UseAzureBlob('myaccount', 'accountKeyBase64');
@@ -81,10 +82,12 @@ Messages := Queue.ReceiveAsync(QueueUrlOrEntity, 10, 20).Await;
 Queue.DeleteAsync(QueueUrlOrEntity, Messages[0].ReceiptHandle).Await;
 ```
 
-## E-mail (SES)
+## E-mail (SES / SendGrid)
 
 ```pascal
 Services.UseSes(AccessKey, SecretKey, 'sa-east-1');
+// ou
+Services.UseSendGrid(ApiKey);
 
 Msg.FromAddress := 'noreply@example.com';
 Msg.ToAddresses := ['user@example.com'];
@@ -93,11 +96,22 @@ Msg.TextBody := 'E-mail nativo Dext.Cloud';
 Email.SendAsync(Msg).Await;
 ```
 
+## Document DB (Cosmos)
+
+```pascal
+Services.UseCosmosDb('myaccount', MasterKey);
+
+Item.Id := 'order-1';
+Item.PartitionKey := 'tenant-a';
+Item.Json := '{"id":"order-1","total":42}';
+Docs.UpsertAsync('appdb', 'orders', Item).Await;
+```
+
+Entra ID para APIs continua em `UseEntraIdAuthentication` no pipeline web (S06).
+
 ## Ainda aberto
 
-- Document DB (Cosmos / Mongo Atlas)
-- SendGrid
-- Azure block-list / autenticação Entra ID
+- Mongo Atlas wire (S81)
 - Testes de integração com container (MinIO / Azurite / LocalStack)
 
 ## Spec

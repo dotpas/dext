@@ -549,10 +549,11 @@ Exposes delta-tracking mechanisms and transport decompression.
 - **Async** — `TAsyncBuilder<T>` via Dext threading (`Await` / `Start` / `ThenBy`).
 - **Umbrella** — `uses Dext.Cloud` re-exports public types.
 - **Multipart** — Transparent Create/UploadPart/Complete when size ≥ `MultipartThresholdBytes` (default 8 MiB).
-- **Azure Blob** — `TDextAzureBlobProvider`, Shared Key + SAS, `UseAzureBlob` / `AddAzureBlobStorage` / `ForAzurite`.
+- **Azure Blob** — `TDextAzureBlobProvider`, Shared Key + SAS, Put Block / Put Block List, `UseAzureBlob` / `AddAzureBlobStorage` / `ForAzurite`.
 - **Queues** — `IDextQueueProvider` with AWS SQS (`UseSqs`) and Azure Service Bus (`UseServiceBus`, SAS).
-- **Email** — `IDextEmailProvider` / SES (`UseSes`, Query API SendEmail + SigV4).
-- **Status** — S3 + multipart + Azure Blob + SQS + Service Bus + SES; document DB / SendGrid / Entra still backlog ([S53](Specs/S53-Storage-ObjectStorage.md)).
+- **Email** — `IDextEmailProvider` / SES (`UseSes`) and SendGrid (`UseSendGrid`).
+- **Document DB** — `IDextDocumentDbProvider` / Cosmos NoSQL REST (`UseCosmosDb`, master key).
+- **Status** — S53 MVP complete except container integration tests and Mongo Atlas (S81) ([S53](Specs/S53-Storage-ObjectStorage.md)).
 
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.

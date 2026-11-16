@@ -61,6 +61,9 @@ contains
   Dext.Cloud.Queue.ServiceBus in '..\..\Sources\Cloud\Dext.Cloud.Queue.ServiceBus.pas',
   Dext.Cloud.Email in '..\..\Sources\Cloud\Dext.Cloud.Email.pas',
   Dext.Cloud.Email.Ses in '..\..\Sources\Cloud\Dext.Cloud.Email.Ses.pas',
+  Dext.Cloud.Email.SendGrid in '..\..\Sources\Cloud\Dext.Cloud.Email.SendGrid.pas',
+  Dext.Cloud.DocumentDb in '..\..\Sources\Cloud\Dext.Cloud.DocumentDb.pas',
+  Dext.Cloud.DocumentDb.Cosmos in '..\..\Sources\Cloud\Dext.Cloud.DocumentDb.Cosmos.pas',
   Dext.Cloud.Storage.Extensions in '..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas',
   Dext.Cloud in '..\..\Sources\Cloud\Dext.Cloud.pas';
 

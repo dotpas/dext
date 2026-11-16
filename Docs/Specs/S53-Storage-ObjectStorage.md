@@ -1,10 +1,10 @@
 # 📑 S53: Cloud Object Storage & Essential Services Specification
 
-**Status:** 🟡 Implementing (S3 + multipart + Azure Blob)  
+**Status:** 🟡 Implementing (S3 + Azure + queues + email + Cosmos)  
 **Owner:** Cesar Romero & Engineering Team  
 **Reviewers:** Architecture Team, Community  
 **Created:** 2026-07-08  
-**Last Updated:** 2026-11-15  
+**Last Updated:** 2026-11-16  
 **Dependencies:** S20 (Fluent REST & HTTP Engine)  
 **Branch:** `feature/cloud-object-storage`
 
@@ -163,15 +163,17 @@ Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
 ### Done in this wave
 - [x] Transparent S3 multipart (`MultipartThresholdBytes` / `MultipartPartSizeBytes`)
 - [x] Azure Blob provider (`TDextAzureBlobProvider`, Shared Key, SAS, `UseAzureBlob`)
+- [x] Azure Put Block / Put Block List for large uploads (same thresholds as S3)
 - [x] Queue contract + AWS SQS (`IDextQueueProvider`, `TDextSqsQueueProvider`, `UseSqs`)
 - [x] Transactional email + AWS SES (`IDextEmailProvider`, `TDextSesEmailProvider`, `UseSes`)
+- [x] SendGrid email (`TDextSendGridEmailProvider`, `UseSendGrid`)
 - [x] Azure Service Bus queue (`TDextServiceBusQueueProvider`, SAS, `UseServiceBus`)
+- [x] Document DB contract + Cosmos NoSQL REST (`IDextDocumentDbProvider`, `UseCosmosDb`)
+- [x] Entra ID JWT auth already shipped via `UseEntraIdAuthentication` (S06 / Web Auth)
 
 ### Still open
 - [ ] MinIO / Azurite / LocalStack container integration tests
-- [ ] Document DB backlog (`IDextDocumentDbProvider` / Cosmos / Mongo Atlas wire)
-- [ ] SendGrid email provider
-- [ ] Azure block-list / Entra ID
+- [ ] Mongo Atlas wire (tracked under [S81](S81-Dext-Mongo.md))
 
 ## 6. Verification Plan
 

@@ -21,7 +21,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  S53 — DI helpers: storage, queues, email.                                }
+{  S53 — DI helpers: storage, queues, email, document DB.                   }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Cloud.Storage.Extensions;
@@ -40,7 +40,10 @@ uses
   Dext.Cloud.Queue.Sqs,
   Dext.Cloud.Queue.ServiceBus,
   Dext.Cloud.Email,
-  Dext.Cloud.Email.Ses;
+  Dext.Cloud.Email.Ses,
+  Dext.Cloud.Email.SendGrid,
+  Dext.Cloud.DocumentDb,
+  Dext.Cloud.DocumentDb.Cosmos;
 
 type
   /// <summary>Mutating configurator — record must be var so field writes stick.</summary>
@@ -53,8 +56,12 @@ type
   TDextServiceBusConfigProc = reference to procedure(var AConfig: TDextServiceBusConfig);
   /// <summary>Mutating configurator for SES.</summary>
   TDextSesConfigProc = reference to procedure(var AConfig: TDextSesConfig);
+  /// <summary>Mutating configurator for SendGrid.</summary>
+  TDextSendGridConfigProc = reference to procedure(var AConfig: TDextSendGridConfig);
+  /// <summary>Mutating configurator for Cosmos DB.</summary>
+  TDextCosmosDbConfigProc = reference to procedure(var AConfig: TDextCosmosDbConfig);
 
-  /// <summary>Registers cloud storage, queue, and email providers.</summary>
+  /// <summary>Registers cloud storage, queue, email, and document DB providers.</summary>
   TDextCloudStorageServicesHelper = record helper for TDextServices
     /// <summary>Registers an S3-compatible storage provider as singleton IDextStorageProvider.</summary>
     function AddS3Storage(const AConfig: TDextS3Config): TDextServices; overload;
@@ -87,6 +94,16 @@ type
     function AddSesEmail(AConfigure: TDextSesConfigProc): TDextServices; overload;
     /// <summary>AWS SES convenience.</summary>
     function UseSes(const AAccessKey, ASecretKey, ARegion: string): TDextServices;
+    /// <summary>Registers SendGrid as singleton IDextEmailProvider.</summary>
+    function AddSendGridEmail(const AConfig: TDextSendGridConfig): TDextServices; overload;
+    function AddSendGridEmail(AConfigure: TDextSendGridConfigProc): TDextServices; overload;
+    /// <summary>SendGrid convenience.</summary>
+    function UseSendGrid(const AApiKey: string): TDextServices;
+    /// <summary>Registers Cosmos DB as singleton IDextDocumentDbProvider.</summary>
+    function AddCosmosDocumentDb(const AConfig: TDextCosmosDbConfig): TDextServices; overload;
+    function AddCosmosDocumentDb(AConfigure: TDextCosmosDbConfigProc): TDextServices; overload;
+    /// <summary>Cosmos DB convenience.</summary>
+    function UseCosmosDb(const AAccountName, AMasterKey: string): TDextServices;
   end;
 
 implementation
@@ -243,6 +260,65 @@ function TDextCloudStorageServicesHelper.UseSes(const AAccessKey, ASecretKey,
   ARegion: string): TDextServices;
 begin
   Result := AddSesEmail(TDextSesConfig.ForAws(AAccessKey, ASecretKey, ARegion));
+end;
+
+function TDextCloudStorageServicesHelper.AddSendGridEmail(
+  const AConfig: TDextSendGridConfig): TDextServices;
+var
+  Config: TDextSendGridConfig;
+begin
+  Config := AConfig;
+  Result := AddSingleton<IDextEmailProvider, TDextSendGridEmailProvider>(
+    function(Provider: IServiceProvider): TObject
+    begin
+      Result := TDextSendGridEmailProvider.Create(Config);
+    end);
+end;
+
+function TDextCloudStorageServicesHelper.AddSendGridEmail(
+  AConfigure: TDextSendGridConfigProc): TDextServices;
+var
+  Config: TDextSendGridConfig;
+begin
+  Config := TDextSendGridConfig.Default;
+  if Assigned(AConfigure) then
+    AConfigure(Config);
+  Result := AddSendGridEmail(Config);
+end;
+
+function TDextCloudStorageServicesHelper.UseSendGrid(const AApiKey: string): TDextServices;
+begin
+  Result := AddSendGridEmail(TDextSendGridConfig.ForApiKey(AApiKey));
+end;
+
+function TDextCloudStorageServicesHelper.AddCosmosDocumentDb(
+  const AConfig: TDextCosmosDbConfig): TDextServices;
+var
+  Config: TDextCosmosDbConfig;
+begin
+  Config := AConfig;
+  Result := AddSingleton<IDextDocumentDbProvider, TDextCosmosDbProvider>(
+    function(Provider: IServiceProvider): TObject
+    begin
+      Result := TDextCosmosDbProvider.Create(Config);
+    end);
+end;
+
+function TDextCloudStorageServicesHelper.AddCosmosDocumentDb(
+  AConfigure: TDextCosmosDbConfigProc): TDextServices;
+var
+  Config: TDextCosmosDbConfig;
+begin
+  Config := TDextCosmosDbConfig.Default;
+  if Assigned(AConfigure) then
+    AConfigure(Config);
+  Result := AddCosmosDocumentDb(Config);
+end;
+
+function TDextCloudStorageServicesHelper.UseCosmosDb(const AAccountName,
+  AMasterKey: string): TDextServices;
+begin
+  Result := AddCosmosDocumentDb(TDextCosmosDbConfig.ForAccount(AAccountName, AMasterKey));
 end;
 
 end.

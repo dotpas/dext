@@ -12,8 +12,8 @@ begin
   SetConsoleCharSet();
   try
     SafeWriteLn;
-    SafeWriteLn('Dext Cloud Email / Service Bus SAS Tests');
-    SafeWriteLn('=======================================');
+    SafeWriteLn('Dext Cloud Email / SendGrid / Cosmos / BlockList Tests');
+    SafeWriteLn('======================================================');
     SafeWriteLn;
     RunTests(TTest
       .Configure

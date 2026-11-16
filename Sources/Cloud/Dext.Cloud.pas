@@ -21,7 +21,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  Umbrella unit for Dext.Cloud (S53 storage, queues, email).               }
+{  Umbrella unit for Dext.Cloud (S53 storage, queues, email, document DB).  }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Cloud;
@@ -39,6 +39,9 @@ uses
   Dext.Cloud.Queue.ServiceBus,
   Dext.Cloud.Email,
   Dext.Cloud.Email.Ses,
+  Dext.Cloud.Email.SendGrid,
+  Dext.Cloud.DocumentDb,
+  Dext.Cloud.DocumentDb.Cosmos,
   Dext.Cloud.Storage.Extensions,
   Dext.Cloud.Aws.SigV4,
   Dext.Cloud.Azure.SharedKey,
@@ -63,6 +66,14 @@ type
   IDextEmailProvider = Dext.Cloud.Email.IDextEmailProvider;
   TDextSesConfig = Dext.Cloud.Email.TDextSesConfig;
   TDextSesEmailProvider = Dext.Cloud.Email.Ses.TDextSesEmailProvider;
+  TDextSendGridConfig = Dext.Cloud.Email.SendGrid.TDextSendGridConfig;
+  TDextSendGridEmailProvider = Dext.Cloud.Email.SendGrid.TDextSendGridEmailProvider;
+  TDextDocumentDbItem = Dext.Cloud.DocumentDb.TDextDocumentDbItem;
+  IDextDocumentDbProvider = Dext.Cloud.DocumentDb.IDextDocumentDbProvider;
+  EDextDocumentDbException = Dext.Cloud.DocumentDb.EDextDocumentDbException;
+  TDextCosmosDbConfig = Dext.Cloud.DocumentDb.TDextCosmosDbConfig;
+  TDextCosmosDbProvider = Dext.Cloud.DocumentDb.Cosmos.TDextCosmosDbProvider;
+  TDextCosmosMasterKeyAuth = Dext.Cloud.DocumentDb.Cosmos.TDextCosmosMasterKeyAuth;
   TDextAwsSigV4 = Dext.Cloud.Aws.SigV4.TDextAwsSigV4;
   TSigV4Request = Dext.Cloud.Aws.SigV4.TSigV4Request;
   TSigV4SignResult = Dext.Cloud.Aws.SigV4.TSigV4SignResult;
@@ -73,6 +84,8 @@ type
   TDextSqsConfigProc = Dext.Cloud.Storage.Extensions.TDextSqsConfigProc;
   TDextServiceBusConfigProc = Dext.Cloud.Storage.Extensions.TDextServiceBusConfigProc;
   TDextSesConfigProc = Dext.Cloud.Storage.Extensions.TDextSesConfigProc;
+  TDextSendGridConfigProc = Dext.Cloud.Storage.Extensions.TDextSendGridConfigProc;
+  TDextCosmosDbConfigProc = Dext.Cloud.Storage.Extensions.TDextCosmosDbConfigProc;
 
 implementation
 
