@@ -90,7 +90,13 @@ begin
 end;
 
 type
-  TDextMenuHelper = class
+  // A TComponent so it can receive FreeNotification from the menu item.
+  // Once the item sits under Tools, the IDE destroys it together with its
+  // menu on shutdown, before our finalization runs. Without the notification
+  // FTestExplorerMenu would still point at freed memory there.
+  TDextMenuHelper = class(TComponent)
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
   public
     procedure OnMenuClick(Sender: TObject);
     procedure OnMenuWatchTimer(Sender: TObject);
@@ -103,6 +109,13 @@ var
   FAttachedNotifiers: TList<TModuleNotifierInfo> = nil;
   FMenuWatchTimer: TTimer = nil;
   FMenuWatchTicks: Integer = 0;
+
+procedure TDextMenuHelper.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited;
+  if (Operation = opRemove) and (AComponent = FTestExplorerMenu) then
+    FTestExplorerMenu := nil;
+end;
 
 procedure TDextMenuHelper.OnMenuClick(Sender: TObject);
 begin
@@ -142,16 +155,18 @@ begin
   end;
 
   if FMenuHelper = nil then
-    FMenuHelper := TDextMenuHelper.Create;
+    FMenuHelper := TDextMenuHelper.Create(nil);
 
   if Assigned(FTestExplorerMenu) then
   begin
-    { Orphaned after IDE menu rebuild — do not Free (may already be destroyed). }
+    { Detached by an IDE menu rebuild but still alive: if the IDE had destroyed
+      it, the free notification would already have cleared the reference. }
     LogExpert('SetupMenus: previous menu orphaned; creating a new item');
-    FTestExplorerMenu := nil;
+    FreeAndNil(FTestExplorerMenu);
   end;
 
   FTestExplorerMenu := TMenuItem.Create(nil);
+  FTestExplorerMenu.FreeNotification(FMenuHelper);
   FTestExplorerMenu.Name := 'DextTestExplorerMenuItem';
   FTestExplorerMenu.Caption := 'Dext Test Explorer';
   FTestExplorerMenu.OnClick := FMenuHelper.OnMenuClick;
@@ -198,7 +213,7 @@ begin
   if Assigned(FMenuWatchTimer) then
     Exit;
   if FMenuHelper = nil then
-    FMenuHelper := TDextMenuHelper.Create;
+    FMenuHelper := TDextMenuHelper.Create(nil);
   FMenuWatchTicks := 0;
   FMenuWatchTimer := TTimer.Create(nil);
   FMenuWatchTimer.Interval := 2000;
@@ -211,6 +226,8 @@ procedure RemoveMenus;
 begin
   LogExpert('RemoveMenus: Removing menu item');
   FreeAndNil(FMenuWatchTimer);
+  // Still assigned only if the IDE has not destroyed the item already
+  // (e.g. the package is being uninstalled while the IDE keeps running).
   if Assigned(FTestExplorerMenu) then
   begin
     try
