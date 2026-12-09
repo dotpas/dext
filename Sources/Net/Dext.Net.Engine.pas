@@ -542,7 +542,7 @@ type
 constructor TDextNetHttpEngine.Create;
 begin
   inherited Create;
-  FIgnoreCertErrors := True;
+  FIgnoreCertErrors := False; // secure by default: invalid certificates are rejected
   FClient := THTTPClient.Create;
   FClient.OnValidateServerCertificate := ValidateServerCertificate;
 end;

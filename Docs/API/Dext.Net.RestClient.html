@@ -300,7 +300,7 @@ Exception <|-- EDextRestException
 <div class="api-item">
 <div class="api-signature">function Retry(AValue: Integer): IRestClient</div><div class="description">Configures the maximum number of automatic retries in case of network failure.</div></div>
 <div class="api-item">
-<div class="api-signature">function IgnoreCertificateErrors(AValue: Boolean): IRestClient</div><div class="description">Configures whether to ignore SSL certificate validation errors (default: True).</div></div>
+<div class="api-signature">function IgnoreCertificateErrors(AValue: Boolean): IRestClient</div><div class="description">Configures whether to ignore SSL certificate validation errors (default: False, certificates are validated).</div></div>
 <div class="api-item">
 <div class="api-signature">function AllowSelfSigned(AValue: Boolean): IRestClient</div><div class="description">Alias for IgnoreCertificateErrors to allow self-signed certificates.</div></div>
 <div class="api-item">
