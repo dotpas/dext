@@ -158,6 +158,7 @@ Para que a IDE encontre os arquivos compilados do framework, adicione os caminho
 > - **21.0** para Delphi 10.4 Sydney
 > - **22.0** para Delphi 11 Alexandria
 > - **23.0** para Delphi 12 Athens
+> - **37.0** para Delphi 13 Florence
 
 1. No Delphi, vá em **Tools** > **Options** > **Language** > **Delphi** > **Library**.
 2. Selecione a **Platform** desejada (ex: Windows 32-bit).
