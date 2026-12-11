@@ -519,6 +519,11 @@ type
     function List<T>(const Value: Dext.Collections.Base.IEnumerable<T>): ShouldList<T>; overload;
     function List<T>(const Value: TArray<T>): ShouldList<T>; overload;
     /// <summary>Assertions for an enumerated value: Should.Enum&lt;TStatus&gt;(Invoice.Status).Be(stPaid).</summary>
+    /// <remarks>
+    ///   For an enum Smart Property (Prop&lt;TStatus&gt;), pass the enum type
+    ///   explicitly: Should.Enum&lt;TStatus&gt;(Invoice.Status). Without it,
+    ///   the compiler infers T as the Prop record.
+    /// </remarks>
     function Enum<T>(const Value: T): ShouldEnum<T>;
   end;
 
@@ -2925,9 +2930,24 @@ end;
 { ShouldEnum<T> }
 
 constructor ShouldEnum<T>.Create(const Value: T);
+var
+  Info: PTypeInfo;
+  TypeName: string;
 begin
   if not EnumValue.IsEnum<T> then
-    raise EArgumentException.Create('Should.Enum<T> requires an enumerated type with type info');
+  begin
+    Info := TypeInfo(T);
+    if Info <> nil then
+      TypeName := string(Info^.Name)
+    else
+      TypeName := '?';
+    if TypeName.StartsWith('Prop<') then
+      raise EArgumentException.CreateFmt(
+        'Should.Enum received the Smart Property %s. Pass the enum type explicitly: Should.Enum<TYourEnum>(Value)',
+        [TypeName]);
+    raise EArgumentException.CreateFmt(
+      'Should.Enum<T> requires an enumerated type with type info, but T is %s', [TypeName]);
+  end;
   FValue := Value;
   FReason := '';
 end;
