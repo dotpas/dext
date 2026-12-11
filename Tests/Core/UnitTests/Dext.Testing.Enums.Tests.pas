@@ -54,6 +54,10 @@ type
     [Test]
     procedure Smart_Property_Without_The_Enum_Type_Explains_The_Fix;
     [Test]
+    procedure HaveValue_Checks_An_Enum_Smart_Property_Through_The_Prototype;
+    [Test]
+    procedure HaveValue_On_An_Enum_Smart_Property_Fails_With_Value_Names;
+    [Test]
     procedure Rejects_A_Type_That_Is_Not_An_Enum;
   end;
 
@@ -247,6 +251,40 @@ begin
         Msg := E.Message;
     end;
     Should(Msg).Contain('Pass the enum type explicitly');
+  finally
+    Invoice.Free;
+  end;
+end;
+
+procedure TShouldEnumTests.HaveValue_Checks_An_Enum_Smart_Property_Through_The_Prototype;
+var
+  Invoice, P: TSmartInvoice;
+begin
+  P := Prototype.Entity<TSmartInvoice>;
+  Invoice := TSmartInvoice.Create;
+  try
+    Invoice.Status := isPaid;
+    Should(Invoice).HaveValue<TInvoiceStatus>(P.Status, isPaid);
+  finally
+    Invoice.Free;
+  end;
+end;
+
+procedure TShouldEnumTests.HaveValue_On_An_Enum_Smart_Property_Fails_With_Value_Names;
+var
+  Invoice, P: TSmartInvoice;
+  Msg: string;
+begin
+  P := Prototype.Entity<TSmartInvoice>;
+  Invoice := TSmartInvoice.Create;
+  try
+    Invoice.Status := isIssued;
+    Msg := FailureMessage(
+      procedure
+      begin
+        Should(Invoice).HaveValue<TInvoiceStatus>(P.Status, isPaid);
+      end);
+    Should(Msg).Be('Property "Status" expected value "isPaid" but was "isIssued"');
   finally
     Invoice.Free;
   end;

@@ -420,6 +420,8 @@ type
       ExpectedValue: Integer): ShouldObject; overload; static;
     class function HaveValue<T>(const Subject: ShouldObject; const PropertyMetadata: T;
       ExpectedValue: T): ShouldObject; overload; static;
+    class function HaveValue<T>(const Subject: ShouldObject; const PropertyMetadata: Prop<T>;
+      const ExpectedValue: T): ShouldObject; overload; static;
   end;
 
   ShouldObjectHelper = record helper for ShouldObject
@@ -430,7 +432,11 @@ type
     // Strongly-typed methods for SmartTypes (separate name to avoid ambiguity with implicit operators)
     function HaveValue(const PropertyMetadata: StringType; const ExpectedValue: string): ShouldObject; overload;
     function HaveValue(const PropertyMetadata: IntType; ExpectedValue: Integer): ShouldObject; overload;
-    function HaveValue<T>(const PropertyMetadata: T; ExpectedValue: T): ShouldObject; overload;
+    /// <summary>
+    ///   Smart Property of any type (an enum, for instance) against a plain value:
+    ///   Should(Invoice).HaveValue(P.Status, isPaid).
+    /// </summary>
+    function HaveValue<T>(const PropertyMetadata: Prop<T>; const ExpectedValue: T): ShouldObject; overload;
   end;
 
   /// <summary>
@@ -1568,7 +1574,7 @@ begin
   Result := ShouldObjectMembers.HaveValue(Self, PropertyMetadata, ExpectedValue);
 end;
 
-function ShouldObjectHelper.HaveValue<T>(const PropertyMetadata: T; ExpectedValue: T): ShouldObject;
+function ShouldObjectHelper.HaveValue<T>(const PropertyMetadata: Prop<T>; const ExpectedValue: T): ShouldObject;
 begin
   Result := ShouldObjectMembers.HaveValue<T>(Self, PropertyMetadata, ExpectedValue);
 end;
@@ -1740,6 +1746,19 @@ begin
   PropName := PropInfo.PropertyName;
   
   Result := HavePropertyValue(Subject, PropName, TValue.From<T>(ExpectedValue));
+end;
+
+class function ShouldObjectMembers.HaveValue<T>(const Subject: ShouldObject; const PropertyMetadata: Prop<T>;
+  const ExpectedValue: T): ShouldObject;
+begin
+  Result := Subject;
+  if not PropertyMetadata.IsQueryMode then
+  begin
+    Subject.Fail('HaveValue requires a Smart Property prototype (use Prototype.Entity<T> from Dext.Core.SmartTypes).');
+    Exit;
+  end;
+
+  Result := HavePropertyValue(Subject, PropertyMetadata.Name, TValue.From<T>(ExpectedValue));
 end;
 
 { ShouldProperty }
