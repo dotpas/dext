@@ -487,11 +487,39 @@ type
     function AndAlso: ShouldList<T>;
   end;
 
+  /// <summary>
+  ///   Assertions for enumerated types. Comparison is by ordinal value and
+  ///   failure messages show the value names (e.g. "Expected sfPaid but was
+  ///   sfIssued"). Use through Should.Enum&lt;T&gt;(Value).
+  /// </summary>
+  ShouldEnum<T> = record
+  private
+    FValue: T;
+    FReason: string;
+    procedure Fail(const Message: string);
+    class function NameOf(const Value: T): string; static;
+    class function SameValue(const A, B: T): Boolean; static;
+  public
+    constructor Create(const Value: T);
+
+    function Be(const Expected: T): ShouldEnum<T>;
+    function NotBe(const Unexpected: T): ShouldEnum<T>;
+    function BeOneOf(const Values: TArray<T>): ShouldEnum<T>;
+    function NotBeOneOf(const Values: TArray<T>): ShouldEnum<T>;
+    /// <summary>The ordinal is within the range declared by the enum type (useful after casts or loads).</summary>
+    function BeDefined: ShouldEnum<T>;
+    function Because(const Reason: string): ShouldEnum<T>;
+    function &And: ShouldEnum<T>;
+    function AndAlso: ShouldEnum<T>;
+  end;
+
   ShouldHelper = record
   public
     function List<T>(const Value: System.IEnumerable<T>): ShouldList<T>; overload;
     function List<T>(const Value: Dext.Collections.Base.IEnumerable<T>): ShouldList<T>; overload;
     function List<T>(const Value: TArray<T>): ShouldList<T>; overload;
+    /// <summary>Assertions for an enumerated value: Should.Enum&lt;TStatus&gt;(Invoice.Status).Be(stPaid).</summary>
+    function Enum<T>(const Value: T): ShouldEnum<T>;
   end;
 
 // Global helper functions for cleaner syntax
@@ -563,6 +591,7 @@ implementation
 uses
   System.RegularExpressions,
   System.Math,
+  Dext.Core.Enums,
   System.Generics.Defaults,
   System.Generics.Collections,
   Dext.Collections,
@@ -2893,7 +2922,109 @@ begin
   Result := Self;
 end;
 
+{ ShouldEnum<T> }
+
+constructor ShouldEnum<T>.Create(const Value: T);
+begin
+  if not EnumValue.IsEnum<T> then
+    raise EArgumentException.Create('Should.Enum<T> requires an enumerated type with type info');
+  FValue := Value;
+  FReason := '';
+end;
+
+procedure ShouldEnum<T>.Fail(const Message: string);
+begin
+  Assert.RegisterFailure(Message, FReason);
+end;
+
+class function ShouldEnum<T>.NameOf(const Value: T): string;
+var
+  Ordinal: Integer;
+begin
+  Ordinal := EnumValue.AsInteger<T>(Value);
+  if EnumValue.IsValid<T>(Ordinal) then
+    Result := EnumValue.AsString<T>(Value)
+  else
+    Result := Format('<ordinal %d>', [Ordinal]);
+end;
+
+class function ShouldEnum<T>.SameValue(const A, B: T): Boolean;
+begin
+  Result := EnumValue.AsInteger<T>(A) = EnumValue.AsInteger<T>(B);
+end;
+
+function ShouldEnum<T>.Be(const Expected: T): ShouldEnum<T>;
+begin
+  if not SameValue(FValue, Expected) then
+    Fail(Format('Expected %s but was %s', [NameOf(Expected), NameOf(FValue)]));
+  Result := Self;
+end;
+
+function ShouldEnum<T>.NotBe(const Unexpected: T): ShouldEnum<T>;
+begin
+  if SameValue(FValue, Unexpected) then
+    Fail(Format('Did not expect %s', [NameOf(FValue)]));
+  Result := Self;
+end;
+
+function ShouldEnum<T>.BeOneOf(const Values: TArray<T>): ShouldEnum<T>;
+var
+  Item: T;
+  Names: TArray<string>;
+begin
+  for Item in Values do
+    if SameValue(FValue, Item) then
+      Exit(Self);
+  Names := nil;
+  for Item in Values do
+    Names := Names + [NameOf(Item)];
+  Fail(Format('Expected %s to be one of [%s]', [NameOf(FValue), string.Join(', ', Names)]));
+  Result := Self;
+end;
+
+function ShouldEnum<T>.NotBeOneOf(const Values: TArray<T>): ShouldEnum<T>;
+var
+  Item: T;
+begin
+  for Item in Values do
+    if SameValue(FValue, Item) then
+    begin
+      Fail(Format('Did not expect %s', [NameOf(FValue)]));
+      Break;
+    end;
+  Result := Self;
+end;
+
+function ShouldEnum<T>.BeDefined: ShouldEnum<T>;
+begin
+  if not EnumValue.IsValid<T>(EnumValue.AsInteger<T>(FValue)) then
+    Fail(Format('Expected a defined value of %s but was %s',
+      [string(PTypeInfo(TypeInfo(T))^.Name), NameOf(FValue)]));
+  Result := Self;
+end;
+
+function ShouldEnum<T>.Because(const Reason: string): ShouldEnum<T>;
+begin
+  Result := Self;
+  Result.FReason := Reason;
+end;
+
+function ShouldEnum<T>.&And: ShouldEnum<T>;
+begin
+  Result := Self;
+end;
+
+function ShouldEnum<T>.AndAlso: ShouldEnum<T>;
+begin
+  Result := Self;
+end;
+
 { ShouldHelper }
+
+function ShouldHelper.Enum<T>(const Value: T): ShouldEnum<T>;
+begin
+  Result := ShouldEnum<T>.Create(Value);
+end;
 
 function ShouldHelper.List<T>(const Value: TArray<T>): ShouldList<T>;
 begin
