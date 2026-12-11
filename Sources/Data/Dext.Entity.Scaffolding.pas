@@ -1077,6 +1077,22 @@ var
   LActualUnitName, PropName, FieldName, DelphiType, ClassName: string;
   RefClass, NavPropName, FinalNavName: string;
   IsDecimalType: Boolean;
+
+  // The type of the property a column becomes in a plain entity: the same
+  // rule the property declaration uses.
+  function MetadataType(const ACol: TMetaColumn): string;
+  begin
+    Result := SQLTypeToDelphiType(ACol.DataType, ACol.Precision, ACol.Scale, psPOCO);
+    if ACol.IsNullable and (Result <> 'string') and (Result <> 'TBytes') then
+      Result := 'Nullable<' + Result + '>';
+  end;
+
+  function MetadataInfo(const AClassName, APropName, AType: string): string;
+  begin
+    Result := 'TPropertyInfo.Create(''' + APropName + ''', GetPropInfo(TypeInfo(' +
+      AClassName + '), ''' + APropName + '''), TypeInfo(' + AType + '));';
+  end;
+
 begin
   LActualUnitName := ExtractFileName(AUnitName);
   if SameText(ExtractFileExt(LActualUnitName), '.pas') then LActualUnitName := ChangeFileExt(LActualUnitName, '');
@@ -1103,6 +1119,8 @@ begin
       if APropertyStyle = psPOCO then
         SB.AppendLine('  Dext.Entity.TypeSystem,');
       SB.AppendLine('  Dext.Specifications.Types,');
+      if APropertyStyle = psPOCO then
+        SB.AppendLine('  System.TypInfo,');
     end;
     SB.AppendLine('  System.SysUtils,');
     SB.AppendLine('  System.Classes;');
@@ -1217,15 +1235,19 @@ begin
            EntityClassName := CleanName(Table.Name) + 'Entity';
            SB.AppendLine('  ' + EntityClassName + ' = class(TEntityType<T' + CleanName(Table.Name) + '>)');
            SB.AppendLine('  public');
+           // Typed properties: TProp<T> checks the value type at compile time
+           // and has the arithmetic and the scalar functions of the query DSL.
            for Col in Table.Columns do
              if not Col.IsArray then
-               SB.AppendLine('    class var ' + EscapeIdentifier(CleanName(Col.Name)) + ': TPropExpression;');
+               SB.AppendLine('    class var ' + EscapeIdentifier(CleanName(Col.Name)) + ': TProp<' + MetadataType(Col) + '>;');
            if TableNavMap.ContainsKey(Table.Name) then
            begin
-             for NavInfo in TableNavMap[Table.Name] do SB.AppendLine('    class var ' + EscapeIdentifier(NavInfo.Value) + ': TPropExpression;');
+             for NavInfo in TableNavMap[Table.Name] do
+               SB.AppendLine('    class var ' + EscapeIdentifier(NavInfo.Value) + ': TProp<Lazy<T' + CleanName(NavInfo.Key.ReferencedTable) + '>>;');
            end;
            SB.AppendLine('');
            SB.AppendLine('    class constructor Create;');
+           SB.AppendLine('    class destructor Destroy;');
            SB.AppendLine('  end;');
            SB.AppendLine('');
         end;
@@ -1266,12 +1288,28 @@ begin
         begin
            EntityClassName := CleanName(Table.Name) + 'Entity';
            SB.AppendLine('class constructor ' + EntityClassName + '.Create;' + sLineBreak + 'begin');
+           ClassName := 'T' + CleanName(Table.Name);
            for Col in Table.Columns do
              if not Col.IsArray then
-               SB.AppendLine('  ' + EscapeIdentifier(CleanName(Col.Name)) + ' := TPropExpression.Create(''' + CleanName(Col.Name) + ''');');
+               SB.AppendLine('  ' + EscapeIdentifier(CleanName(Col.Name)) + ' := ' +
+                 MetadataInfo(ClassName, CleanName(Col.Name), MetadataType(Col)));
            if TableNavMap.ContainsKey(Table.Name) then
            begin
-             for NavInfo in TableNavMap[Table.Name] do SB.AppendLine('  ' + EscapeIdentifier(NavInfo.Value) + ' := TPropExpression.Create(''' + NavInfo.Value + ''');');
+             for NavInfo in TableNavMap[Table.Name] do
+               SB.AppendLine('  ' + EscapeIdentifier(NavInfo.Value) + ' := ' +
+                 MetadataInfo(ClassName, NavInfo.Value, 'Lazy<T' + CleanName(NavInfo.Key.ReferencedTable) + '>'));
+           end;
+           SB.AppendLine('end;');
+           SB.AppendLine('');
+           // The TPropertyInfo objects belong to the metadata class.
+           SB.AppendLine('class destructor ' + EntityClassName + '.Destroy;' + sLineBreak + 'begin');
+           for Col in Table.Columns do
+             if not Col.IsArray then
+               SB.AppendLine('  ' + EscapeIdentifier(CleanName(Col.Name)) + '.Info.Free;');
+           if TableNavMap.ContainsKey(Table.Name) then
+           begin
+             for NavInfo in TableNavMap[Table.Name] do
+               SB.AppendLine('  ' + EscapeIdentifier(NavInfo.Value) + '.Info.Free;');
            end;
            SB.AppendLine('end;');
            SB.AppendLine('');

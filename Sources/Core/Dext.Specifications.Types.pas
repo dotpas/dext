@@ -101,15 +101,26 @@ type
   private
     FPropertyName: string;
     FOwner: string;
+    FMemberName: string;
+    function GetMemberName: string;
   public
     constructor Create(const APropertyName: string); overload;
     /// <param name="AOwner">The table of the entity that declares the property
     ///   (a prototype property knows it). A query with joins uses it to qualify
     ///   the column with the right table or alias.</param>
     constructor Create(const APropertyName, AOwner: string); overload;
+    /// <param name="AMemberName">The name of the property in the class, when
+    ///   APropertyName is a mapped column with another name. Only the
+    ///   evaluation in memory reads it; it is not part of ToString.</param>
+    constructor Create(const APropertyName, AOwner, AMemberName: string); overload;
     destructor Destroy; override;
+    /// <summary>The name the SQL is written with: the mapped column when the
+    ///   node comes from a prototype of the ORM, the property name otherwise.</summary>
     property PropertyName: string read FPropertyName;
     property Owner: string read FOwner;
+    /// <summary>The property of the class to read in memory. It is
+    ///   PropertyName unless the node was given another name.</summary>
+    property MemberName: string read GetMemberName;
     function ToString: string; override;
   end;
 
@@ -138,14 +149,20 @@ type
 
   /// <summary>
   ///   Scalar functions of the query DSL (LINQ: ToUpper, ToLower, Length,
-  ///   Trim, Substring, Year, Month, Day).
+  ///   Trim, Substring, Year, Month, Day, Math.Abs, Math.Round, ??, Hour,
+  ///   Minute, Date, string.Concat, Replace, AddDays). New kinds go at the
+  ///   end: the ordinal is part of the SQL cache signature.
   /// </summary>
   TFunctionKind = (fkUpper, fkLower, fkLength, fkTrim, fkSubstring,
-    fkYear, fkMonth, fkDay);
+    fkYear, fkMonth, fkDay,
+    fkAbs, fkRound, fkCoalesce, fkHour, fkMinute, fkDate, fkConcat,
+    fkReplace, fkAddDays);
 
   /// <summary>
   ///   A scalar function applied to an expression (a column or another
-  ///   function). Arg1/Arg2 are integers written in the SQL (Substring).
+  ///   function). Arg1/Arg2 are integers written in the SQL (Substring,
+  ///   Round, AddDays). Args are expressions that become parameters or
+  ///   columns (Coalesce, Concat, Replace), in the order they are written.
   /// </summary>
   TFunctionExpression = class(TAbstractExpression)
   private
@@ -153,13 +170,17 @@ type
     FOperand: IExpression;
     FArg1: Integer;
     FArg2: Integer;
+    FArgs: TArray<IExpression>;
   public
     constructor Create(AKind: TFunctionKind; const AOperand: IExpression;
-      AArg1: Integer = 0; AArg2: Integer = 0);
+      AArg1: Integer = 0; AArg2: Integer = 0); overload;
+    constructor Create(AKind: TFunctionKind; const AOperand: IExpression;
+      const AArgs: array of IExpression); overload;
     property Kind: TFunctionKind read FKind;
     property Operand: IExpression read FOperand;
     property Arg1: Integer read FArg1;
     property Arg2: Integer read FArg2;
+    property Args: TArray<IExpression> read FArgs;
     function ToString: string; override;
   end;
 
@@ -496,11 +517,28 @@ begin
   FOwner := AOwner;
 end;
 
+constructor TPropertyExpression.Create(const APropertyName, AOwner, AMemberName: string);
+begin
+  inherited Create;
+  FPropertyName := APropertyName;
+  FOwner := AOwner;
+  FMemberName := AMemberName;
+end;
+
 destructor TPropertyExpression.Destroy;
 begin
   FPropertyName := '';
   FOwner := '';
+  FMemberName := '';
   inherited;
+end;
+
+function TPropertyExpression.GetMemberName: string;
+begin
+  if FMemberName <> '' then
+    Result := FMemberName
+  else
+    Result := FPropertyName;
 end;
 
 function TPropertyExpression.ToString: string;
@@ -525,10 +563,28 @@ begin
   FArg2 := AArg2;
 end;
 
-function TFunctionExpression.ToString: string;
+constructor TFunctionExpression.Create(AKind: TFunctionKind;
+  const AOperand: IExpression; const AArgs: array of IExpression);
+var
+  I: Integer;
 begin
-  Result := Format('FN%d(%s,%d,%d)',
+  Create(AKind, AOperand, 0, 0);
+  SetLength(FArgs, Length(AArgs));
+  for I := 0 to High(AArgs) do
+    FArgs[I] := AArgs[I];
+end;
+
+function TFunctionExpression.ToString: string;
+var
+  Arg: IExpression;
+begin
+  Result := Format('FN%d(%s,%d,%d',
     [Ord(FKind), FOperand.ToString, FArg1, FArg2]);
+  // The arguments are part of the cache signature: Concat('a') and
+  // Concat(Prop) must not share a statement.
+  for Arg in FArgs do
+    Result := Result + ',' + Arg.ToString;
+  Result := Result + ')';
 end;
 
 { TSubqueryExpression }

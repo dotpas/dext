@@ -125,12 +125,12 @@ type
     class function CompareExpr(const ALeft, ARight: IExpression; AOp: TBinaryOperator): IExpression; static;
     class function CompareExprLit(const ALeft: IExpression; const ARight: TValue; AOp: TBinaryOperator): IExpression; static;
     class function CompareExprProp(const ALeftName: string; AOp: TBinaryOperator; const ARight: TValue): IExpression; static;
-    class function CompareExprPropOwned(const AOwner, ALeftName: string; AOp: TBinaryOperator; const ARight: TValue): IExpression; static;
+    class function CompareExprPropOwned(const AOwner, ALeftName: string; AOp: TBinaryOperator; const ARight: TValue; const AMemberName: string = ''): IExpression; static;
 
     // Unary & Logical
     class function UnaryExpr(const AExpr: IExpression; AOp: TUnaryOperator): IExpression; static;
     class function UnaryExprProp(const APropertyName: string; AOp: TUnaryOperator): IExpression; static;
-    class function UnaryExprPropOwned(const AOwner, APropertyName: string; AOp: TUnaryOperator): IExpression; static;
+    class function UnaryExprPropOwned(const AOwner, APropertyName: string; AOp: TUnaryOperator; const AMemberName: string = ''): IExpression; static;
     class function LogicalExpr(const ALeft, ARight: IExpression; AOp: TLogicalOperator): IExpression; static;
   end;
 
@@ -233,6 +233,11 @@ type
     class operator Divide(const LHS: Prop<T>; const RHS: T): Prop<T>;
     class operator Divide(const LHS: T; const RHS: Prop<T>): Prop<T>; inline;
     class operator Divide(const LHS, RHS: Prop<T>): Prop<T>;
+    // mod and div (integer properties)
+    class operator Modulus(const LHS: Prop<T>; const RHS: T): Prop<T>;
+    class operator Modulus(const LHS, RHS: Prop<T>): Prop<T>;
+    class operator IntDivide(const LHS: Prop<T>; const RHS: T): Prop<T>;
+    class operator IntDivide(const LHS, RHS: Prop<T>): Prop<T>;
 
     // String-specific methods
     function Like(const Pattern: string): BooleanExpression;
@@ -272,6 +277,25 @@ type
     function Year: Prop<Integer>;
     function Month: Prop<Integer>;
     function Day: Prop<Integer>;
+    function Hour: Prop<Integer>;
+    function Minute: Prop<Integer>;
+    /// <summary>The date without the time (LINQ: DateTime.Date).</summary>
+    function Date: Prop<TDate>;
+    /// <summary>The date plus (or minus) a number of days.</summary>
+    function AddDays(ADays: Integer): Prop<T>;
+    /// <summary>The absolute value (LINQ: Math.Abs).</summary>
+    function Abs: Prop<T>;
+    /// <summary>Rounds half away from zero, as ROUND does in SQL
+    ///   (LINQ: Math.Round with MidpointRounding.AwayFromZero).</summary>
+    function Round(ADigits: Integer = 0): Prop<T>;
+    /// <summary>The value, or ADefault when it is null (LINQ: x ?? value).
+    ///   TResult is the type of the value: Coalesce&lt;Currency&gt;(0).</summary>
+    function Coalesce<TResult>(const ADefault: TResult): Prop<TResult>;
+    /// <summary>The text followed by a value or by another property.</summary>
+    function Concat(const AValue: string): Prop<string>; overload;
+    function Concat(const AOther: Prop<string>): Prop<string>; overload;
+    /// <summary>Replaces every occurrence of AOld with ANew.</summary>
+    function Replace(const AOld, ANew: string): Prop<string>;
 
     /// <summary>Gives a name to the result column of a projection item
     ///   (Select&lt;TDto&gt;): the alias is the property of the DTO.</summary>
@@ -760,7 +784,7 @@ begin
   if FExpression <> nil then
     Result := FExpression
   else if FInfo <> nil then
-    Result := TPropertyExpression.Create(FInfo.ColumnName, FInfo.Owner)
+    Result := TPropertyExpression.Create(FInfo.ColumnName, FInfo.Owner, FInfo.PropertyName)
   else
     Result := TLiteralExpression.Create(TValue.From<T>(FValue));
 end;
@@ -857,6 +881,166 @@ begin
     raise EArgumentException.Create('Day only applies in a query.');
   Result := Prop<Integer>.FromExpression(
     TFunctionExpression.Create(fkDay, GetExpression));
+end;
+
+function Prop<T>.Hour: Prop<Integer>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Hour only applies in a query.');
+  Result := Prop<Integer>.FromExpression(
+    TFunctionExpression.Create(fkHour, GetExpression));
+end;
+
+function Prop<T>.Minute: Prop<Integer>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Minute only applies in a query.');
+  Result := Prop<Integer>.FromExpression(
+    TFunctionExpression.Create(fkMinute, GetExpression));
+end;
+
+function Prop<T>.Date: Prop<TDate>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Date only applies in a query.');
+  Result := Prop<TDate>.FromExpression(
+    TFunctionExpression.Create(fkDate, GetExpression));
+end;
+
+function Prop<T>.AddDays(ADays: Integer): Prop<T>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('AddDays only applies in a query.');
+  Result := Prop<T>.FromExpression(
+    TFunctionExpression.Create(fkAddDays, GetExpression, ADays));
+end;
+
+function Prop<T>.Abs: Prop<T>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Abs only applies in a query.');
+  Result := Prop<T>.FromExpression(
+    TFunctionExpression.Create(fkAbs, GetExpression));
+end;
+
+function Prop<T>.Round(ADigits: Integer): Prop<T>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Round only applies in a query.');
+  Result := Prop<T>.FromExpression(
+    TFunctionExpression.Create(fkRound, GetExpression, ADigits));
+end;
+
+function Prop<T>.Coalesce<TResult>(const ADefault: TResult): Prop<TResult>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Coalesce only applies in a query.');
+  Result := Prop<TResult>.FromExpression(
+    TFunctionExpression.Create(fkCoalesce, GetExpression,
+      [TPropExpressionBuilder.Lit(TValue.From<TResult>(ADefault))]));
+end;
+
+function Prop<T>.Concat(const AValue: string): Prop<string>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Concat only applies in a query.');
+  Result := Prop<string>.FromExpression(
+    TFunctionExpression.Create(fkConcat, GetExpression,
+      [TPropExpressionBuilder.Lit(TValue.From<string>(AValue))]));
+end;
+
+function Prop<T>.Concat(const AOther: Prop<string>): Prop<string>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Concat only applies in a query.');
+  Result := Prop<string>.FromExpression(
+    TFunctionExpression.Create(fkConcat, GetExpression, [AOther.Expression]));
+end;
+
+function Prop<T>.Replace(const AOld, ANew: string): Prop<string>;
+begin
+  if not IsQueryMode then
+    raise EArgumentException.Create('Replace only applies in a query.');
+  Result := Prop<string>.FromExpression(
+    TFunctionExpression.Create(fkReplace, GetExpression,
+      [TPropExpressionBuilder.Lit(TValue.From<string>(AOld)),
+       TPropExpressionBuilder.Lit(TValue.From<string>(ANew))]));
+end;
+
+class operator Prop<T>.Modulus(const LHS: Prop<T>; const RHS: T): Prop<T>;
+var
+  V1, V2: Variant;
+begin
+  if LHS.IsQueryMode then
+  begin
+    Result.FInfo := nil;
+    Result.FValue := Default(T);
+    Result.FExpression := TPropExpressionBuilder.Expr(LHS.GetExpression, TPropExpressionBuilder.Lit(TValue.From<T>(RHS)), aoModulus);
+  end
+  else
+  begin
+    Result := Default(Prop<T>);
+    V1 := TValue.From<T>(LHS.FValue).AsVariant;
+    V2 := TValue.From<T>(RHS).AsVariant;
+    Result.FValue := TValue.FromVariant(TPropExpressionBuilder.Compute(V1, V2, aoModulus)).AsType<T>;
+  end;
+end;
+
+class operator Prop<T>.Modulus(const LHS, RHS: Prop<T>): Prop<T>;
+var
+  V1, V2: Variant;
+begin
+  if LHS.IsQueryMode or RHS.IsQueryMode then
+  begin
+    Result.FInfo := nil;
+    Result.FValue := Default(T);
+    Result.FExpression := TPropExpressionBuilder.Expr(LHS.GetExpression, RHS.GetExpression, aoModulus);
+  end
+  else
+  begin
+    Result := Default(Prop<T>);
+    V1 := TValue.From<T>(LHS.FValue).AsVariant;
+    V2 := TValue.From<T>(RHS.FValue).AsVariant;
+    Result.FValue := TValue.FromVariant(TPropExpressionBuilder.Compute(V1, V2, aoModulus)).AsType<T>;
+  end;
+end;
+
+class operator Prop<T>.IntDivide(const LHS: Prop<T>; const RHS: T): Prop<T>;
+var
+  V1, V2: Variant;
+begin
+  if LHS.IsQueryMode then
+  begin
+    Result.FInfo := nil;
+    Result.FValue := Default(T);
+    Result.FExpression := TPropExpressionBuilder.Expr(LHS.GetExpression, TPropExpressionBuilder.Lit(TValue.From<T>(RHS)), aoIntDivide);
+  end
+  else
+  begin
+    Result := Default(Prop<T>);
+    V1 := TValue.From<T>(LHS.FValue).AsVariant;
+    V2 := TValue.From<T>(RHS).AsVariant;
+    Result.FValue := TValue.FromVariant(TPropExpressionBuilder.Compute(V1, V2, aoIntDivide)).AsType<T>;
+  end;
+end;
+
+class operator Prop<T>.IntDivide(const LHS, RHS: Prop<T>): Prop<T>;
+var
+  V1, V2: Variant;
+begin
+  if LHS.IsQueryMode or RHS.IsQueryMode then
+  begin
+    Result.FInfo := nil;
+    Result.FValue := Default(T);
+    Result.FExpression := TPropExpressionBuilder.Expr(LHS.GetExpression, RHS.GetExpression, aoIntDivide);
+  end
+  else
+  begin
+    Result := Default(Prop<T>);
+    V1 := TValue.From<T>(LHS.FValue).AsVariant;
+    V2 := TValue.From<T>(RHS.FValue).AsVariant;
+    Result.FValue := TValue.FromVariant(TPropExpressionBuilder.Compute(V1, V2, aoIntDivide)).AsType<T>;
+  end;
 end;
 
 function Prop<T>.&As(const AAlias: string): TSelectItem;
@@ -1299,6 +1483,8 @@ begin
     aoSubtract: Result := A - B;
     aoMultiply: Result := A * B;
     aoDivide:   Result := A / B;
+    aoModulus:  Result := A mod B;
+    aoIntDivide: Result := A div B;
   else
     Result := A + B; // aoAdd
   end;
@@ -1325,23 +1511,25 @@ begin
 end;
 
 class function TPropExpressionBuilder.CompareExprPropOwned(const AOwner, ALeftName: string;
-  AOp: TBinaryOperator; const ARight: TValue): IExpression;
+  AOp: TBinaryOperator; const ARight: TValue; const AMemberName: string): IExpression;
 begin
-  if AOwner = '' then
+  // The member name is the property to read in memory when the column has
+  // another name; with the same name the node needs nothing else.
+  if (AOwner = '') and ((AMemberName = '') or (AMemberName = ALeftName)) then
     Result := TBinaryExpression.Create(ALeftName, AOp, ARight)
   else
     Result := TBinaryExpression.Create(
-      TPropertyExpression.Create(ALeftName, AOwner),
+      TPropertyExpression.Create(ALeftName, AOwner, AMemberName),
       TLiteralExpression.Create(ARight), AOp);
 end;
 
 class function TPropExpressionBuilder.UnaryExprPropOwned(const AOwner, APropertyName: string;
-  AOp: TUnaryOperator): IExpression;
+  AOp: TUnaryOperator; const AMemberName: string): IExpression;
 begin
-  if AOwner = '' then
+  if (AOwner = '') and ((AMemberName = '') or (AMemberName = APropertyName)) then
     Result := TUnaryExpression.Create(APropertyName, AOp)
   else
-    Result := TUnaryExpression.Create(TPropertyExpression.Create(APropertyName, AOwner), AOp);
+    Result := TUnaryExpression.Create(TPropertyExpression.Create(APropertyName, AOwner, AMemberName), AOp);
 end;
 
 class function TPropExpressionBuilder.UnaryExprProp(const APropertyName: string; AOp: TUnaryOperator): IExpression;
@@ -1620,7 +1808,7 @@ var
 begin
   if IsQueryMode then
     Result := BooleanExpression.FromQuery(
-      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boLike, TValue.From<string>(Pattern)))
+      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boLike, TValue.From<string>(Pattern), GetPropertyName))
   else
   begin
     StrVal := TValue.From<T>(FValue).ToString;
@@ -1633,7 +1821,7 @@ function Prop<T>.StartsWith(const Value: string): BooleanExpression;
 begin
   if IsQueryMode then
     Result := BooleanExpression.FromQuery(
-      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boStartsWith, TValue.From<string>(Value)))
+      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boStartsWith, TValue.From<string>(Value), GetPropertyName))
   else
     Result := BooleanExpression.FromRuntime(TValue.From<T>(FValue).ToString.StartsWith(Value));
 end;
@@ -1642,7 +1830,7 @@ function Prop<T>.EndsWith(const Value: string): BooleanExpression;
 begin
   if IsQueryMode then
     Result := BooleanExpression.FromQuery(
-      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boEndsWith, TValue.From<string>(Value)))
+      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boEndsWith, TValue.From<string>(Value), GetPropertyName))
   else
     Result := BooleanExpression.FromRuntime(TValue.From<T>(FValue).ToString.EndsWith(Value));
 end;
@@ -1651,7 +1839,7 @@ function Prop<T>.Contains(const Value: string): BooleanExpression;
 begin
   if IsQueryMode then
     Result := BooleanExpression.FromQuery(
-      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boContains, TValue.From<string>(Value)))
+      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boContains, TValue.From<string>(Value), GetPropertyName))
   else
     Result := BooleanExpression.FromRuntime(TValue.From<T>(FValue).ToString.Contains(Value));
 end;
@@ -1666,7 +1854,7 @@ begin
   begin
     V := TValue.From<TArray<T>>(Values);
     Result := BooleanExpression.FromQuery(
-      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boIn, V));
+      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boIn, V, GetPropertyName));
   end
   else
   begin
@@ -1685,7 +1873,7 @@ begin
   Check := &In(Values);
   if Check.FExpression <> nil then
     Result := BooleanExpression.FromQuery(
-      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boNotIn, TValue.From<TArray<T>>(Values)))
+      TPropExpressionBuilder.CompareExprPropOwned(GetOwner, GetColumnName, boNotIn, TValue.From<TArray<T>>(Values), GetPropertyName))
   else
     Result := BooleanExpression.FromRuntime(not Check.FRuntimeValue);
 end;
@@ -1696,7 +1884,7 @@ var
 begin
   if IsQueryMode then
     Result := BooleanExpression.FromQuery(
-      TPropExpressionBuilder.UnaryExprPropOwned(GetOwner, GetColumnName, uoIsNull))
+      TPropExpressionBuilder.UnaryExprPropOwned(GetOwner, GetColumnName, uoIsNull, GetPropertyName))
   else if TReflection.GetMetadata(TypeInfo(T)).IsNullable then
   begin
     Meta := TReflection.GetMetadata(TypeInfo(T));
@@ -1715,7 +1903,7 @@ var
 begin
   if IsQueryMode then
     Result := BooleanExpression.FromQuery(
-      TPropExpressionBuilder.UnaryExprPropOwned(GetOwner, GetColumnName, uoIsNotNull))
+      TPropExpressionBuilder.UnaryExprPropOwned(GetOwner, GetColumnName, uoIsNotNull, GetPropertyName))
   else if TReflection.GetMetadata(TypeInfo(T)).IsNullable then
   begin
     Meta := TReflection.GetMetadata(TypeInfo(T));
@@ -1743,7 +1931,10 @@ begin
   if IsQueryMode then
     Result := TOrderBy.Create(GetColumnName, True, GetOwner)
   else
-    Result := nil; // Runtime sorting not supported via this method yet
+    // A value has no column to order by: the order comes from the prototype.
+    raise ENotSupportedException.Create(
+      'Asc and Desc build the order of a query: call them on a property of ' +
+      'Prototype.Entity<T>, not on the value of an entity.');
 end;
 
 function Prop<T>.Desc: IOrderBy;
@@ -1751,7 +1942,10 @@ begin
   if IsQueryMode then
     Result := TOrderBy.Create(GetColumnName, False, GetOwner)
   else
-    Result := nil;
+    // A value has no column to order by: the order comes from the prototype.
+    raise ENotSupportedException.Create(
+      'Asc and Desc build the order of a query: call them on a property of ' +
+      'Prototype.Entity<T>, not on the value of an entity.');
 end;
 
 initialization

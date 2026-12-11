@@ -64,6 +64,7 @@ uses
   Dext.Entity.TestServer in 'Dext.Entity.TestServer.pas',
   Dext.Entity.DslLinq.Tests in 'Dext.Entity.DslLinq.Tests.pas',
   Dext.Entity.NestedDto.Tests in 'Dext.Entity.NestedDto.Tests.pas',
+  Dext.Entity.ExpressionFunctions.Tests in 'Dext.Entity.ExpressionFunctions.Tests.pas',
   Dext.Grpc.Tests in 'Dext.Grpc.Tests.pas',
   Dext.Testing.Entity in '..\..\..\Sources\Testing\Dext.Testing.Entity.pas',
   Dext.Testing.Entity.Tests in '..\..\Testing\Dext.Testing.Entity.Tests.pas';
@@ -149,6 +150,10 @@ begin
         TJsonColumnTests,
         TDslLinqTests,
         TNestedDtoTests,
+        TExpressionFunctionsMemoryTests,
+        TExpressionFunctionsSqlTests,
+        TExpressionFunctionsTPropTests,
+        TMappedColumnTests,
         TGrpcTests,
         TMockDbSetTests
       ]));

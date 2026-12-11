@@ -54,13 +54,13 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **Property Handlers** — `TPropertyHandler` for optimized property access with getter/setter caching.
 
 ### 1.2 Dependency Injection (`Dext.DI.Core`, `Dext.DI.Interfaces`, `Dext.DI.Attributes`)
-- **TDextServices** — Fluent facade for service registration. Methods: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`.
+- **TDextServices** — Fluent facade for service registration. Methods: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>` (each with a factory overload taking `TFunc<IServiceProvider, TObject>`), `AddSingleton<T: IInterface>(instance)` and `AddSingletonInstance<T: class>`. There is no `AddSingletonFactory<T>`; a typed factory is planned in spec S78 (P2-03).
 - **Interface/Implementation Mapping** — Complete decoupling between definitions and concrete logic.
-- **TServiceCollection** — Internal repository of `TServiceDescriptor` with reverse search (LIFO) to allow registration overrides.
-- **TDextServiceProvider** — IoC container with hybrid storage: `FSingletonInstances` (ARC/Interfaces) + `FSingletonObjects` (Non-ARC/Manual Classes) + `FScopedInstances`/`FScopedObjects` for scoping.
+- **TDextServiceCollection** — Internal repository of `TServiceDescriptor` with reverse search (LIFO) to allow registration overrides.
+- **TDextServiceProvider** — IoC container with hybrid storage in four dictionaries: `FSingletons` and `FScopedInstances` (classes, released with `Free` by the provider) and `FSingletonInterfaces` and `FScopedInterfaces` (interfaces, released by reference counting). Class-based Transients are not stored: whoever resolves them frees them (changes with spec S78, decision D2).
 - **Lifecycles** — `Singleton` (global single instance), `Transient` (new instance per resolution), `Scoped` (single instance per DI scope via `CreateScope`).
 - **Scope Isolation** — `IServiceScope` with `TDextServiceScope` creating an isolated child provider. Scope destruction releases all scoped objects.
-- **Auto-Collections** — Automatic resolution of `IList<T>`, `IEnumerable<T>`, `IDictionary<K,V>` via `TActivator.IsListType`/`IsDictionaryType`.
+- **Auto-Collections** — `TActivator` creates an **empty** collection when a constructor asks for `IList<T>`, `IEnumerable<T>` or `IDictionary<K,V>` (via `IsListType`/`IsDictionaryType`). It does not resolve "all registered implementations"; that is planned in spec S78 (P2-02).
 - **DI Attributes** — `[Inject]` for property/field injection, `[ServiceConstructor]` for explicit constructor selection, overriding the Greedy strategy.
 
 ### 1.3 Object Activator (`Dext.Core.Activator`)
@@ -111,17 +111,19 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **Lazy\<T\>** (`Dext.Types.Lazy`) — Thread-safe lazy initialization via `TCriticalSection` (double-checked locking). `ILazy` and `ILazy<T>` interfaces. `TLazy<T>` (factory-based) and `TValueLazy<T>` (pre-computed). Implicit operators: `T→Lazy<T>`, `Lazy<T>→T`, `TFunc<T>→Lazy<T>`. Ownership management: `AOwnsValue` parameter controls if the value is destroyed with the lazy wrapper.
 
 ### 1.7 Smart Types & Expression Trees (`Dext.Core.SmartTypes`, `Dext.Specifications.*`)
-- **TEntityType\<T\>** (`Dext.Entity.TypeSystem`) — Separate definition classes for queries. Allows separating data from metadata by working with pure POCOs, generating the same expression trees without embedding `Prop<T>` in the entity itself. Ideal for legacy systems or strict separation.
+- **TEntityType\<T\>** (`Dext.Entity.TypeSystem`) — Separate definition classes for queries. Allows separating data from metadata by working with pure POCOs, generating the same expression trees without embedding `Prop<T>` in the entity itself. Ideal for legacy systems or strict separation. Its typed property record, `TProp<T>`, has the comparisons, the arithmetic operators (`+`, `-`, `*`, `/`, `mod`, `div`), comparison between two properties and the same scalar functions as `Prop<T>`; a calculated value is a `TProp` that stands for the expression. The tree carries the property name: in memory the evaluator reads the property, and in SQL `TSQLColumnMapper<T>` translates it to the mapped column (fluent mapping, `[Column]`, `[ForeignKey]` or naming strategy). It also has `NotLike` and `Json(path)`. In joins, `TProp<T>` does not yet qualify the column with its table.
 - **Prop\<T\>** (`Dext.Core.SmartTypes`) — Generic record operating in **dual mode**: (1) **Runtime Mode** — stores value `T` normally, (2) **Query Mode** — generates expression trees (`IExpression` / AST) automatically via operator overloading. The central pillar of Dext's **LINQ-like fluent DSL**.
-- **BooleanExpression** — Hybrid record that can contain a literal `Boolean` OR an `IExpression` node (AST). Operators `and`, `or`, `not`, `xor` automatically generate `TLogicalExpression` nodes in query mode.
+- **BooleanExpression** — Hybrid record that can contain a literal `Boolean` OR an `IExpression` node (AST). Operators `and`, `or` generate `TLogicalExpression` nodes and `not` a `TUnaryExpression` in query mode; `xor` computes on plain values only (it raises in query mode).
 - **Type Aliases** — `StringType`, `IntType`, `Int64Type`, `BoolType`, `FloatType`, `CurrencyType`, `DateTimeType`, `DateType`, `TimeType` — semantic aliases for `Prop<T>` that make entities self-documenting.
-- **Full Operator Overloading** — `=`, `<>`, `>`, `>=`, `<`, `<=`, `+`, `-`, `*`, `/`, unary negation — all generate `TBinaryExpression` with `boEqual`, `boGreaterThan`, etc., in query mode.
-- **String Methods** — `Like`, `StartsWith`, `EndsWith`, `Contains` generate `TFunctionExpression` with the corresponding operation.
+- **Full Operator Overloading** — `=`, `<>`, `>`, `>=`, `<`, `<=`, `+`, `-`, `*`, `/`, `mod`, `div`, unary negation. In query mode the comparisons generate `TBinaryExpression` (`boEqual`, `boGreaterThan`, etc.) and the arithmetic operators generate `TArithmeticExpression` (`mod` is written as `MOD(a, b)` on Firebird, InterBase and Oracle); on plain values they compute.
+- **String Methods** — `Like`, `StartsWith`, `EndsWith`, `Contains` generate `TBinaryExpression` (`boLike`, `boStartsWith`, `boEndsWith`, `boContains`).
+- **Scalar Functions** — `ToUpper`, `ToLower`, `Trim`, `Len`, `Substring`, `Concat(value | Prop)`, `Replace(old, new)`; `Year`, `Month`, `Day`, `Hour`, `Minute`, `Date`, `AddDays(n)`; `Abs`, `Round(digits)` (half away from zero); `Coalesce<T>(default)`. They generate `TFunctionExpression`, written per dialect by `TSQLWhereGenerator` and computed in memory by `TExpressionEvaluator` (lists, `IsSatisfiedBy`, validation, `MockDbSet<T>`). Query mode only.
+- **In-Memory Evaluation** (`Dext.Specifications.Evaluator`) — `TExpressionEvaluator` resolves properties, literals, arithmetic and scalar functions; unwraps `Prop<T>` and `Nullable<T>` (no value = null); an aggregate, a subquery or a JSON path raises `ENotSupportedException`. Text is compared case-sensitively in `=`, `In`, `Like`, `NotLike`, `StartsWith`, `EndsWith` and `Contains`, the same as the value of `Prop<T>` in runtime mode; in the database the collation decides.
 - **Collection Methods** — `In(values)`, `NotIn(values)`, `Between(lower, upper)`, `IsNull`, `IsNotNull`.
-- **OrderBy** — `Prop.Asc` / `Prop.Desc` return `IOrderBy` for sorting composition.
-- **IPropInfo** — Ported metadata carrying the physical column name, injected by `TPrototype`.
+- **OrderBy** — `Prop.Asc` / `Prop.Desc` return `IOrderBy` for sorting composition. They work on a property of the prototype (`Prototype.Entity<T>`); called on the value of an entity they raise `ENotSupportedException`.
+- **IPropInfo** — Ported metadata carrying the physical column name, injected by `Prototype.Entity<T>` (Core factory by RTTI; `Dext.Entity.Prototype` registers the ORM factory with the mapped column and table). The `TPropertyExpression` node carries the column in `PropertyName`, for the SQL and the cache signature, and the property of the class in `MemberName`, which the in-memory evaluation reads: a column mapped with another name (`[Column]`) works on both sides.
 - **TQueryPredicate\<T\>** — `function(Arg: T): BooleanExpression` delegate used by the ORM as a query predicate.
-- **Expression Tree Nodes** (`Dext.Specifications.Types`) — `TPropertyExpression`, `TLiteralExpression`, `TConstantExpression`, `TBinaryExpression`, `TLogicalExpression`, `TUnaryExpression`, `TFunctionExpression`, `TFluentExpression`.
+- **Expression Tree Nodes** (`Dext.Specifications.Types`) — `TPropertyExpression`, `TLiteralExpression`, `TConstantExpression`, `TBinaryExpression`, `TLogicalExpression`, `TUnaryExpression`, `TArithmeticExpression`, `TFunctionExpression`, `TAggregateExpression`, `TSubqueryExpression`, `TJsonPropertyExpression`; `TFluentExpression` is the record that wraps a node.
 - **Nullable\<T\> Interop** — Implicit bidirectional conversion between `Prop<T>` and `Nullable<T>`.
 - **Variant Interop** — Implicit bidirectional conversion between `Prop<T>` and `Variant`.
 
@@ -849,13 +851,13 @@ Dext is continuously validated by a massive testing infrastructure to ensure int
 - **Validation Integration** — `FViewModel.Validate` with errors automatically reflected in the UI via binding.
 
 ### 12.4 Infrastructure
-- **Interception Engine** — Proxy engine for method interception, base for Mocks and AOP (Aspect-Oriented Programming) features.
+- **Interception Engine** (`Dext.Interception`) — Proxy engine for method interception, the base for Mocks and an application-level AOP feature **for interfaces**: `TProxy.CreateInterface<T>` and `CreateInterfaceWithTarget<T>` with an `IInterceptor` chain (the interface needs `{$M+}`). The class proxy (`TClassProxy`) is internal to Mocks. Known limits (`var`/`out` arguments, bridge to the container) and the fix plan: spec S78, item P1-11.
 - **Design-Time Experts** — IDE Grid Data Preview and specialized metadata property editors.
 
 ### 12.5 Design-Time Scaffolding Experts (`Dext.EF.Design.Scaffolding`)
 - **TSelectionEditor Integration** — Non-invasive context menu integration for `TFDConnection` and `TDataSet` (FireDAC and Generic). Dext menus coexist with native IDE menus.
 - **TTableSelectionForm** — Advanced selection UI with real-time filtering, "Select All/None" shortcuts, and live table/selection counters.
-- **Live Scaffolding Preview** — High-fidelity preview window with real-time code generation, statistics (Entities/Metadata/Lines), and style switching (POCO vs. Smart).
+- **Live Scaffolding Preview** — High-fidelity preview window with real-time code generation, statistics (Entities/Metadata/Lines), and style switching (POCO vs. Smart). In the POCO style with metadata, the generated `TEntityType<T>` class declares `class var Field: TProp<Type>`, with the type of each property, and frees the `TPropertyInfo` objects in the class destructor.
 - **Smart PascalCase Engine** — Acronym-aware naming logic (`EmployeeID` → `EmployeeId`, `ReportsTo` preserved) with support for `snake_case` and `ALL_CAPS` normalization.
 - **Enhanced Meta-Inference** — Precise AutoInc detection via RTTI and `ftAutoInc`, ensuring 1:1 parity with database schema.
 - **IOTA Automation** — Seamless creation of new units in memory and automatic association with the active Delphi project.

@@ -61,10 +61,11 @@ The cleanest pattern is to add a `class function Props` (or `class function Prot
 type
   TUserType = class(TEntityType<TUser>)
   public
-    class var Name:  TPropExpression;
-    class var Age:   TPropExpression;
-    class var Email: TPropExpression;
+    class var Name:  TProp<string>;
+    class var Age:   TProp<Integer>;
+    class var Email: TProp<string>;
     class constructor Create;
+    class destructor Destroy;
   end;
 
   [Table('users')]
@@ -93,11 +94,20 @@ end;
 
 class constructor TUserType.Create;
 begin
-  Name  := TPropExpression.Create('Name');
-  Age   := TPropExpression.Create('Age');
-  Email := TPropExpression.Create('Email');
+  Name  := TPropertyInfo.Create('Name',  GetPropInfo(TypeInfo(TUser), 'Name'),  TypeInfo(string));
+  Age   := TPropertyInfo.Create('Age',   GetPropInfo(TypeInfo(TUser), 'Age'),   TypeInfo(Integer));
+  Email := TPropertyInfo.Create('Email', GetPropInfo(TypeInfo(TUser), 'Email'), TypeInfo(string));
+end;
+
+class destructor TUserType.Destroy;
+begin
+  Name.Info.Free;
+  Age.Info.Free;
+  Email.Info.Free;
 end;
 ```
+
+> `TProp<T>` (unit `Dext.Entity.TypeSystem`) carries the type of the property: comparing `Age` with a string does not compile, and the arithmetic and the scalar functions of the query DSL (`ToUpper`, `Year`, `mod`...) are available. The metadata class owns its `TPropertyInfo` objects and frees them in the class destructor. `dext scaffold` generates this class for plain entities. `GetPropInfo` comes from `System.TypInfo`.
 
 **Usage:**
 
@@ -174,9 +184,10 @@ This is the cleanest approach: create a companion class and expose it directly f
 type
   TProductType = class(TEntityType<TProduct>)
   public
-    class var Name:  TPropExpression;
-    class var Price: TPropExpression;
+    class var Name:  TProp<string>;
+    class var Price: TProp<Double>;
     class constructor Create;
+    class destructor Destroy;
   end;
 
   TProduct = class
