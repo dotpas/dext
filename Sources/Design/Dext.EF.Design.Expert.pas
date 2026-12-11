@@ -62,10 +62,19 @@ const
   cSidecarHealthPollSleepMs = 400;
 
 type
+  // Gets told when the IDE destroys our menu item. The item is owned by the
+  // IDE main menu, which frees it on shutdown before this unit's finalization
+  // runs, so RemoveMenus must not Free it again.
+  TDextSidecarMenuWatcher = class(TComponent)
+  protected
+    procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+  end;
+
   TDextSidecarSupervisor = class
   private
     class var FMenuAdded: Boolean;
     class var FMainMenu: TMenuItem;
+    class var FMenuWatcher: TDextSidecarMenuWatcher;
     class function FindSidecarExe: string;
     class function TryAddSidecarCandidate(const APath: string; var APaths: TArray<string>): Boolean;
     class procedure WalkUpForSidecar(const AStartDir: string; var APaths: TArray<string>);
@@ -85,6 +94,15 @@ type
 {$ENDIF DEXT_ENABLE_SIDECAR_EXPERT}
 
 {$IFDEF DEXT_ENABLE_SIDECAR_EXPERT}
+{ TDextSidecarMenuWatcher }
+
+procedure TDextSidecarMenuWatcher.Notification(AComponent: TComponent; Operation: TOperation);
+begin
+  inherited;
+  if (Operation = opRemove) and (AComponent = TDextSidecarSupervisor.FMainMenu) then
+    TDextSidecarSupervisor.FMainMenu := nil;
+end;
+
 { TDextSidecarSupervisor }
 
 class procedure TDextSidecarSupervisor.LogToIDE(const AMessage: string);
@@ -445,7 +463,11 @@ begin
 
       if ToolsMenu = nil then ToolsMenu := MainMenu.Items[MainMenu.Items.Count - 1]; // Fallback
 
+      if FMenuWatcher = nil then
+        FMenuWatcher := TDextSidecarMenuWatcher.Create(nil);
+
       FMainMenu := TMenuItem.Create(MainMenu);
+      FMainMenu.FreeNotification(FMenuWatcher);
       FMainMenu.Caption := 'Dext Sidecar';
 
       SubItem := TMenuItem.Create(MainMenu);
@@ -488,13 +510,14 @@ end;
 
 class procedure TDextSidecarSupervisor.RemoveMenus;
 begin
-  if not FMenuAdded then Exit;
-  if FMainMenu <> nil then
+  if FMenuAdded and (FMainMenu <> nil) then
   begin
+    // Freeing the parent item also frees its sub-items.
     FMainMenu.Free;
     FMainMenu := nil;
   end;
   FMenuAdded := False;
+  FreeAndNil(FMenuWatcher);
 end;
 
 {$ENDIF DEXT_ENABLE_SIDECAR_EXPERT}
