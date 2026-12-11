@@ -29,7 +29,12 @@ type
     class var FFactory: TAsyncLoggerFactory;
     class var FMetricsExporter: TThread;
     class var FMetricsObserver: ITelemetryObserver;
+    // Serializes the first-time setup. Without it, a burst of concurrent first
+    // calls (e.g. HTTP requests right after startup) could see FFactory already
+    // assigned but FLogger still nil, and dereference a nil logger.
+    class var FInitLock: TObject;
     class function GetLogger: ILogger; static;
+    class procedure DoInitialize; static;
   public
     class constructor Create;
     class destructor Destroy;
@@ -90,6 +95,7 @@ class constructor Log.Create;
 begin
   FLogger := nil;
   FFactory := nil;
+  FInitLock := TObject.Create;
 end;
 
 class destructor Log.Destroy;
@@ -115,10 +121,43 @@ begin
   begin
     FFactory.Dispose;
     FFactory.Free;
+    FFactory := nil;
   end;
+
+  FInitLock.Free;
+  FInitLock := nil;
 end;
 
 class procedure Log.Initialize;
+begin
+  // Fast path: once the logger is published nobody needs the lock again
+  if FLogger <> nil then Exit;
+
+  TMonitor.Enter(FInitLock);
+  try
+    // FFactory is assigned at the start of DoInitialize, so this also covers a
+    // re-entrant call from the same thread while setup is still running.
+    if FFactory <> nil then Exit;
+    try
+      DoInitialize;
+    except
+      // Undo the partial setup so a later call can retry, rather than leaving
+      // a factory without a logger behind.
+      FLogger := nil;
+      if FFactory <> nil then
+      begin
+        FFactory.Dispose;
+        FFactory.Free;
+        FFactory := nil;
+      end;
+      raise;
+    end;
+  finally
+    TMonitor.Exit(FInitLock);
+  end;
+end;
+
+class procedure Log.DoInitialize;
 var
   PortStr: string;
   EnabledStr: string;
@@ -130,8 +169,7 @@ var
   Client: THTTPClient;
   Res: IHTTPResponse;
 begin
-  if FFactory <> nil then Exit; // Already initialized
-
+  // Always called under FInitLock, see Initialize
   FFactory := TAsyncLoggerFactory.Create;
   
   // Default Sinks (Disable console sink in test mode to keep runner output clean)
@@ -203,7 +241,8 @@ begin
     FMetricsExporter := TSidecarMetricsExporter.Create(SidecarUrl);
   end;
   
-  // Create the Logger instance
+  // Create the Logger instance. Keep this last: a non-nil FLogger is what
+  // tells other threads the setup is complete.
   FLogger := FFactory.CreateLogger('App');
   if Enabled then
     SafeWriteLn('>> [Log] Logger initialized (Sidecar enabled)')
@@ -213,7 +252,8 @@ end;
 
 class procedure Log.AddSink(const ASink: ILogSink);
 begin
-  if FFactory = nil then
+  // Test FLogger, not FFactory: FFactory is visible before setup has finished
+  if FLogger = nil then
     Initialize;
   FFactory.AddSink(ASink);
 end;
