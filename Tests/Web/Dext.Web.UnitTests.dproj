@@ -125,6 +125,7 @@
         <DCCReference Include="Dext.Web.Validation.Tests.pas"/>
         <DCCReference Include="Dext.Web.S68.Tests.pas"/>
         <DCCReference Include="Dext.Web.NewFeatures.Tests.pas"/>
+        <DCCReference Include="Dext.Web.MapPatch.Tests.pas"/>
         <BuildConfiguration Include="Release">
             <Key>Cfg_2</Key>
             <CfgParent>Base</CfgParent>
