@@ -251,7 +251,11 @@ type
     function HavePropertyValue(const PropertyName: string; const ExpectedValue: TValue): ShouldObject;
     function HaveValue(const PropertyMetadata: StringType; const ExpectedValue: string): ShouldObject; overload;
     function HaveValue(const PropertyMetadata: IntType; ExpectedValue: Integer): ShouldObject; overload;
-    function HaveValue<T>(const PropertyMetadata: T; ExpectedValue: T): ShouldObject; overload;
+    /// <summary>
+    ///   Smart Property of any type (an enum, for instance) against a plain value:
+    ///   Should(Invoice).HaveValue(P.Status, isPaid).
+    /// </summary>
+    function HaveValue<T>(const PropertyMetadata: Prop<T>; const ExpectedValue: T): ShouldObject; overload;
   end;
 
 // Global helper functions for cleaner syntax
@@ -406,7 +410,7 @@ begin
   Result := ShouldObjectMembers.HaveValue(Self, PropertyMetadata, ExpectedValue);
 end;
 
-function ShouldObjectHelper.HaveValue<T>(const PropertyMetadata: T; ExpectedValue: T): ShouldObject;
+function ShouldObjectHelper.HaveValue<T>(const PropertyMetadata: Prop<T>; const ExpectedValue: T): ShouldObject;
 begin
   Result := ShouldObjectMembers.HaveValue<T>(Self, PropertyMetadata, ExpectedValue);
 end;
