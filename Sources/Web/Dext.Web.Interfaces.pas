@@ -475,6 +475,7 @@ type
     function MapFast(const AMethod, APath: string; AHandler: TDextFastRouteHandler): IApplicationBuilder; overload;
     function MapFast(const APath: string; AHandler: TDextFastRouteHandler): IApplicationBuilder; overload;
     function MapPut(const Path: string; Handler: TStaticHandler): IApplicationBuilder;
+    function MapPatch(const Path: string; Handler: TStaticHandler): IApplicationBuilder;
     function MapDelete(const Path: string; Handler: TStaticHandler): IApplicationBuilder;
     /// <summary>
     ///   Maps a route handling HTTP QUERY requests.

@@ -50,7 +50,8 @@ uses
   Dext.Testing.WebApplicationFactory.Tests in '..\Testing\Dext.Testing.WebApplicationFactory.Tests.pas',
   Dext.Web.Validation.Tests in 'Dext.Web.Validation.Tests.pas',
   Dext.Web.S68.Tests in 'Dext.Web.S68.Tests.pas',
-  Dext.Web.NewFeatures.Tests in 'Dext.Web.NewFeatures.Tests.pas';
+  Dext.Web.NewFeatures.Tests in 'Dext.Web.NewFeatures.Tests.pas',
+  Dext.Web.MapPatch.Tests in 'Dext.Web.MapPatch.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -95,6 +96,7 @@ begin
         TWebApplicationFactoryTests,
         TWebValidationTests,
         TS68FrameworkGapTests,
+        TMapPatchTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,
