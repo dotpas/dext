@@ -83,7 +83,6 @@ Status | Task | Spec | Description
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Landed this Evolution track
-- [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) `.Timeout(Ms)` fluente com `EAsyncTimeoutException`.
 - [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) fluent `.Timeout(Ms)` raising `EAsyncTimeoutException`.
 - [x] **Async Retry**: [S91](Specs/S91-Async-Retry.md) fluent `.Retry(Count, DelayMs)` on `TAsyncBuilder` (cancellation never retried).
 - [x] **Async WhenAll / WhenAny**: [S88](Specs/S88-Async-WhenAll-WhenAny.md) fork/join over `ITask` (typed aggregation deferred).
@@ -181,6 +180,7 @@ Status | Tarefa | Spec | Descrição
 > **Plano vivo:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — ondas A–E, decisões (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Entregue nesta trilha Evolution
+- [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) `.Timeout(Ms)` fluente com `EAsyncTimeoutException`.
 - [x] **Async Retry**: [S91](Specs/S91-Async-Retry.md) `.Retry(Count, DelayMs)` fluente em `TAsyncBuilder` (cancelamento nunca retentado).
 - [x] **Async WhenAll / WhenAny**: [S88](Specs/S88-Async-WhenAll-WhenAny.md) fork/join sobre `ITask` (agregação tipada adiada).
 - [x] **Migrations Composite FK**: [S90](Specs/S90-Migrations-Composite-FK.md) `ForeignKey` / `AddForeignKey` multi-coluna + codegen.
