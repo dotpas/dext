@@ -52,7 +52,6 @@ Um painel web local (rodando junto com o AppHost) para visualizar o estado do si
 Componentes "opinativos" que já vêm configurados com resiliência, health checks e telemetria.
 
 ### 1. Message Brokers
-- [x] **AWS SQS / Azure Service Bus** ([S53](../Specs/S53-Storage-ObjectStorage.md)): `IDextQueueProvider` + `UseSqs` / `UseServiceBus`.
 - [ ] **Dext.Messaging.RabbitMQ**: Wrapper sobre RabbitMQ com retries, circuit breaker e tracing configurados.
 - [ ] **Dext.Messaging.Kafka**: Suporte a Kafka para streaming de eventos.
 
@@ -82,12 +81,11 @@ Componentes "opinativos" que já vêm configurados com resiliência, health chec
 Investigação sobre o suporte a arquiteturas Serverless (FaaS). O Delphi tem grande potencial aqui devido ao baixo "Cold Start" (binário nativo) e baixo consumo de memória.
 
 ### 1. AWS Lambda (Custom Runtime)
-- [ ] **Dext.Lambda**: Implementação do `bootstrap` Linux que faz polling na AWS Runtime API.
-  - Permite rodar binários Delphi nativos como Lambdas.
-  - Vantagem: Startup time de milissegundos vs JVM/.NET.
-  - 📑 **Spec:** [S80 — Dext.Lambda](../Specs/S80-Dext-Lambda.md) · plano [EVOLUTION_2026](EVOLUTION_2026.md)
+- [x] **Dext.Lambda** ([S80](../Specs/S80-Dext-Lambda.md)): `bootstrap` Linux + Runtime API, HTTP/SQS/EventBridge adapters, sample Hello + scripts de package/deploy/RIE.
+  - Permite rodar binários Delphi nativos como Lambdas (`provided.al2023`).
+  - Vantagem: cold start sem runtime gerenciado (ELF nativo).
+  - Smoke ao vivo na conta AWS ainda é passo do operador (`deploy-function.ps1`).
 
 ### 2. Azure Functions (Custom Handler)
 - [ ] **Dext.AzureFunctions**: Adaptação para rodar como um servidor web leve que responde ao host do Azure Functions.
   - O Dext já é um servidor web, então a adaptação é mínima (apenas mapeamento de triggers).
-  - Fase 2 de S80 (mesmo modelo de handler).

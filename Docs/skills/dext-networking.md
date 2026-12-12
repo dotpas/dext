@@ -1,11 +1,11 @@
 ---
 name: dext-networking
-description: Make HTTP, REST, TCP, UDP, MQTT, Redis, and S3-compatible cloud object storage connections from Delphi using the Dext NET/Cloud stack. Use when implementing sockets, MQTT, Redis, or S3/MinIO/Spaces uploads.
+description: Make HTTP, REST, TCP, UDP, MQTT, and Redis connections from Delphi using the Dext NET client/server stack. Use when implementing low-level socket communication, custom protocols, MQTT messaging, or Redis caching/PubSub.
 ---
 
-# Dext Networking (REST, Sockets, MQTT, Redis, Cloud Storage)
+# Dext Networking (REST, Sockets, MQTT, and Redis)
 
-Fluent REST client, high-performance low-level TCP/UDP sockets, native MQTT v3.1.1 messaging, native Redis client, and S3-compatible object storage (`Dext.Cloud`).
+Fluent REST client, high-performance low-level TCP/UDP sockets, native MQTT v3.1.1 messaging, and native Redis client.
 
 ## Core Import
 
@@ -327,25 +327,6 @@ App.UseRedisCache('127.0.0.1', 6379, 'password_if_any', 0 { database }, 60 { dur
 
 ---
 
-## Cloud Object Storage (S53)
-
-```pascal
-uses Dext.Cloud;
-
-Services.UseS3(AccessKey, SecretKey, 'sa-east-1');
-// Services.UseMinIO(AccessKey, SecretKey, 'localhost:9000');
-
-// IDextStorageProvider from DI
-Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
-Url := Storage.GetPresignedUrl('bucket', 'path/file.pdf', 15);
-```
-
-- Prefer `Dext.Cloud` umbrella unit for apps.
-- Do **not** use System.Generics.Collections in new Cloud code — use `Dext.Collections`.
-- Spec: `Docs/Specs/S53-Storage-ObjectStorage.md`. Book: `Docs/Book/12-networking/cloud-object-storage.md`.
-
----
-
 ## Native gRPC & Protocol Buffers (gRPC Integration)
 
 High-performance binary communication stack based on gRPC and Protocol Buffers (proto3).
@@ -376,19 +357,29 @@ Supported generated shapes include native scalars, `string`, `TBytes`, `TGUID`, 
 
 ---
 
-## Dext.Mongo Document API (S81)
+## AWS Lambda Custom Runtime (S80)
 
 ```pascal
-uses Dext.Mongo, Dext.Mongo.Client, Dext.Mongo.Extensions;
+uses Dext.Lambda;
 
-TMongoServiceExtensions.AddMongo(Services, 'mongodb+srv://u:p@host/db');
+TLambdaRuntime.Run(
+  function(const Payload: string; const Ctx: TLambdaContext): string
+  begin
+    Result := '{"ok":true}';
+  end);
 
-Col := Client.GetDatabase('db').GetCollection('items');
-Col.InsertOne('{"Name":"a"}');
-Typed := TMongoCollectionOf<TProduct>.Create(Col);
+// Function URL / HTTP API
+TLambdaRuntime.Run(
+  TApiGatewayAdapter.WrapHttp(
+    function(const Req: TApiGatewayRequest): string
+    begin
+      Result := TApiGatewayAdapter.Response(200, '{"hello":"world"}');
+    end));
 ```
 
-`[BsonId]` → `_id`; `[BsonElement('sku')]` renames. Default store is `TMemoryMongoStore` (pluggable `IMongoDocumentStore`).
+Also: `TSqsAdapter.Wrap`, `TEventBridgeAdapter.Wrap`. Sample: `Samples/Cloud/Lambda.Hello`. Scripts: `Scripts/lambda/package-bootstrap.ps1`, `deploy-function.ps1`, `run-rie.ps1`.
+
+Compile Linux 64-bit as `bootstrap`, zip at package root, runtime `provided.al2023`. Tests: `TInMemoryLambdaRuntimeClient`.
 
 ## Native TLS/SSL Architecture (`Dext.Net.Security`)
 

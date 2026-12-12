@@ -118,6 +118,9 @@
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Memory.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.pas"/>
+        <DCCReference Include="..\..\Sources\Lambda\Dext.Lambda.Runtime.pas"/>
+        <DCCReference Include="..\..\Sources\Lambda\Dext.Lambda.Events.pas"/>
+        <DCCReference Include="..\..\Sources\Lambda\Dext.Lambda.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

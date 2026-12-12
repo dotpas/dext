@@ -74,6 +74,9 @@ contains
   Dext.Cloud.DocumentDb in '..\..\Sources\Cloud\Dext.Cloud.DocumentDb.pas',
   Dext.Cloud.DocumentDb.Cosmos in '..\..\Sources\Cloud\Dext.Cloud.DocumentDb.Cosmos.pas',
   Dext.Cloud.Storage.Extensions in '..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas',
-  Dext.Cloud in '..\..\Sources\Cloud\Dext.Cloud.pas';
+  Dext.Cloud in '..\..\Sources\Cloud\Dext.Cloud.pas',
+  Dext.Lambda.Runtime in '..\..\Sources\Lambda\Dext.Lambda.Runtime.pas',
+  Dext.Lambda.Events in '..\..\Sources\Lambda\Dext.Lambda.Events.pas',
+  Dext.Lambda in '..\..\Sources\Lambda\Dext.Lambda.pas';
 
 end.

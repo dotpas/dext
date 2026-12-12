@@ -134,6 +134,9 @@
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.DocumentDb.Cosmos.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.pas"/>
+        <DCCReference Include="..\..\Sources\Lambda\Dext.Lambda.Runtime.pas"/>
+        <DCCReference Include="..\..\Sources\Lambda\Dext.Lambda.Events.pas"/>
+        <DCCReference Include="..\..\Sources\Lambda\Dext.Lambda.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

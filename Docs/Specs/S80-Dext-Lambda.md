@@ -1,21 +1,24 @@
 # S80: Dext.Lambda — AWS Custom Runtime
 
-**Status:** Draft  
+**Status:** Implementing (deployable Hello + adapters)  
 **Depends on:** S20 (HTTP), Hosting, Logging/Telemetry  
 **Wave:** B  
-**See also:** [cloud-roadmap.md](../roadmap/cloud-roadmap.md), [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md)
+**Branch:** `feature/dext-lambda`  
+**See also:** [cloud-roadmap.md](../roadmap/cloud-roadmap.md), [Samples/Cloud/Lambda.Hello](../../Samples/Cloud/Lambda.Hello/README.md)
 
 ## Goal
 
-Run native Delphi/Dext binaries on AWS Lambda via OS-only runtime `provided.al2023`, with first-class DI, logging, and per-invocation telemetry.
+Run **native Delphi/Dext binaries** on AWS Lambda via OS-only runtime `provided.al2023`, with DI-friendly handlers, logging, and per-invocation telemetry — without a managed language runtime.
 
 ## Scope
 
-- Linux `bootstrap` polling the Lambda Runtime API
-- Adapters: API Gateway / Function URL / SQS / EventBridge → typed handler or Minimal API bridge
-- `dext new lambda`, `dext publish lambda` (zip and container image)
-- Local test via AWS Runtime Interface Emulator
-- Azure Functions custom handler as phase 2 (same handler model)
+- Linux `bootstrap` polling the Lambda Runtime API — done (`THttpLambdaRuntimeClient`, `TLambdaRuntime.Run`)
+- Adapters: API Gateway / Function URL — done (`TApiGatewayAdapter`)
+- Adapters: SQS batch + partial failures — done (`TSqsAdapter`)
+- Adapters: EventBridge — done (`TEventBridgeAdapter`)
+- Sample Hello + package/deploy/RIE scripts — done (`Samples/Cloud/Lambda.Hello`, `Scripts/lambda/*`)
+- `dext new lambda` / `dext publish lambda` — deferred (scripts cover the path today)
+- Azure Functions custom handler — deferred (phase 2)
 
 ## Non-goals
 
@@ -24,6 +27,20 @@ Run native Delphi/Dext binaries on AWS Lambda via OS-only runtime `provided.al20
 
 ## Acceptance
 
-- [ ] Hello Minimal API deploys to Lambda and responds over Function URL
-- [ ] Cold-start and memory footprint documented vs managed runtimes narrative
-- [ ] Invocation spans appear when Observability/OTLP enabled
+- [x] Invocation loop + handler + response/error posting (unit tests with in-memory runtime)
+- [x] Function URL / HTTP API v2 event parse + proxy response JSON
+- [x] SQS + EventBridge adapters with unit tests
+- [x] Hello sample + zip/deploy/RIE scripts documented
+- [x] Cold-start / memory narrative vs managed runtimes (Book)
+- [x] Invocation spans via `TTracer` (`Lambda.Invoke`)
+- [ ] Live AWS account smoke (operator runs `deploy-function.ps1` with a role)
+
+## Units
+
+| Unit / asset | Role |
+|------|------|
+| `Dext.Lambda.Runtime` | Runtime API client, context, `TLambdaRuntime.Run` |
+| `Dext.Lambda.Events` | HTTP / SQS / EventBridge adapters |
+| `Dext.Lambda` | Facade |
+| `Samples/Cloud/Lambda.Hello` | Deployable `bootstrap` |
+| `Scripts/lambda/*` | package, deploy, RIE |
