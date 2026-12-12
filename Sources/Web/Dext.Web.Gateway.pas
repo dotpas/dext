@@ -38,6 +38,7 @@ uses
   Dext.Web.Builder,
   Dext.Web.Interfaces,
   Dext.Auth.JWT,
+  Dext.Auth.Identity,
   Dext.Web.Gateway.Jwt,
   Dext.RateLimiting.Core,
   Dext.RateLimiting.Limiters,
