@@ -97,7 +97,7 @@ ID | Title | Status | Goal
 **S83** | [Gateway Lite](S83-Gateway-Lite.md) | 📝 Draft | YARP-like microservice gateway (not full APIM).
 **S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
 **S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
-**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 📝 Draft | Flutter-inspired DSL; VCL/FMX/Skia/Web renderers.
+**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 🚧 Implementing | Widget DSL + memory/VCL product slice; FMX/Skia/Web deferred.
 
 ## 🌱 Evolution Drafts (2026+)
 
@@ -113,7 +113,7 @@ ID | Title | Status | Goal
 **S83** | [Gateway Lite](S83-Gateway-Lite.md) | 📝 Draft | YARP-like microservice gateway (not full APIM).
 **S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
 **S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
-**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 📝 Draft | Flutter-inspired DSL; VCL/FMX/Skia/Web renderers.
+**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 🚧 Implementing | Widget DSL + memory/VCL product slice; FMX/Skia/Web deferred.
 **S95** | [IDextSecretStore + Windows Credential Manager](S95-SecretStore-Windows-Credential-Manager.md) | 🟡 Implementing | CredMan (and optional DPAPI) on the S67 configuration pipeline; test targets under `DextTestSecret/` only.
 
 ---

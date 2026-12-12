@@ -120,7 +120,7 @@ Status | Task | Spec | Description
 - [ ] **Gateway Lite**: [S83](Specs/S83-Gateway-Lite.md) YARP-like (not full APIM).
 - [ ] **OData on DataAPI**: [S84](Specs/S84-OData-DataAPI.md) before GraphQL.
 - [ ] **GraphQL**: Thin/native layer only with proven demand.
-- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) VCL/FMX/Skia/Web inside `Dext.UI`.
+- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) memory+VCL product slice shipped; FMX/Skia/Web still open.
 - [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
 - [ ] **Aspire AppHost / Testcontainers-like**: see [cloud-roadmap.md](roadmap/cloud-roadmap.md).
 - [ ] **Microservices Mesh**: Service discovery and native load balancing (beyond Gateway Lite).
@@ -222,7 +222,7 @@ Status | Tarefa | Spec | Descrição
 - [ ] **Gateway Lite**: [S83](Specs/S83-Gateway-Lite.md) estilo YARP (não APIM completo).
 - [ ] **OData no DataAPI**: [S84](Specs/S84-OData-DataAPI.md) antes de GraphQL.
 - [ ] **GraphQL**: camada thin só com demanda comprovada.
-- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) VCL/FMX/Skia/Web dentro de `Dext.UI`.
+- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) fatia memory+VCL enviada; FMX/Skia/Web ainda abertos.
 - [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
 - [ ] **Aspire AppHost / Testcontainers-like**: ver [cloud-roadmap.md](roadmap/cloud-roadmap.md).
 - [ ] **Microservices Mesh**: discovery e load balancing (além do Gateway Lite).
