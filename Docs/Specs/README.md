@@ -74,14 +74,14 @@ ID | Title | Status | Goal
 **S68** | [Book Review Gaps — Framework Alignment](S68-Book-Review-Framework-Gaps.md) | ✅ P0+P1 Done | Executable P0+P1 delivered; P2 deferred to `Docs\Specs` S69–S74 (plus partial 415 helper).
 **S75** | [C++Builder Test Explorer](S75-CppBuilder-Test-Explorer.md) | 🟡 In review | Win64x line coverage via llvm-cov, coverage UI hidden on other `.cbproj` platforms, manual expert install. GetIt and a signed DLL are still open. Full C++ support is not announced.
 **S77** | [Async Logging Pipeline & Test Runner Hot Path](S77-Async-Logging-Pipeline.md) | ✅ Finalized | Sidecar off by default, Vyukov MPSC queue with event-based consumer, honoured minimum level, drop reporting, and cached test attributes in the runner.
-**S89** | [Keyed DI](S89-Keyed-DI.md) | 🟡 Implementing | Keyed singleton/transient registration and resolution (scoped/attributes deferred).
+**S89** | [Keyed DI](S89-Keyed-DI.md) | ✅ Done | Keyed singleton/scoped/transient + `[FromKeyedServices]` (non-string keys deferred).
 **S87** | [HybridCache & Deep Health](S87-HybridCache-DeepHealth.md) | 🟡 Implementing | L1+L2 HybridCache + Degraded status + process/cache probes.
 **S94** | [Async Parallel For](S94-Async-Parallel-For.md) | 🟡 Implementing | Fluent `TAsyncTask.For(From, To).Process(...).Start|Await`.
 **S93** | [Async Progress](S93-Async-Progress.md) | 🟡 Implementing | `IDextProgress<T>` + `RunWithProgress` for granular async progress.
 **S92** | [Async Timeout](S92-Async-Timeout.md) | 🟡 Implementing | Fluent `.Timeout(Ms)` on `TAsyncBuilder`; raises `EAsyncTimeoutException`.
 **S91** | [Async Retry](S91-Async-Retry.md) | 🟡 Implementing | Fluent `.Retry(Count, DelayMs)` on `TAsyncBuilder` (cancellation never retried).
-**S88** | [Async WhenAll / WhenAny](S88-Async-WhenAll-WhenAny.md) | 🟡 Implementing | Fork/join composition over `TAsyncTask` / `ITask`.
-**S90** | [Migrations Composite FK](S90-Migrations-Composite-FK.md) | 🟡 Implementing | Multi-column foreign keys in Builder + migration codegen.
+**S88** | [Async WhenAll / WhenAny](S88-Async-WhenAll-WhenAny.md) | ✅ Done | Fork/join + typed `WhenAll<T>` (cancellation / test-scheduler deferred).
+**S90** | [Migrations Composite FK](S90-Migrations-Composite-FK.md) | ✅ Done | Multi-column FK + fluent `OnDelete`/`OnUpdate` (Differ auto-discovery deferred).
 
 ## 🌱 Evolution Drafts (2026+)
 

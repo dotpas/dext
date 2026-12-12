@@ -138,6 +138,10 @@ type
     function AddKeyedSingleton(const AServiceType: TServiceType;
       const AServiceKey: string; const AImplementationClass: TClass;
       const AFactory: TFunc<IServiceProvider, TObject> = nil): IServiceCollection;
+    /// <summary>S89: register a keyed scoped service (one instance per CreateScope).</summary>
+    function AddKeyedScoped(const AServiceType: TServiceType;
+      const AServiceKey: string; const AImplementationClass: TClass;
+      const AFactory: TFunc<IServiceProvider, TObject> = nil): IServiceCollection;
     /// <summary>S89: register a keyed transient.</summary>
     function AddKeyedTransient(const AServiceType: TServiceType;
       const AServiceKey: string; const AImplementationClass: TClass;
@@ -238,6 +242,8 @@ type
 
     // S89 Keyed DI
     function AddKeyedSingleton<TService: IInterface; TImplementation: class>(
+      const AServiceKey: string): TDextServices; overload; inline;
+    function AddKeyedScoped<TService: IInterface; TImplementation: class>(
       const AServiceKey: string): TDextServices; overload; inline;
     function AddKeyedTransient<TService: IInterface; TImplementation: class>(
       const AServiceKey: string): TDextServices; overload; inline;
@@ -618,6 +624,14 @@ function TDextServices.AddKeyedSingleton<TService; TImplementation>(
   const AServiceKey: string): TDextServices;
 begin
   FServices.AddKeyedSingleton(TServiceType.FromInterface(TypeInfo(TService)),
+    AServiceKey, TImplementation, nil);
+  Result := Self;
+end;
+
+function TDextServices.AddKeyedScoped<TService; TImplementation>(
+  const AServiceKey: string): TDextServices;
+begin
+  FServices.AddKeyedScoped(TServiceType.FromInterface(TypeInfo(TService)),
     AServiceKey, TImplementation, nil);
   Result := Self;
 end;

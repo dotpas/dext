@@ -12,8 +12,13 @@ All := TAsyncTask.WhenAll([T1, T2]);
 TAsyncTask.WaitPumping(All);
 
 Any := TAsyncTask.WhenAny([T1, T2]); // completes when the first finishes
+
+Values := TAsyncTask.WhenAll<Integer>([
+  function: Integer begin Result := 1; end,
+  function: Integer begin Result := 2; end
+]).Await; // TArray<Integer>
 ```
 
-Empty `WhenAll([])` / `WhenAny([])` complete immediately. Typed result aggregation is deferred.
+Empty `WhenAll([])` / `WhenAny([])` complete immediately. Typed `WhenAll<T>` aggregates function results into `TArray<T>` (sequential gather; untyped `WhenAll` stays parallel).
 
 See [S88](../../Specs/S88-Async-WhenAll-WhenAny.md).

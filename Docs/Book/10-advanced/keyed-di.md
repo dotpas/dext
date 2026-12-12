@@ -14,8 +14,10 @@ Services
 Cache := TDextServices.GetRequiredKeyedService<ICache>(Provider, 'memory');
 ```
 
-Fluent helpers: `AddKeyedSingleton<I,T>(Key)`, `GetRequiredKeyedService<I>(Provider, Key)`.
+Fluent helpers: `AddKeyedSingleton<I,T>(Key)`, `AddKeyedScoped<I,T>(Key)`, `GetRequiredKeyedService<I>(Provider, Key)`.
 
-Unkeyed `GetService` never returns keyed registrations. Keyed scoped and `[FromKeyedServices]` attributes are deferred.
+Keyed scoped shares one instance per `CreateScope` and isolates across scopes.
+
+Constructor injection can request a key with `[FromKeyedServices('memory')]` on the parameter. Unkeyed `GetService` never returns keyed registrations.
 
 See [S89](../../Specs/S89-Keyed-DI.md).

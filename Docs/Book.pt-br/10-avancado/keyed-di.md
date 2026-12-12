@@ -14,8 +14,10 @@ Services
 Cache := TDextServices.GetRequiredKeyedService<ICache>(Provider, 'memory');
 ```
 
-Helpers fluentes: `AddKeyedSingleton<I,T>(Key)`, `GetRequiredKeyedService<I>(Provider, Key)`.
+Helpers fluentes: `AddKeyedSingleton<I,T>(Key)`, `AddKeyedScoped<I,T>(Key)`, `GetRequiredKeyedService<I>(Provider, Key)`.
 
-`GetService` sem chave nunca devolve registros keyed. Scoped keyed e atributos `[FromKeyedServices]` estão adiados.
+Scoped keyed compartilha uma instância por `CreateScope` e isola entre escopos.
+
+Injeção no construtor pode pedir a chave com `[FromKeyedServices('memory')]` no parâmetro. `GetService` sem chave nunca devolve registros keyed.
 
 Ver [S89](../../Specs/S89-Keyed-DI.md).

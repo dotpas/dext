@@ -348,9 +348,14 @@ begin
   end;
 
   { Always emit the array overload so composite FKs round-trip (S90). }
-  Result := Format('Builder.AddForeignKey(%s, %s, [%s], %s, [%s]);',
+  Result := Format('Builder.AddForeignKey(%s, %s, [%s], %s, [%s])',
     [QuoteString(Op.Table), QuoteString(Op.Name), Cols,
      QuoteString(Op.ReferencedTable), RefCols]);
+  if Op.OnDelete <> '' then
+    Result := Result + Format('.OnDelete(%s)', [QuoteString(Op.OnDelete)]);
+  if Op.OnUpdate <> '' then
+    Result := Result + Format('.OnUpdate(%s)', [QuoteString(Op.OnUpdate)]);
+  Result := Result + ';';
 end;
 
 class function TMigrationGenerator.GenerateInverse(Op: TMigrationOperation): string;

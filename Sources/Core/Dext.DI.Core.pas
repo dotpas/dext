@@ -56,6 +56,8 @@ type
     // S89 keyed caches (composite string key = type + service key)
     FKeyedSingletons: IDictionary<string, TObject>;
     FKeyedSingletonInterfaces: IDictionary<string, IInterface>;
+    FKeyedScopedInstances: IDictionary<string, TObject>;
+    FKeyedScopedInterfaces: IDictionary<string, IInterface>;
     
     FIsRootProvider: Boolean;
     FParentProvider: IServiceProvider;
@@ -137,6 +139,9 @@ type
                        const AFactory: TFunc<IServiceProvider, TObject> = nil): IServiceCollection;
 
     function AddKeyedSingleton(const AServiceType: TServiceType;
+      const AServiceKey: string; const AImplementationClass: TClass;
+      const AFactory: TFunc<IServiceProvider, TObject> = nil): IServiceCollection;
+    function AddKeyedScoped(const AServiceType: TServiceType;
       const AServiceKey: string; const AImplementationClass: TClass;
       const AFactory: TFunc<IServiceProvider, TObject> = nil): IServiceCollection;
     function AddKeyedTransient(const AServiceType: TServiceType;
@@ -305,6 +310,8 @@ begin
   FScopedInterfaces := TDictionary<TServiceType, IInterface>.Create(TServiceTypeComparer.Create);
   FKeyedSingletons := TCollections.CreateDictionary<string, TObject>;
   FKeyedSingletonInterfaces := TCollections.CreateDictionary<string, IInterface>;
+  FKeyedScopedInstances := TCollections.CreateDictionary<string, TObject>;
+  FKeyedScopedInterfaces := TCollections.CreateDictionary<string, IInterface>;
   
   FLock := TCriticalSection.Create;
   FIsRootProvider := True;
@@ -328,9 +335,11 @@ begin
   FKeyedSingletons := nil;
   FKeyedSingletonInterfaces := nil;
   
-  // But they do manage scoped instances
+  // But they do manage scoped instances (keyed and unkeyed)
   FScopedInstances := TDictionary<TServiceType, TObject>.Create(TServiceTypeComparer.Create);
   FScopedInterfaces := TDictionary<TServiceType, IInterface>.Create(TServiceTypeComparer.Create);
+  FKeyedScopedInstances := TCollections.CreateDictionary<string, TObject>;
+  FKeyedScopedInterfaces := TCollections.CreateDictionary<string, IInterface>;
   
   FLock := TCriticalSection.Create;
   FIsRootProvider := False;
@@ -391,12 +400,19 @@ begin
   // === SCOPED CLEANUP ===
   // Scoped items also follow the same logic: Interfaces first
   FScopedInterfaces := nil;
+  FKeyedScopedInterfaces := nil;
   
   if Assigned(FScopedInstances) then
   begin
     for Pair in FScopedInstances do
       Pair.Value.Free;
     FScopedInstances := nil;
+  end;
+  if Assigned(FKeyedScopedInstances) then
+  begin
+    for KeyedPair in FKeyedScopedInstances do
+      KeyedPair.Value.Free;
+    FKeyedScopedInstances := nil;
   end;
 
   if FOwnsDescriptors then
@@ -460,6 +476,26 @@ begin
   Result := Self;
 end;
 
+function TDextServiceCollection.AddKeyedScoped(const AServiceType: TServiceType;
+  const AServiceKey: string; const AImplementationClass: TClass;
+  const AFactory: TFunc<IServiceProvider, TObject>): IServiceCollection;
+var
+  Descriptor: TServiceDescriptor;
+begin
+  if AServiceKey = '' then
+    raise EDextDIException.Create('Keyed service key cannot be empty');
+  FLock.Enter;
+  try
+    Descriptor := TServiceDescriptor.Create(
+      AServiceType, AImplementationClass, TServiceLifetime.Scoped, AFactory);
+    Descriptor.ServiceKey := AServiceKey;
+    FDescriptors.Add(Descriptor);
+  finally
+    FLock.Leave;
+  end;
+  Result := Self;
+end;
+
 function TDextServiceCollection.AddKeyedTransient(const AServiceType: TServiceType;
   const AServiceKey: string; const AImplementationClass: TClass;
   const AFactory: TFunc<IServiceProvider, TObject>): IServiceCollection;
@@ -496,7 +532,8 @@ begin
   if not Assigned(Descriptor) then
     Exit(nil);
 
-  if not FIsRootProvider then
+  // Keyed singletons always live on the root provider.
+  if (Descriptor.Lifetime = TServiceLifetime.Singleton) and (not FIsRootProvider) then
   begin
     if FParentProvider is TDextServiceProvider then
     begin
@@ -530,6 +567,26 @@ begin
             FKeyedSingletons.AddOrSetValue(CacheKey, Instance);
           Result := Instance;
         end;
+      TServiceLifetime.Scoped:
+        begin
+          if Descriptor.IsInterfaceService then
+          begin
+            if FKeyedScopedInterfaces.TryGetValue(CacheKey, Intf) then
+              Exit(Intf as TObject);
+          end
+          else if FKeyedScopedInstances.TryGetValue(CacheKey, Instance) then
+            Exit(Instance);
+
+          Instance := CreateInstance(Descriptor);
+          if Descriptor.IsInterfaceService then
+          begin
+            if Supports(Instance, IInterface, Intf) then
+              FKeyedScopedInterfaces.AddOrSetValue(CacheKey, Intf);
+          end
+          else
+            FKeyedScopedInstances.AddOrSetValue(CacheKey, Instance);
+          Result := Instance;
+        end;
       TServiceLifetime.Transient:
         Result := CreateInstance(Descriptor);
     else
@@ -550,6 +607,21 @@ var
   ServiceGuid: TGUID;
   Resolved: Boolean;
   Parent: TDextServiceProvider;
+
+  function CaptureInterface(AObj: TObject): IInterface;
+  begin
+    if not IsEqualGUID(ServiceGuid, TGUID.Empty) then
+      Resolved := GetServiceInterface(AObj, ServiceGuid, Result)
+    else
+      Resolved := Supports(AObj, IInterface, Result);
+    if not Resolved then
+    begin
+      AObj.Free;
+      raise EDextDIException.CreateFmt('Service %s does not implement IInterface',
+        [AObj.ClassName]);
+    end;
+  end;
+
 begin
   if AServiceKey = '' then
     Exit(GetServiceAsInterface(AServiceType));
@@ -558,7 +630,7 @@ begin
   if not Assigned(Descriptor) then
     Exit(nil);
 
-  if not FIsRootProvider then
+  if (Descriptor.Lifetime = TServiceLifetime.Singleton) and (not FIsRootProvider) then
   begin
     if FParentProvider is TDextServiceProvider then
     begin
@@ -572,38 +644,28 @@ begin
   CacheKey := MakeKeyedCacheKey(AServiceType, AServiceKey);
   FLock.Enter;
   try
-    if Descriptor.Lifetime = TServiceLifetime.Singleton then
-    begin
-      if FKeyedSingletonInterfaces.TryGetValue(CacheKey, Intf) then
-        Exit(Intf);
-      Obj := CreateInstance(Descriptor);
-      if not IsEqualGUID(ServiceGuid, TGUID.Empty) then
-        Resolved := GetServiceInterface(Obj, ServiceGuid, Intf)
-      else
-        Resolved := Supports(Obj, IInterface, Intf);
-      if not Resolved then
-      begin
-        Obj.Free;
-        raise EDextDIException.CreateFmt('Service %s does not implement IInterface',
-          [Obj.ClassName]);
-      end;
-      FKeyedSingletonInterfaces.AddOrSetValue(CacheKey, Intf);
-      Result := Intf;
-    end
+    case Descriptor.Lifetime of
+      TServiceLifetime.Singleton:
+        begin
+          if FKeyedSingletonInterfaces.TryGetValue(CacheKey, Intf) then
+            Exit(Intf);
+          Obj := CreateInstance(Descriptor);
+          Result := CaptureInterface(Obj);
+          FKeyedSingletonInterfaces.AddOrSetValue(CacheKey, Result);
+        end;
+      TServiceLifetime.Scoped:
+        begin
+          if FKeyedScopedInterfaces.TryGetValue(CacheKey, Intf) then
+            Exit(Intf);
+          Obj := CreateInstance(Descriptor);
+          Result := CaptureInterface(Obj);
+          FKeyedScopedInterfaces.AddOrSetValue(CacheKey, Result);
+        end;
     else
-    begin
-      Obj := CreateInstance(Descriptor);
-      if not IsEqualGUID(ServiceGuid, TGUID.Empty) then
-        Resolved := GetServiceInterface(Obj, ServiceGuid, Intf)
-      else
-        Resolved := Supports(Obj, IInterface, Intf);
-      if not Resolved then
       begin
-        Obj.Free;
-        raise EDextDIException.CreateFmt('Service %s does not implement IInterface',
-          [Obj.ClassName]);
+        Obj := CreateInstance(Descriptor);
+        Result := CaptureInterface(Obj);
       end;
-      Result := Intf;
     end;
   finally
     FLock.Leave;
