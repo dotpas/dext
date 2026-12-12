@@ -5,6 +5,7 @@ interface
 uses
   System.Classes,
   System.IOUtils,
+  System.JSON,
   System.SysUtils,
   System.TypInfo,
   DelphiAST,
@@ -14,6 +15,7 @@ uses
   Dext.Collections,
   Dext.Collections.Comparers,
   Dext.Collections.Dict,
+  Dext.Hosting.CLI.Tools.DocGen.XmlDoc,
   Dext.Utils;
 
 type
@@ -91,6 +93,8 @@ type
     FTitle: string;
     FSourceLines: IDictionary<string, TArray<string>>;
     FRegistry: TDocRegistry;
+    FExportMarkdown: Boolean;
+    FExportOpenApi: Boolean;
     
     function ParseFile(const FileName: string): TSyntaxNode;
     function GetXmlDoc(const UnitName: string; Line: Integer): string;
@@ -102,17 +106,25 @@ type
     procedure GenerateTocJs; 
     function GenerateUnitHtml(Info: TUnitInfo; UnitNode: TSyntaxNode): string;
     function RenderHtmlDocumentationObj(CInfo: TClassInfo): string;
+    procedure WriteMarkdownExport;
+    procedure WriteOpenApiCatalog;
     
     function CleanId(const Name: string): string;
     function CleanType(const TypeName: string): string;
     function CleanMermaidText(const Text: string): string;
     function CleanMermaidId(const Name: string): string;
     function GetNodeText(Node: TSyntaxNode): string;
+    function ResolveTypeNode(Node: TSyntaxNode): string;
   public
     constructor Create(const ATemplate, AOutputDir: string; const ATitle: string = 'Dext Framework');
     destructor Destroy; override;
 
     procedure Generate(const InputDir: string; const AFilesToParse: TStrings = nil);
+
+    /// <summary>Also write per-unit Markdown under <c>md/</c>.</summary>
+    property ExportMarkdown: Boolean read FExportMarkdown write FExportMarkdown;
+    /// <summary>Also write <c>openapi-types.json</c> (components/schemas catalog).</summary>
+    property ExportOpenApi: Boolean read FExportOpenApi write FExportOpenApi;
   end;
 
 implementation
@@ -269,6 +281,8 @@ begin
   FTemplate := ATemplate;
   FOutputDir := AOutputDir;
   FTitle := ATitle;
+  FExportMarkdown := False;
+  FExportOpenApi := False;
   FSourceLines := TCollections.CreateDictionary<string, TArray<string>>;
   FRegistry := TDocRegistry.Create;
 end;
@@ -318,6 +332,57 @@ begin
     Result := Result.Substring(1);
 end;
 
+function TDextDocGenerator.ResolveTypeNode(Node: TSyntaxNode): string;
+var
+  Child, Arg: TSyntaxNode;
+  Base: string;
+  Args: TStringBuilder;
+  First: Boolean;
+begin
+  Result := '';
+  if Node = nil then
+    Exit;
+
+  if Node.Typ = ntReturnType then
+  begin
+    for Child in Node.ChildNodes do
+      if Child.Typ = ntType then
+        Exit(ResolveTypeNode(Child));
+    Result := Node.GetAttribute(anType);
+    Exit;
+  end;
+
+  Base := GetNodeText(Node);
+  for Child in Node.ChildNodes do
+  begin
+    if Child.Typ = ntTypeArgs then
+    begin
+      Args := TStringBuilder.Create;
+      try
+        Args.Append('<');
+        First := True;
+        for Arg in Child.ChildNodes do
+        begin
+          if Arg.Typ <> ntType then
+            Continue;
+          if not First then
+            Args.Append(', ');
+          Args.Append(ResolveTypeNode(Arg));
+          First := False;
+        end;
+        Args.Append('>');
+        if not First then
+          Base := Base + Args.ToString;
+      finally
+        Args.Free;
+      end;
+    end
+    else if (Child.Typ = ntType) and (Base = '') then
+      Base := ResolveTypeNode(Child);
+  end;
+  Result := Base;
+end;
+
 function TDextDocGenerator.ParseFile(const FileName: string): TSyntaxNode;
 var
   Builder: TPasSyntaxTreeBuilder;
@@ -351,7 +416,7 @@ end;
 
 function TDextDocGenerator.GetMethodSignature(const MethodNode: TSyntaxNode; out Args, RetType: string): string;
 var
-  Child, Param, ParamsNode, PChild, RChild: TSyntaxNode;
+  Child, Param, ParamsNode, PChild: TSyntaxNode;
   FirstParam: Boolean;
   Modifier: string;
   ParamName, ParamType: string;
@@ -387,7 +452,7 @@ begin
           if (PChild.Typ = ntName) and (ParamName = '') then
             ParamName := GetNodeText(PChild)
           else if (PChild.Typ = ntType) and (ParamType = '') then
-            ParamType := GetNodeText(PChild);
+            ParamType := ResolveTypeNode(PChild);
         end;
 
         Modifier := Param.GetAttribute(anKind);
@@ -410,18 +475,15 @@ begin
     if Args = '(' then Args := ''; 
     if Args <> '' then Args := Args + ')';
     
-    // Return type
+    // Return type (preserve generic args, e.g. TBox<string>)
     RetType := '';
     for Child in MethodNode.ChildNodes do
     begin
       if Child.Typ = ntReturnType then
       begin
-        RetType := ': ' + Child.GetAttribute(anType);
-        if RetType = ': ' then // Fallback to child check for return type too
-        begin
-          for RChild in Child.ChildNodes do
-            if RChild.Typ = ntType then RetType := ': ' + GetNodeText(RChild);
-        end;
+        RetType := ResolveTypeNode(Child);
+        if RetType <> '' then
+          RetType := ': ' + RetType;
         Break;
       end;
     end;
@@ -473,7 +535,7 @@ procedure TDextDocGenerator.ExtractMembers(CInfo: TClassInfo; ClassNode: TSyntax
            for PChild in CChild.ChildNodes do
              if PChild.Typ = ntType then
              begin
-               P.PropType := GetNodeText(PChild);
+               P.PropType := ResolveTypeNode(PChild);
                Break;
              end;
            CInfo.Properties.Add(P);
@@ -657,7 +719,7 @@ begin
                     end;
                         // Fix for Generics (e.g. TDictionary<K,V>)
                 if NameFound = '' then
-                  NameFound := GetNodeText(IChild);
+                  NameFound := ResolveTypeNode(IChild);
 
                 if NameFound <> '' then
                 begin
@@ -670,7 +732,7 @@ begin
               else if (IChild.Typ = ntType) then
               begin
                       // A child ntType node often represents the parent class or interfaces
-                NameFound := IChild.GetAttribute(anName);
+                NameFound := ResolveTypeNode(IChild);
                       // Ignore 'class', 'interface' type nodes themselves
                 if (NameFound <> '') and (NameFound <> 'class') and (NameFound <> 'interface') and (NameFound <> 'record') then
                 begin
@@ -781,7 +843,8 @@ begin
     begin
       if not TFile.Exists(FileName) then
         Continue;
-      if FileName.ToLower.Contains('\tests\') then
+      // Skip Tests trees only when scanning a whole tree — keep explicit --config / file lists.
+      if (AFilesToParse = nil) and FileName.ToLower.Contains('\tests\') then
         Continue;
 
       try
@@ -855,6 +918,18 @@ begin
     if (not TFile.Exists(OutFilePath)) or (TFile.ReadAllText(OutFilePath) <> FinalHtml) then
       TFile.WriteAllText(OutFilePath, FinalHtml);
 
+    // 5. Optional Markdown / OpenAPI catalog exports (Front 6 MVP)
+    if FExportMarkdown then
+    begin
+      SafeWriteLn('Phase 3: Exporting Markdown...');
+      WriteMarkdownExport;
+    end;
+    if FExportOpenApi then
+    begin
+      SafeWriteLn('Phase 4: Exporting OpenAPI type catalog...');
+      WriteOpenApiCatalog;
+    end;
+
   finally
     for _Node in UnitNodes.Values do
       _Node.Free;
@@ -912,49 +987,164 @@ begin
   end;
 end;
 
-// Helper to log to file
-procedure LogDebug(const Msg: string);
+function HtmlDocToMarkdown(const AHtml: string): string;
 begin
-  TFile.AppendAllText('debug_docgen.txt', Msg + sLineBreak);
+  Result := AHtml.Replace('<br/>', sLineBreak)
+    .Replace('<strong>', '**').Replace('</strong>', '**')
+    .Replace('<code>', '`').Replace('</code>', '`')
+    .Replace('<ul>', '').Replace('</ul>', '')
+    .Replace('<li>', '- ').Replace('</li>', sLineBreak)
+    .Replace('<div class="xmldoc-params">', '').Replace('<div class="xmldoc-returns">', '')
+    .Replace('<div class="xmldoc-remarks">', '').Replace('</div>', '')
+    .Replace('<em>', '_').Replace('</em>', '_');
+end;
+
+procedure TDextDocGenerator.WriteMarkdownExport;
+var
+  AllUnits: IList<TUnitInfo>;
+  Info: TUnitInfo;
+  C: TClassInfo;
+  M: TMethodInfo;
+  P: TPropertyInfo;
+  SB, IndexSB: TStringBuilder;
+  MdDir, OutFile, SafeName: string;
+begin
+  MdDir := TPath.Combine(FOutputDir, 'md');
+  ForceDirectories(MdDir);
+  IndexSB := TStringBuilder.Create;
+  try
+    IndexSB.AppendLine('# ' + FTitle);
+    IndexSB.AppendLine;
+    IndexSB.AppendLine('## Units');
+    IndexSB.AppendLine;
+    AllUnits := FRegistry.GetAllUnits;
+    AllUnits.Sort(TComparer<TUnitInfo>.Construct(
+      function(const Left, Right: TUnitInfo): Integer
+      begin
+        Result := CompareText(Left.DisplayName, Right.DisplayName);
+      end));
+    for Info in AllUnits do
+    begin
+      SafeName := Info.DisplayName.Replace(' ', '_').Replace('(', '_').Replace(')', '_');
+      IndexSB.AppendLine(Format('- [%s](%s.md)', [Info.DisplayName, SafeName]));
+      SB := TStringBuilder.Create;
+      try
+        SB.AppendLine('# Unit ' + Info.DisplayName);
+        SB.AppendLine;
+        for C in Info.Classes do
+        begin
+          SB.AppendLine(Format('## %s %s', [C.Kind, C.Name]));
+          if C.XmlDoc <> '' then
+          begin
+            SB.AppendLine;
+            SB.AppendLine(HtmlDocToMarkdown(C.XmlDoc));
+          end;
+          SB.AppendLine;
+          for M in C.Methods do
+          begin
+            SB.AppendLine(Format('### %s%s%s', [M.Name, M.Args, M.ResultType]));
+            if M.XmlDoc <> '' then
+            begin
+              SB.AppendLine;
+              SB.AppendLine(HtmlDocToMarkdown(M.XmlDoc));
+            end;
+            SB.AppendLine;
+          end;
+          for P in C.Properties do
+          begin
+            SB.AppendLine(Format('### property %s: %s', [P.Name, P.PropType]));
+            if P.XmlDoc <> '' then
+              SB.AppendLine(HtmlDocToMarkdown(P.XmlDoc));
+            SB.AppendLine;
+          end;
+        end;
+        OutFile := TPath.Combine(MdDir, SafeName + '.md');
+        TFile.WriteAllText(OutFile, SB.ToString, TEncoding.UTF8);
+      finally
+        SB.Free;
+      end;
+    end;
+    TFile.WriteAllText(TPath.Combine(MdDir, 'index.md'), IndexSB.ToString, TEncoding.UTF8);
+  finally
+    IndexSB.Free;
+  end;
+end;
+
+procedure TDextDocGenerator.WriteOpenApiCatalog;
+var
+  Root, InfoObj, Components, Schemas, Schema: TJSONObject;
+  AllUnits: IList<TUnitInfo>;
+  U: TUnitInfo;
+  C: TClassInfo;
+  M: TMethodInfo;
+  SchemaName, OutFile: string;
+  MethodArr: TJSONArray;
+  MethodObj: TJSONObject;
+begin
+  Root := TJSONObject.Create;
+  try
+    Root.AddPair('openapi', '3.0.3');
+    InfoObj := TJSONObject.Create;
+    InfoObj.AddPair('title', FTitle + ' (Delphi type catalog)');
+    InfoObj.AddPair('version', 'doc');
+    InfoObj.AddPair('description',
+      'Generated by dext doc --openapi. Schemas preserve Delphi generic names (e.g. TBox<T>).');
+    Root.AddPair('info', InfoObj);
+    Components := TJSONObject.Create;
+    Schemas := TJSONObject.Create;
+    AllUnits := FRegistry.GetAllUnits;
+    for U in AllUnits do
+      for C in U.Classes do
+      begin
+        SchemaName := C.Name; // keep TBox<T>
+        Schema := TJSONObject.Create;
+        Schema.AddPair('type', 'object');
+        Schema.AddPair('x-delphi-kind', C.Kind);
+        Schema.AddPair('x-delphi-unit', U.Name);
+        if C.XmlDoc <> '' then
+          Schema.AddPair('description', C.XmlDoc
+            .Replace('<br/>', ' ')
+            .Replace('<strong>', '').Replace('</strong>', '')
+            .Replace('<code>', '').Replace('</code>', '')
+            .Replace('<ul>', '').Replace('</ul>', '')
+            .Replace('<li>', ' ').Replace('</li>', '')
+            .Replace('<div class="xmldoc-params">', '')
+            .Replace('<div class="xmldoc-returns">', '')
+            .Replace('<div class="xmldoc-remarks">', '')
+            .Replace('<em>', '').Replace('</em>', '')
+            .Replace('</div>', ''));
+        MethodArr := TJSONArray.Create;
+        for M in C.Methods do
+        begin
+          MethodObj := TJSONObject.Create;
+          MethodObj.AddPair('name', M.Name);
+          MethodObj.AddPair('signature', M.Kind + ' ' + M.Name + M.Args + M.ResultType);
+          if M.ResultType <> '' then
+            MethodObj.AddPair('x-delphi-return', M.ResultType.TrimLeft([':', ' ']));
+          MethodArr.AddElement(MethodObj);
+        end;
+        Schema.AddPair('x-delphi-methods', MethodArr);
+        Schemas.AddPair(SchemaName, Schema);
+      end;
+    Components.AddPair('schemas', Schemas);
+    Root.AddPair('components', Components);
+    OutFile := TPath.Combine(FOutputDir, 'openapi-types.json');
+    TFile.WriteAllText(OutFile, Root.Format, TEncoding.UTF8);
+  finally
+    Root.Free;
+  end;
 end;
 
 function TDextDocGenerator.GetXmlDoc(const UnitName: string; Line: Integer): string;
 var
-  Comment: string;
-  Doc: string;
-  I: Integer;
   Lines: TArray<string>;
-  StartP, EndP: Integer;
+  Parts: TXmlDocParts;
 begin
   Result := '';
   if not FSourceLines.TryGetValue(UnitName, Lines) then
     Exit;
-  Doc := '';
-  I := Line - 2;
-  while (I >= 0) and (I < Length(Lines)) do
-  begin
-    Comment := Lines[I].TrimLeft;
-    if Comment.StartsWith('///') then
-    begin
-      Comment := Comment.Substring(3).Trim;
-      if Doc = '' then
-        Doc := Comment
-      else
-        Doc := Comment + ' ' + Doc;
-      Dec(I);
-    end
-    else
-      Break;
-  end;
-  if Doc.Contains('<summary>') then
-  begin
-    StartP := Doc.IndexOf('<summary>') + 9;
-    EndP := Doc.IndexOf('</summary>');
-    if EndP > StartP then
-      Result := Doc.Substring(StartP, EndP - StartP).Trim;
-  end
-  else if Doc <> '' then
-    Result := Doc;
+  Parts := TXmlDocParser.ParseAbove(Lines, Line);
+  Result := Parts.ToHtml;
 end;
 
 function TDextDocGenerator.RenderHtmlDocumentationObj(CInfo: TClassInfo): string;

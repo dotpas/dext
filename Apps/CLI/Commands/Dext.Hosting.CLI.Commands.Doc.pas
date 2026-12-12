@@ -567,7 +567,7 @@ end;
 
 function TDocCommand.GetDescription: string;
 begin
-  Result := 'Generates static HTML documentation for the project (SSG).';
+  Result := 'Generates static HTML documentation (optional --markdown / --openapi exports).';
 end;
 
 procedure TDocCommand.Execute(const Args: TCommandLineArgs);
@@ -648,6 +648,10 @@ begin
   SafeWriteLn('Parsing source and generating HTML...');
   Generator := TDextDocGenerator.Create(TEMPLATE_HTML, OutputDir, Title);
   try
+    Generator.ExportMarkdown := Args.HasOption('markdown') or Args.HasOption('md') or
+      SameText(Args.GetOption('format'), 'md') or SameText(Args.GetOption('format'), 'all');
+    Generator.ExportOpenApi := Args.HasOption('openapi') or
+      SameText(Args.GetOption('format'), 'openapi') or SameText(Args.GetOption('format'), 'all');
     Generator.Generate(InputDir, FilesToParse);
   finally
     Generator.Free;
@@ -655,6 +659,12 @@ begin
   end;
   
   SafeWriteLn('Success! Open ' + TPath.Combine(OutputDir, 'index.html'));
+  if Args.HasOption('markdown') or Args.HasOption('md') or SameText(Args.GetOption('format'), 'md')
+    or SameText(Args.GetOption('format'), 'all') then
+    SafeWriteLn('Markdown: ' + TPath.Combine(OutputDir, 'md'));
+  if Args.HasOption('openapi') or SameText(Args.GetOption('format'), 'openapi')
+    or SameText(Args.GetOption('format'), 'all') then
+    SafeWriteLn('OpenAPI types: ' + TPath.Combine(OutputDir, 'openapi-types.json'));
 end;
 
 end.

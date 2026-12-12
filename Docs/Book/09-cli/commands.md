@@ -14,6 +14,7 @@ Overview of all `dext` CLI commands.
 | `test` | Run test suite |
 | `scaffold` | Generate entities from DB |
 | `generate client` | OpenAPI JSON → Delphi REST client |
+| `doc` | HTML docs; optional `--markdown` / `--openapi` |
 | `ui` | Start web dashboard |
 | `config:init` | Initialize configuration |
 | `env:scan` | Scan for Delphi environments |

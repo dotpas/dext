@@ -29,10 +29,16 @@ Isso irá:
 
 *   `--input <path>`: Especifica o diretório raiz do código-fonte (padrão é o diretório atual).
 *   `--output <path>`: Especifica o diretório de saída (padrão é `Docs/Output`).
+*   `--markdown` / `--md` / `--format md`: Também grava Markdown em `md/`.
+*   `--openapi` / `--format openapi`: Também grava `openapi-types.json` (catálogo de tipos Delphi, preservando `TBox<T>`).
+*   `--format all`: HTML + Markdown + OpenAPI.
 
 ```bash
 dext doc --input ./Sources --output ./MyDocs
+dext doc --input ./Sources --output ./MyDocs --markdown --openapi
 ```
+
+Comentários XMLDoc (`/// <summary>`, `<param>`, `<returns>`, `<remarks>`) são lidos na ordem da declaração. Argumentos genéricos nas assinaturas são preservados.
 
 ## Saída Gerada
 
@@ -41,7 +47,9 @@ O comando gera um site estático independente. Você pode implantar esta pasta n
 *   `index.html`: O ponto de entrada principal.
 *   `theme.css` / `layout.css`: Estilos personalizáveis.
 *   `viewer.js`: Lógica do cliente para pesquisa, temas e diagramas.
-*   `API/*.html`: Páginas individuais para cada unidade analisada.
+*   `*.html`: Páginas individuais para cada unit.
+*   `md/*.md` (opcional): Export Markdown.
+*   `openapi-types.json` (opcional): Catálogo de tipos.
 
 ## Recursos de Diagrama
 
