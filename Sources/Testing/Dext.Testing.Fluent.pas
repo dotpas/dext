@@ -69,6 +69,7 @@ type
     FFixtureClasses: TArray<TClass>;
     FUseExternalUI: Boolean;
     FAllowEmptyRun: Boolean;
+    FMaxParallelism: Integer;
   public
     /// <summary>
     ///   Enables verbose output with detailed test information.
@@ -171,6 +172,14 @@ type
     ///   Command line: -allow-empty.
     /// </summary>
     function AllowEmptyRun: TTestConfigurator;
+
+    /// <summary>
+    ///   Runs up to Count [Parallelizable] fixtures at the same time, each on a
+    ///   worker thread. Fixtures without the attribute run one at a time, as
+    ///   before. Reports keep the order of a serial run. Command line:
+    ///   -parallel:N.
+    /// </summary>
+    function MaxParallelism(Count: Integer): TTestConfigurator;
     
     /// <summary>
     ///  Filters tests by a manual selection (Unit.Class.Test).
@@ -398,6 +407,12 @@ begin
   Result := Self;
 end;
 
+function TTestConfigurator.MaxParallelism(Count: Integer): TTestConfigurator;
+begin
+  FMaxParallelism := Count;
+  Result := Self;
+end;
+
 function TTestConfigurator.FilterBySelection(const Tests: TArray<string>): TTestConfigurator;
 begin
   TTestRunner.SetSelectedTests(Tests);
@@ -470,9 +485,12 @@ begin
     else if (P = '-externalui') or (P = '/externalui') then
       FUseExternalUI := True
     else if (P = '-allow-empty') or (P = '/allow-empty') then
-      FAllowEmptyRun := True;
+      FAllowEmptyRun := True
+    else if P.StartsWith('-parallel:', True) or P.StartsWith('/parallel:', True) then
+      FMaxParallelism := StrToIntDef(P.Substring(10), FMaxParallelism);
   end;
   TTestRunner.SetAllowEmptyRun(FAllowEmptyRun);
+  TTestRunner.SetMaxParallelism(FMaxParallelism);
 
   // Start External UI
   if FUseExternalUI and not TTestRunner.IsExternalUIActive then

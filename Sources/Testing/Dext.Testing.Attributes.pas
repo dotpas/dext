@@ -354,6 +354,30 @@ type
   end;
 
   /// <summary>
+  ///   The fixture may run at the same time as other [Parallelizable]
+  ///   fixtures, on a worker thread, when the run allows more than one
+  ///   (TTest.Configure.MaxParallelism(N) or -parallel:N). Its own tests still
+  ///   run one at a time, on one thread. Fixtures that share a resource (a
+  ///   database, a port, a file) take the same group name: two fixtures of
+  ///   the same group never run at the same time.
+  /// </summary>
+  ParallelizableAttribute = class(TCustomAttribute)
+  private
+    FGroup: string;
+  public
+    constructor Create; overload;
+    constructor Create(const AGroup: string); overload;
+    property Group: string read FGroup;
+  end;
+
+  /// <summary>
+  ///   The fixture always runs alone, before the parallel ones. This is the
+  ///   default for a fixture without [Parallelizable]; the attribute makes it
+  ///   explicit and wins over [Parallelizable].
+  /// </summary>
+  NonParallelizableAttribute = class(TCustomAttribute);
+
+  /// <summary>
   ///   Limits test execution to specific platforms.
   /// </summary>
   PlatformAttribute = class(TCustomAttribute)
@@ -730,6 +754,19 @@ begin
     {$ENDIF}
   end;
   Result := False;
+end;
+
+{ ParallelizableAttribute }
+
+constructor ParallelizableAttribute.Create;
+begin
+  inherited Create;
+end;
+
+constructor ParallelizableAttribute.Create(const AGroup: string);
+begin
+  inherited Create;
+  FGroup := AGroup;
 end;
 
 { ValuesAttribute }

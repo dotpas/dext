@@ -155,6 +155,8 @@ type
   TraitAttribute = Dext.Testing.Attributes.TraitAttribute;
   DescriptionAttribute = Dext.Testing.Attributes.DescriptionAttribute;
   PriorityAttribute = Dext.Testing.Attributes.PriorityAttribute;
+  ParallelizableAttribute = Dext.Testing.Attributes.ParallelizableAttribute;
+  NonParallelizableAttribute = Dext.Testing.Attributes.NonParallelizableAttribute;
   PlatformAttribute = Dext.Testing.Attributes.PlatformAttribute;
   ValuesAttribute = Dext.Testing.Attributes.ValuesAttribute;
   RangeAttribute = Dext.Testing.Attributes.RangeAttribute;

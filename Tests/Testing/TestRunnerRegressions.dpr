@@ -17,6 +17,8 @@ uses
   System.IOUtils,
   System.TimeSpan,
   System.Diagnostics,
+  System.Classes,
+  System.SyncObjs,
   Winapi.Windows,
   Dext.Testing,
   Dext.Testing.Integration,
@@ -145,6 +147,154 @@ type
     [Test]
     procedure Nunca_Roda;
   end;
+
+type
+  TRegistro = class
+  private
+    class var FLock: TCriticalSection;
+    class var FRelogio: TStopwatch;
+    class var FLinhas: TStringList;
+  public
+    class procedure Reinicia;
+    class procedure Anota(const Nome: string; Inicio, Fim: Int64);
+    class function Linhas: TArray<string>;
+    class destructor Destroy;
+  end;
+
+class destructor TRegistro.Destroy;
+begin
+  FLinhas.Free;
+  FLock.Free;
+end;
+
+class procedure TRegistro.Reinicia;
+begin
+  if FLock = nil then
+  begin
+    FLock := TCriticalSection.Create;
+    FLinhas := TStringList.Create;
+  end;
+  FLinhas.Clear;
+  FRelogio := TStopwatch.StartNew;
+end;
+
+class procedure TRegistro.Anota(const Nome: string; Inicio, Fim: Int64);
+begin
+  FLock.Enter;
+  try
+    FLinhas.Add(Format('%s|%d|%d|%d', [Nome, TThread.CurrentThread.ThreadID, Inicio, Fim]));
+  finally
+    FLock.Leave;
+  end;
+end;
+
+class function TRegistro.Linhas: TArray<string>;
+begin
+  FLock.Enter;
+  try
+    Result := FLinhas.ToStringArray;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure Trabalha(const Nome: string; Ms: Integer);
+var
+  Inicio: Int64;
+begin
+  Inicio := TRegistro.FRelogio.ElapsedMilliseconds;
+  Sleep(Ms);
+  TRegistro.Anota(Nome, Inicio, TRegistro.FRelogio.ElapsedMilliseconds);
+end;
+
+type
+  [TestFixture] [Category('paralelo')] [Parallelizable]
+  TParaleloA = class
+  public
+    [Test] procedure Trabalha_A;
+  end;
+
+  [TestFixture] [Category('paralelo')] [Parallelizable]
+  TParaleloB = class
+  public
+    [Test] procedure Trabalha_B;
+  end;
+
+  [TestFixture] [Category('paralelo')] [Parallelizable]
+  TParaleloC = class
+  public
+    [Test] procedure Trabalha_C;
+  end;
+
+  [TestFixture] [Category('paralelo')] [Parallelizable]
+  TParaleloD = class
+  public
+    [Test] procedure Sincroniza_Com_A_Thread_Principal;
+  end;
+
+  [TestFixture] [Category('paralelo')] [Parallelizable] [NonParallelizable]
+  TSozinho = class
+  public
+    [Test] procedure Roda_Na_Thread_Principal;
+  end;
+
+  [TestFixture] [Category('grupo')] [Parallelizable('Banco')]
+  TBancoUm = class
+  public
+    [Test] procedure Usa_O_Banco_Um;
+  end;
+
+  [TestFixture] [Category('grupo')] [Parallelizable('Banco')]
+  TBancoDois = class
+  public
+    [Test] procedure Usa_O_Banco_Dois;
+  end;
+
+  [TestFixture] [Category('grupo')] [Parallelizable]
+  TLivre = class
+  public
+    [Test] procedure Livre_Do_Grupo;
+  end;
+
+procedure TParaleloA.Trabalha_A; begin Trabalha('A', 400); end;
+procedure TParaleloB.Trabalha_B; begin Trabalha('B', 400); end;
+procedure TParaleloC.Trabalha_C; begin Trabalha('C', 400); end;
+
+procedure TParaleloD.Sincroniza_Com_A_Thread_Principal;
+var
+  NaPrincipal: Boolean;
+begin
+  NaPrincipal := False;
+  TThread.Synchronize(nil,
+    procedure
+    begin
+      NaPrincipal := TThread.CurrentThread.ThreadID = MainThreadID;
+    end);
+  Trabalha('D', 400);
+  Should(NaPrincipal).BeTrue;
+end;
+
+procedure TSozinho.Roda_Na_Thread_Principal;
+begin
+  Trabalha('S', 10);
+  Should(TThread.CurrentThread.ThreadID = MainThreadID).BeTrue;
+end;
+
+procedure TBancoUm.Usa_O_Banco_Um; begin Trabalha('B1', 300); end;
+procedure TBancoDois.Usa_O_Banco_Dois; begin Trabalha('B2', 300); end;
+procedure TLivre.Livre_Do_Grupo; begin Trabalha('L', 300); end;
+
+type
+  TContador = class
+  public
+    Total: Integer;
+    procedure Conta(const Info: TTestInfo);
+  end;
+
+procedure TContador.Conta(const Info: TTestInfo);
+begin
+  Inc(Total);
+end;
 
 type
   TColetorNomes = class
@@ -500,6 +650,92 @@ begin
   end;
 end;
 
+function Campo(const Linha: string; Indice: Integer): string;
+begin
+  Result := Linha.Split(['|'])[Indice];
+end;
+
+procedure CheckParallel;
+var
+  Ok: Boolean;
+  Watch: TStopwatch;
+  Linha, Threads, Arquivo, Json: string;
+  Linhas: TArray<string>;
+  Contador: TContador;
+  B1, B2: TArray<string>;
+begin
+  TRegistro.Reinicia;
+  Watch := TStopwatch.StartNew;
+  Ok := TTest.Configure
+    .RegisterFixtures([TParaleloA, TParaleloB, TParaleloC, TParaleloD, TSozinho])
+    .FilterByCategory('paralelo')
+    .Run;
+  Watch.Stop;
+  Check(Ok and (TTestRunner.Summary.TotalTests = 5) and (Watch.ElapsedMilliseconds >= 1600),
+    'without MaxParallelism every fixture still runs one at a time',
+    Format('ok=%s total=%d elapsed=%dms', [BoolToStr(Ok, True), TTestRunner.Summary.TotalTests, Watch.ElapsedMilliseconds]));
+
+  TRegistro.Reinicia;
+  Contador := TContador.Create;
+  Arquivo := TPath.Combine(TPath.GetTempPath, 'dext-paralelo-' + TPath.GetGUIDFileName + '.json');
+  try
+    TTestRunner.OnTestComplete := Contador.Conta;
+    Watch := TStopwatch.StartNew;
+    Ok := TTest.Configure
+      .FilterByCategory('paralelo')
+      .MaxParallelism(4)
+      .ExportToJson(Arquivo)
+      .Run;
+    Watch.Stop;
+    TTestRunner.OnTestComplete := nil;
+    Linhas := TRegistro.Linhas;
+    Threads := '';
+    for Linha in Linhas do
+      if not Threads.Contains(Campo(Linha, 1) + ';') then
+        Threads := Threads + Campo(Linha, 1) + ';';
+    Check(Ok and (TTestRunner.Summary.TotalTests = 5) and (Watch.ElapsedMilliseconds < 1200) and
+      (Threads.CountChar(';') >= 3),
+      'MaxParallelism(4) runs [Parallelizable] fixtures at the same time on worker threads',
+      Format('ok=%s total=%d elapsed=%dms threads=%s', [BoolToStr(Ok, True),
+        TTestRunner.Summary.TotalTests, Watch.ElapsedMilliseconds, Threads]));
+    Check(Ok, 'a test on a worker thread can TThread.Synchronize with the main thread, and [NonParallelizable] runs on the main thread',
+      Format('passed=%d failed=%d', [TTestRunner.Summary.Passed, TTestRunner.Summary.Failed]));
+    Check(Contador.Total = 5, 'OnTestComplete is raised once per test', IntToStr(Contador.Total));
+    if TFile.Exists(Arquivo) then
+      Json := TFile.ReadAllText(Arquivo)
+    else
+      Json := '';
+    Check((Json.IndexOf('Trabalha_A') >= 0) and (Json.IndexOf('Trabalha_A') < Json.IndexOf('Trabalha_B')) and
+      (Json.IndexOf('Trabalha_B') < Json.IndexOf('Trabalha_C')) and
+      (Json.IndexOf('Trabalha_C') < Json.IndexOf('Sincroniza_Com_A_Thread_Principal')),
+      'the report lists the tests in the order of a serial run', Json);
+  finally
+    TTestRunner.OnTestComplete := nil;
+    Contador.Free;
+    if TFile.Exists(Arquivo) then
+      TFile.Delete(Arquivo);
+  end;
+
+  TRegistro.Reinicia;
+  Ok := TTest.Configure
+    .RegisterFixtures([TBancoUm, TBancoDois, TLivre])
+    .FilterByCategory('grupo')
+    .MaxParallelism(3)
+    .Run;
+  Linhas := TRegistro.Linhas;
+  B1 := nil;
+  B2 := nil;
+  for Linha in Linhas do
+    if Campo(Linha, 0) = 'B1' then
+      B1 := Linha.Split(['|'])
+    else if Campo(Linha, 0) = 'B2' then
+      B2 := Linha.Split(['|']);
+  Check(Ok and (Length(B1) = 4) and (Length(B2) = 4) and
+    ((StrToInt64(B1[3]) <= StrToInt64(B2[2])) or (StrToInt64(B2[3]) <= StrToInt64(B1[2]))),
+    'two fixtures of the same [Parallelizable] group never run at the same time',
+    string.Join(' ', Linhas));
+end;
+
 procedure CheckConstructors;
 var
   Ok: Boolean;
@@ -620,6 +856,7 @@ begin
 
   CheckGenerated;
   CheckConstructors;
+  CheckParallel;
 
   WriteLn;
   WriteLn(Format('%d failures', [Failures]));
