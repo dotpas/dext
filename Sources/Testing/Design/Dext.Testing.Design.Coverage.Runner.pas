@@ -69,12 +69,20 @@ type
     /// <summary>Merge *.profraw next to the exe and write LCOV via LLVM 20 llvm-cov.</summary>
     class function TryExportLlvmLcov(const TestExe: string; ALog: TProc<string>;
       out ALcovPath: string): Boolean;
+    /// <summary>
+    ///   Resolve llvm-profdata / llvm-cov: <c>DEXT_LLVM_BIN</c>, then
+    ///   <c>C:\Program Files\LLVM\bin</c>, then PATH.
+    /// </summary>
+    class function ResolveLlvmTool(const AFileName: string): string;
+    /// <summary>Major version from <c>tool --version</c>, or -1 when unknown.</summary>
+    class function ProbeLlvmMajor(const AExePath: string): Integer;
   end;
 
 implementation
 
 uses
-  System.StrUtils;
+  System.StrUtils,
+  System.RegularExpressions;
 
 function GetUnitNameFromFile(const FileName: string): string;
 var
@@ -449,14 +457,31 @@ begin
      Prep.ReportDir, HtmlSwitch, EscapedArgs]);
 end;
 
+function QuoteArg(const AValue: string): string; forward;
+
 function FindLlvmTool(const AFileName: string): string;
+begin
+  Result := TDextCoverageRunner.ResolveLlvmTool(AFileName);
+end;
+
+class function TDextCoverageRunner.ResolveLlvmTool(const AFileName: string): string;
 var
-  PathEnv, Folder: string;
+  PathEnv, Folder, EnvBin: string;
   Parts: TArray<string>;
 begin
+  Result := '';
+  EnvBin := GetEnvironmentVariable('DEXT_LLVM_BIN');
+  if EnvBin <> '' then
+  begin
+    Result := TPath.Combine(EnvBin.Trim, AFileName);
+    if FileExists(Result) then
+      Exit;
+  end;
+
   Result := TPath.Combine('C:\Program Files\LLVM\bin', AFileName);
   if FileExists(Result) then
     Exit;
+
   Result := '';
   PathEnv := GetEnvironmentVariable('PATH');
   Parts := PathEnv.Split([';']);
@@ -469,6 +494,65 @@ begin
       Exit;
   end;
   Result := '';
+end;
+
+class function TDextCoverageRunner.ProbeLlvmMajor(const AExePath: string): Integer;
+var
+  SI: TStartupInfo;
+  PI: TProcessInformation;
+  Sec: TSecurityAttributes;
+  ReadPipe, WritePipe: THandle;
+  Cmd: string;
+  Buf: array[0..1023] of AnsiChar;
+  BytesRead: DWORD;
+  OutputText: string;
+  ExitCode: Cardinal;
+  Match: TMatch;
+begin
+  Result := -1;
+  if (AExePath = '') or not FileExists(AExePath) then
+    Exit;
+
+  ZeroMemory(@Sec, SizeOf(Sec));
+  Sec.nLength := SizeOf(Sec);
+  Sec.bInheritHandle := True;
+  if not CreatePipe(ReadPipe, WritePipe, @Sec, 0) then
+    Exit;
+  try
+    SetHandleInformation(ReadPipe, HANDLE_FLAG_INHERIT, 0);
+    ZeroMemory(@SI, SizeOf(SI));
+    SI.cb := SizeOf(SI);
+    SI.dwFlags := STARTF_USESTDHANDLES or STARTF_USESHOWWINDOW;
+    SI.wShowWindow := SW_HIDE;
+    SI.hStdOutput := WritePipe;
+    SI.hStdError := WritePipe;
+    Cmd := QuoteArg(AExePath) + ' --version';
+    UniqueString(Cmd);
+    if not CreateProcess(nil, PChar(Cmd), nil, nil, True, CREATE_NO_WINDOW, nil, nil, SI, PI) then
+      Exit;
+    CloseHandle(WritePipe);
+    WritePipe := 0;
+    CloseHandle(PI.hThread);
+    OutputText := '';
+    while ReadFile(ReadPipe, Buf[0], SizeOf(Buf) - 1, BytesRead, nil) and (BytesRead > 0) do
+    begin
+      Buf[BytesRead] := #0;
+      OutputText := OutputText + string(Buf);
+      if Length(OutputText) > 4000 then
+        Break;
+    end;
+    WaitForSingleObject(PI.hProcess, 5000);
+    GetExitCodeProcess(PI.hProcess, ExitCode);
+    CloseHandle(PI.hProcess);
+    // "LLVM version 20.1.0" or "clang version 20.1.7"
+    Match := TRegEx.Match(OutputText, '(?i)(?:LLVM|clang)\s+version\s+(\d+)');
+    if Match.Success then
+      Result := StrToIntDef(Match.Groups[1].Value, -1);
+  finally
+    if WritePipe <> 0 then
+      CloseHandle(WritePipe);
+    CloseHandle(ReadPipe);
+  end;
 end;
 
 function QuoteArg(const AValue: string): string;
@@ -522,7 +606,13 @@ begin
   if (ProfdataExe = '') or (CovExe = '') then
   begin
     if Assigned(ALog) then
-      ALog('Coverage: LLVM 20 not found. Install llvm-profdata and llvm-cov (C:\Program Files\LLVM\bin).');
+      ALog('Coverage: LLVM 20 not found. Set DEXT_LLVM_BIN to the LLVM bin folder, or install llvm-profdata/llvm-cov under C:\Program Files\LLVM\bin.');
+    Exit;
+  end;
+  if ProbeLlvmMajor(ProfdataExe) = 18 then
+  begin
+    if Assigned(ALog) then
+      ALog('Coverage: llvm-profdata major 18 cannot read bcc64x profraw (needs LLVM 20). Set DEXT_LLVM_BIN to an LLVM 20 bin folder.');
     Exit;
   end;
 

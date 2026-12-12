@@ -94,7 +94,13 @@ In the Win64x option group, the compiler and the linker need these two lines. MS
 
 `libclang_rt.profile-x86_64.a` already ships with RAD Studio, under `lib\clang\20\lib\windows`. The instrumented test writes `default.profraw` next to the exe. The Explorer merges that file with `llvm-profdata` and asks `llvm-cov` for LCOV. Both tools are LLVM 20, installed separately. RAD Studio does not ship `llvm-cov` or `llvm-profdata`. LLVM 18 cannot read the profraw that `bcc64x` writes.
 
+Set `DEXT_LLVM_BIN` to the LLVM **bin** folder when the tools are not under `C:\Program Files\LLVM\bin` (or not first on `PATH`). Example: `set DEXT_LLVM_BIN=C:\Tools\LLVM-20\bin`. The Explorer probes `--version` and refuses major 18.
+
 The Win64x group in `Tests\Samples\Cpp.GTestSmoke\DextGTestSmokeTests.cbproj` already carries those two options. Check Collect coverage, select Win64x, and run.
+
+## Console filters
+
+On the Console tab, the filter combo is **All** / **Errors** (FAIL + WARN) / **Analytics** (suite trend, flaky, duration commentary). Clear still wipes the buffer.
 
 The C++ map still serves the stack. It has no line table for Delphi Code Coverage, so that program stays on the `.dproj`.
 

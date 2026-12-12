@@ -139,8 +139,9 @@ Evolução da `Fluent Tasks API` para suportar cenários complexos de orquestra�
 - [x] Coverage gutter re-enabled with OTA lifetime management.
 - [x] Suite-total history in Explorer (`suite_history.json`, S75 F-10).
 - [x] Tagged console log + RichEdit color polish.
-- [ ] Coverage **visual** polish for demos / daily use.
-- [ ] Further Passive View migration of remaining DockableForm paths.
+- [x] Coverage **visual** polish (compact % block bar) — local-wave #11; richer owner-draw optional.
+- [ ] Further Passive View migration of remaining DockableForm paths (Presenter still unwired).
+- [x] Console All/Errors/Analytics filters; AST discovery unit tests; `DEXT_LLVM_BIN` (local-wave #11).
 - [x] Non-Dext / legacy demo sample (`Tests/Samples/Cap18b.LegacyDUnitX`).
 
 ### 3. Sidecar (essentials in parallel)
