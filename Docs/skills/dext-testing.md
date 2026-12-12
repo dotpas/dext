@@ -298,6 +298,33 @@ begin
 end;
 ```
 
+### Generated cases: `[Values]`, `[Range]`, `[Random]`
+
+Put the values on the parameters and the runner generates every combination
+(the last parameter varies fastest). Each case is named after its values,
+e.g. `Discount_Is_Accepted(1250, 5)`.
+
+```pascal
+[Test]
+procedure Discount_Is_Accepted(
+  [Values(1250, 5000)] Amount: Integer;
+  [Range(0, 15, 5)] Percent: Integer);   // 2 x 4 = 8 cases
+```
+
+- `[Values(...)]`: up to 5 integers, 4 strings, 2 booleans, 2 or 3 doubles. Values are converted to the parameter type (`[Values(1, 2)]` works on a `Currency` parameter).
+- `[Range(Start, Stop, Step)]`: integers from `Start` to `Stop`.
+- `[Random(Min, Max, Count)]`: seeded from the test name, so the same values (and test names) come back in every run. Do not expect new values per run.
+- `[Combinatorial]` on the method is optional.
+- Every parameter needs a source; a parameter without one, a value that does not convert, or more than 10,000 combinations fail the test with the reason.
+- An `ITestContext` parameter is still injected and needs no values.
+
+### Fixture constructor
+
+The runner creates one fixture instance per class (via `TActivator`) and runs
+all its tests on it, so the fixture's parameterless constructor runs once.
+Use it only for what is valid for the whole class; per-test state belongs in
+`[Setup]`. A constructor that raises fails only that fixture.
+
 ## Native DUnitX, DUnit, DUnit2 and TestInsight Integration
 
 ### Decoupled DUnit/DUnit2/DUnitX IDE Runner Integration

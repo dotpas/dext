@@ -72,6 +72,29 @@ type
   end;
 ```
 
+### Casos gerados
+
+Quando a pergunta é uma combinação de valores, e não uma tabela de linhas,
+coloque `[Values]`, `[Range]` ou `[Random]` nos parâmetros. O runner gera
+todas as combinações e dá a cada caso o nome com os seus valores:
+
+```pascal
+[Test]
+procedure Desconto_E_Aceito(
+  [Values(1250, 5000)] Valor: Integer;
+  [Range(0, 15, 5)] Percentual: Integer);   // 8 casos: (1250, 0) ... (5000, 15)
+```
+
+O `[Random(Min, Max, Quantidade)]` usa uma semente tirada do nome do teste, e
+por isso os mesmos valores voltam em toda execução. O `[Combinatorial]` é
+opcional.
+
+> [!NOTE]
+> O runner cria uma instância por classe de fixture e executa todos os testes
+> dela nessa instância. O construtor sem parâmetros da fixture é executado uma
+> vez; o estado de cada teste vai no `[Setup]`. Um construtor que levanta
+> exceção reprova só aquela fixture.
+
 ## Início Rápido
 
 ```pascal

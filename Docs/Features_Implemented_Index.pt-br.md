@@ -721,10 +721,11 @@ Publish/Subscribe in-process inspirado no **MediatR** (`Dext.Events`). Handlers 
 ### 7.2 Attribute-Based Runner (`Dext.Testing.Attributes`)
 Permite a escrita de testes sem herança de classes base, usando metadados RTTI.
 - **Core Attributes** — `[Fixture]`, `[Test]`, `[Fact]`, `[TestClass]`.
-- **Lifecycle Management** — `[Setup]`, `[TearDown]`, `[BeforeAll]`, `[AfterAll]`, `[AssemblyInitialize]`, `[AssemblyCleanup]`.
+- **Lifecycle Management** — `[Setup]`, `[TearDown]`, `[BeforeAll]`, `[AfterAll]`, `[AssemblyInitialize]`, `[AssemblyCleanup]`. O runner cria uma instância por classe de fixture com o `TActivator`, então o construtor sem parâmetros da própria fixture é executado; um construtor que levanta exceção reprova só aquela fixture.
 - **Data-Driven Testing** —
   - `[TestCase(A, B, Expected)]` — Testes parametrizados inline.
   - `[TestCaseSource('MethodName')]` — Provedores de dados dinâmicos via método.
+  - `[Values(...)]`, `[Range(Inicio, Fim, Passo)]`, `[Random(Min, Max, Quantidade)]` nos parâmetros — O runner gera todas as combinações (o último parâmetro varia mais rápido), converte cada valor para o tipo do parâmetro e dá a cada caso o nome com os seus valores. O `[Random]` usa uma semente tirada do nome do teste, então os valores (e os nomes dos testes) são os mesmos em toda execução. Um parâmetro sem valores, um valor que não converte ou mais de 10.000 combinações reprovam o teste com o motivo. O `[Combinatorial]` no método é opcional.
 - **Execution Filters & Control** —
   - `[Ignore('Reason')]`, `[Skip('Reason')]` — Pular testes.
   - `[Explicit]` — Testes executados apenas se selecionados nominalmente.

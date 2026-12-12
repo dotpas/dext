@@ -714,10 +714,11 @@ In-process **MediatR**-style publish/subscribe (`Dext.Events`). Handlers respect
 ### 7.2 Attribute-Based Runner (`Dext.Testing.Attributes`)
 Write tests without base class inheritance using RTTI metadata.
 - **Core Attributes** — `[Fixture]`, `[Test]`, `[Fact]`, `[TestClass]`.
-- **Lifecycle Management** — `[Setup]`, `[TearDown]`, `[BeforeAll]`, `[AfterAll]`, `[AssemblyInitialize]`, `[AssemblyCleanup]`.
+- **Lifecycle Management** — `[Setup]`, `[TearDown]`, `[BeforeAll]`, `[AfterAll]`, `[AssemblyInitialize]`, `[AssemblyCleanup]`. The runner creates one fixture instance per class through `TActivator`, so the fixture's own parameterless constructor runs; a constructor that raises fails only that fixture.
 - **Data-Driven Testing** —
   - `[TestCase(A, B, Expected)]` — Inline parameterized tests.
   - `[TestCaseSource('MethodName')]` — Dynamic data providers via methods.
+  - `[Values(...)]`, `[Range(Start, Stop, Step)]`, `[Random(Min, Max, Count)]` on parameters — The runner generates every combination (last parameter varies fastest), converts each value to the parameter type and names each case after its values. `[Random]` is seeded from the test name, so the values (and the test names) are the same in every run. A parameter without values, a value that does not convert or more than 10,000 combinations fail the test with the reason. `[Combinatorial]` on the method is optional.
 - **Execution Filters & Control** —
   - `[Ignore('Reason')]`, `[Skip('Reason')]` — Skip tests.
   - `[Explicit]` — Tests run only when explicitly selected.

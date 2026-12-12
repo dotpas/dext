@@ -73,6 +73,27 @@ type
   end;
 ```
 
+### Generated cases
+
+When the question is a combination of values rather than a table of rows, put
+`[Values]`, `[Range]` or `[Random]` on the parameters. The runner generates
+every combination and names each case after its values:
+
+```pascal
+[Test]
+procedure Discount_Is_Accepted(
+  [Values(1250, 5000)] Amount: Integer;
+  [Range(0, 15, 5)] Percent: Integer);   // 8 cases: (1250, 0) ... (5000, 15)
+```
+
+`[Random(Min, Max, Count)]` is seeded from the test name, so the same values
+come back in every run. `[Combinatorial]` is optional.
+
+> [!NOTE]
+> The runner creates one instance per fixture class and runs all its tests on
+> it. The fixture's own parameterless constructor runs once; per-test state
+> belongs in `[Setup]`. A constructor that raises fails only that fixture.
+
 ## Quick Start
 
 ```pascal
