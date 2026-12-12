@@ -23,6 +23,7 @@ uses
   Dext.Mongo.Client,
   Dext.Mongo.Aggregate,
   Dext.Mongo.ChangeStreams,
+  Dext.Mongo.VectorSearch,
   Dext.Mongo.Memory,
   Dext.Mongo.Bson,
   Dext.Mongo.Wire,
@@ -53,7 +54,8 @@ type
   IMongoChangeStreamHub = Dext.Mongo.ChangeStreams.IMongoChangeStreamHub;
   TMongoChangeStreams = Dext.Mongo.ChangeStreams.TMongoChangeStreams;
   TMemoryChangeStreamHub = Dext.Mongo.ChangeStreams.TMemoryChangeStreamHub;
-  TMemoryMongoStore = Dext.Mongo.Memory.TMemoryMongoStore;
+  TMongoVectorSearchOptions = Dext.Mongo.VectorSearch.TMongoVectorSearchOptions;
+  TMongoVectorSearch = Dext.Mongo.VectorSearch.TMongoVectorSearch;  TMemoryMongoStore = Dext.Mongo.Memory.TMemoryMongoStore;
   TMongoBson = Dext.Mongo.Bson.TMongoBson;
   IMongoWireTransport = Dext.Mongo.Wire.IMongoWireTransport;
   TMongoOpMsg = Dext.Mongo.Wire.TMongoOpMsg;
