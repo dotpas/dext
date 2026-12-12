@@ -198,6 +198,7 @@
         <DCCReference Include="Dext.Testing.Coverage.Lcov.Tests.pas"/>
         <DCCReference Include="Dext.Core.SmartTypes.Prototype.Tests.pas"/>
         <DCCReference Include="Dext.Testing.SmartDates.Tests.pas"/>
+        <DCCReference Include="Dext.Testing.Enums.Tests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

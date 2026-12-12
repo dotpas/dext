@@ -73,7 +73,8 @@ uses
   Dext.Testing.Coverage.Lcov in '..\..\..\Sources\Testing\Dext.Testing.Coverage.Lcov.pas',
   Dext.Testing.Coverage.Lcov.Tests in 'Dext.Testing.Coverage.Lcov.Tests.pas',
   Dext.Core.SmartTypes.Prototype.Tests in 'Dext.Core.SmartTypes.Prototype.Tests.pas',
-  Dext.Testing.SmartDates.Tests in 'Dext.Testing.SmartDates.Tests.pas';
+  Dext.Testing.SmartDates.Tests in 'Dext.Testing.SmartDates.Tests.pas',
+  Dext.Testing.Enums.Tests in 'Dext.Testing.Enums.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -129,6 +130,8 @@ begin
         TValidationFluentTests,
         TSmartPrototypeTests,
         TSmartDateAssertionTests,
+        TShouldEnumTests,
+        TEnumValueTests,
         TBackgroundJobsTests,
         TSmartTypesCombinatorialTests,
         TTypeModelTests,
