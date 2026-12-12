@@ -101,6 +101,53 @@ Typed.FindOne('{"sku":"W-1"}');
 
 Filtros usam igualdade top-level em valores JSON (nomes de campo case-sensitive).
 
+## DSL Builders (estilo driver C#)
+
+Smart Properties (`StringType` / `IntType` / `Prop<T>`) e expressões viram JSON de filtro Mongo. Use `TMongoCollectionFluent<T>` para Find/Update/Delete.
+
+```pascal
+uses System.Rtti, Dext.Mongo.Builders, Dext.Core.SmartTypes;
+
+type
+  {$M+}
+  TSmartProduct = class
+  public
+    [BsonId]
+    property Id: StringType read FId write FId;
+    property Name: StringType read FName write FName;
+    [BsonElement('sku')]
+    property Sku: StringType read FSku write FSku;
+    property Qty: IntType read FQty write FQty;
+  end;
+
+var
+  Typed: TMongoCollectionFluent<TSmartProduct>;
+  Filter: TMongoFilterDefinition;
+  List: IList<TSmartProduct>;
+
+Typed := TMongoCollectionFluent<TSmartProduct>.Create(Col);
+
+Filter := TMongoFilterBuilder<TSmartProduct>.Where(
+  function(Doc: TSmartProduct): BooleanExpression
+  begin
+    Result := (Doc.Sku = 'W-1') and (Doc.Qty > 1);
+  end);
+
+List := Typed.Find(Filter)
+  .Sort(TMongoSortBuilder<TSmartProduct>.Ascending(
+    TMongoPrototype.Entity<TSmartProduct>.Name))
+  .Limit(10)
+  .ToList;
+
+Typed.UpdateOne(
+  TMongoFilterBuilder<TSmartProduct>.Eq(
+    TMongoPrototype.Entity<TSmartProduct>.Sku, TValue.From('W-1')),
+  TMongoUpdateBuilder<TSmartProduct>.&Set(
+    TMongoPrototype.Entity<TSmartProduct>.Qty, TValue.From(9)));
+```
+
+`TMongoFilterMatcher` entende `$eq` / `$ne` / `$gt` / `$gte` / `$lt` / `$lte` / `$in` / `$and` / `$or` (memória + wire mock). Round-trips live Atlas com Builders ficam Cesar-gated (Ignore).
+
 ## CLI
 
 ```bash

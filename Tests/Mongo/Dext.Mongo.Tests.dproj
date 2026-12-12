@@ -24,7 +24,7 @@
         <DCC_DcuOutput>..\Output\$(ProductVersion)\$(Platform)\$(Config)</DCC_DcuOutput>
         <DCC_ExeOutput>..\Output</DCC_ExeOutput>
         <DCC_Namespace>System;Xml;Data;Datasnap;Web;Soap;$(DCC_Namespace)</DCC_Namespace>
-        <DCC_UnitSearchPath>..\..\Sources\Common;..\..\Sources\Mongo;..\..\Sources\Net;..\..\Output\$(ProductVersion)\$(Platform)\$(Config);$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>..\..\Sources\Mongo;..\..\Sources\Net;..\..\Sources\Common;..\..\Output\$(ProductVersion)\$(Platform)\$(Config);..\Output\$(ProductVersion)\$(Platform)\$(Config);$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Win32)'!=''">
         <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
@@ -36,6 +36,8 @@
         <DCCReference Include="DextMongoTests.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Attributes.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Client.pas"/>
+        <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Filter.pas"/>
+        <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Builders.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Aggregate.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.ChangeStreams.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.VectorSearch.pas"/>

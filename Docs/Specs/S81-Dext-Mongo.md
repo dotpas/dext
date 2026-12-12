@@ -19,6 +19,7 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 - Aggregation / bulk / indexes (memory): `$match`/`$project`/`$group`/`$sort`/`$skip`/`$limit`/`$count`, `InsertMany`, `CreateIndex` — done
 - FireDAC Mongo (`DEXT_ENABLE_DB_MONGODB`) — secondary compat path (unchanged)
 - Native wire protocol (BSON + OP_MSG, mock + TCP transports via `IMongoDocumentStore`) — done (unit/mocked); live Atlas TLS/SCRAM round-trip — pending (Ignore / Cesar-gated)
+- C# driver–style Builders + fluent Find/Update/Delete on Smart Properties / expressions — done on `feature/mongo-csharp-dsl` (memory + wire mock); live Atlas Ignore
 
 ## Non-goals
 
@@ -29,6 +30,7 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 
 - [x] API surface readable to a C# Mongo developer in minutes
 - [x] `mongodb+srv` connection strings parse; CRUD/Find covered by in-memory store tests
+- [x] Typed `TMongoBuilders<T>` Filter/Projection/Update/Sort + fluent Find over memory/wire mock
 - [ ] Sample talks to Atlas free tier with connection string only (needs wire/transport)
 
 ## Units
@@ -37,6 +39,8 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 |------|------|
 | `Dext.Mongo.Attributes` | `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` |
 | `Dext.Mongo.Client` | Client/database/collection + mapper |
+| `Dext.Mongo.Filter` | Shared filter matcher + `$set` patch normalizer |
+| `Dext.Mongo.Builders` | C# Builders DSL, expression→JSON, fluent Find |
 | `Dext.Mongo.Aggregate` | Pipeline runner for memory store |
 | `Dext.Mongo.Memory` | In-memory `IMongoDocumentStore` (+ indexes/bulk/agg) |
 | `Dext.Mongo.Bson` | Minimal BSON codec for OP_MSG bodies |

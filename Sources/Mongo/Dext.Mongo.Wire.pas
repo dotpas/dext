@@ -139,6 +139,7 @@ type
 implementation
 
 uses
+  Dext.Mongo.Filter,
   Dext.Mongo.Memory;
 
 { TMongoOpMsg }
@@ -287,33 +288,8 @@ begin
 end;
 
 function TMockMongoWireTransport.MatchesFilter(const ADocumentJson, AFilterJson: string): Boolean;
-var
-  Doc, Filter: TJSONObject;
-  Pair: TJSONPair;
-  DocValue: TJSONValue;
 begin
-  if (AFilterJson = '') or (AFilterJson = '{}') then
-    Exit(True);
-  Doc := TJSONObject.ParseJSONValue(ADocumentJson) as TJSONObject;
-  Filter := TJSONObject.ParseJSONValue(AFilterJson) as TJSONObject;
-  if (Doc = nil) or (Filter = nil) then
-  begin
-    Doc.Free;
-    Filter.Free;
-    Exit(False);
-  end;
-  try
-    Result := True;
-    for Pair in Filter do
-    begin
-      DocValue := Doc.Values[Pair.JsonString.Value];
-      if (DocValue = nil) or (DocValue.Value <> Pair.JsonValue.Value) then
-        Exit(False);
-    end;
-  finally
-    Doc.Free;
-    Filter.Free;
-  end;
+  Result := TMongoFilterMatcher.Matches(ADocumentJson, AFilterJson);
 end;
 
 function TMockMongoWireTransport.HandleCommand(const ACmd: TJSONObject): string;

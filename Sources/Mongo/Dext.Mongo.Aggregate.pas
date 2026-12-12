@@ -43,6 +43,7 @@ implementation
 uses
   System.Math,
   Dext.Collections.Dict,
+  Dext.Mongo.Filter,
   Dext.Mongo.VectorSearch;
 
 function ApplyVectorSearch(const ADocs: IList<string>;
@@ -70,6 +71,9 @@ end;
 
 type
   TGroupBucket = class
+  strict private
+    // Keep fields non-published for package builds (E2217).
+  public
     Key: string;
     Doc: TJSONObject;
     SumFields: TArray<string>;
@@ -123,36 +127,8 @@ begin
 end;
 
 function MatchesEquality(const ADocumentJson, AFilterJson: string): Boolean;
-var
-  Doc: TJSONObject;
-  Filter: TJSONObject;
-  Pair: TJSONPair;
-  DocValue: TJSONValue;
 begin
-  if (AFilterJson = '') or (AFilterJson = '{}') then
-    Exit(True);
-  Doc := TJSONObject.ParseJSONValue(ADocumentJson) as TJSONObject;
-  Filter := TJSONObject.ParseJSONValue(AFilterJson) as TJSONObject;
-  if (Doc = nil) or (Filter = nil) then
-  begin
-    Doc.Free;
-    Filter.Free;
-    Exit(False);
-  end;
-  try
-    for Pair in Filter do
-    begin
-      DocValue := Doc.Values[Pair.JsonString.Value];
-      if DocValue = nil then
-        Exit(False);
-      if DocValue.Value <> Pair.JsonValue.Value then
-        Exit(False);
-    end;
-    Result := True;
-  finally
-    Doc.Free;
-    Filter.Free;
-  end;
+  Result := TMongoFilterMatcher.Matches(ADocumentJson, AFilterJson);
 end;
 
 function ApplyMatch(const ADocs: IList<string>; const AFilter: TJSONValue): IList<string>;

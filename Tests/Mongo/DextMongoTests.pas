@@ -13,11 +13,15 @@ interface
 
 uses
   System.SysUtils,
+  System.Rtti,
   Dext.Assertions,
   Dext.Testing,
   Dext.Testing.Attributes,
+  Dext.Core.SmartTypes,
   Dext.Mongo,
   Dext.Mongo.Client,
+  Dext.Mongo.Builders,
+  Dext.Mongo.Filter,
   Dext.Mongo.Bson,
   Dext.Mongo.Wire,
   Dext.Mongo.ChangeStreams,
@@ -37,6 +41,21 @@ type
     property Name: string read FName write FName;
     [BsonElement('sku')]
     property Sku: string read FSku write FSku;
+  end;
+
+  TSmartProduct = class
+  private
+    FId: StringType;
+    FName: StringType;
+    FSku: StringType;
+    FQty: IntType;
+  public
+    [BsonId]
+    property Id: StringType read FId write FId;
+    property Name: StringType read FName write FName;
+    [BsonElement('sku')]
+    property Sku: StringType read FSku write FSku;
+    property Qty: IntType read FQty write FQty;
   end;
   {$M-}
 
@@ -80,6 +99,19 @@ type
     [Test]
     [Ignore('Requires live Atlas Vector Search index (DFE-26)')]
     procedure LiveAtlas_VectorSearch_Pending;
+    [Test]
+    procedure Builders_FilterWhere_RendersBsonElement;
+    [Test]
+    procedure Builders_FluentFindSortLimit_Memory;
+    [Test]
+    procedure Builders_UpdateDelete_WithSetPatch;
+    [Test]
+    procedure FilterMatcher_SupportsOperators;
+    [Test]
+    procedure WireMock_BuildersFilter_Eq;
+    [Test]
+    [Ignore('Requires live MongoDB Atlas cluster for Builders DSL (DFE-26)')]
+    procedure LiveAtlas_BuildersFluent_Pending;
   end;
 
 implementation
@@ -421,6 +453,187 @@ end;
 procedure TDextMongoTests.LiveAtlas_VectorSearch_Pending;
 begin
   raise EDextMongoException.Create('Live Atlas Vector Search pending DFE-26');
+end;
+
+procedure TDextMongoTests.Builders_FilterWhere_RendersBsonElement;
+var
+  Filter: TMongoFilterDefinition;
+  Json: string;
+  P: TSmartProduct;
+begin
+  P := TMongoPrototype.Entity<TSmartProduct>;
+  Filter := TMongoFilterBuilder<TSmartProduct>.Eq(P.Sku, TValue.From('W-1'));
+  Json := Filter.Render;
+  Dext.Assertions.Should(Json).Contain('"sku"');
+  Dext.Assertions.Should(Json).Contain('W-1');
+
+  Filter := TMongoFilterBuilder<TSmartProduct>.Where(
+    function(Doc: TSmartProduct): BooleanExpression
+    begin
+      Result := (Doc.Sku = 'W-1') and (Doc.Qty > 1);
+    end);
+  Json := Filter.Render;
+  Dext.Assertions.Should(Json).Contain('$and');
+  Dext.Assertions.Should(Json).Contain('"sku"');
+  Dext.Assertions.Should(Json).Contain('$gt');
+end;
+
+procedure TDextMongoTests.Builders_FluentFindSortLimit_Memory;
+var
+  Client: IMongoClient;
+  Typed: TMongoCollectionFluent<TSmartProduct>;
+  A, B, C: TSmartProduct;
+  List: IList<TSmartProduct>;
+  Filter: TMongoFilterDefinition;
+  Item: TSmartProduct;
+begin
+  Client := TMongoClient.Create('mongodb://localhost:27017', TMemoryMongoStore.Create);
+  Typed := TMongoCollectionFluent<TSmartProduct>.Create(
+    Client.GetDatabase('demo').GetCollection('smart'));
+  try
+    A := TSmartProduct.Create;
+    B := TSmartProduct.Create;
+    C := TSmartProduct.Create;
+    try
+      A.Name := 'alpha';
+      A.Sku := 'S-1';
+      A.Qty := 1;
+      B.Name := 'beta';
+      B.Sku := 'S-2';
+      B.Qty := 5;
+      C.Name := 'gamma';
+      C.Sku := 'S-3';
+      C.Qty := 3;
+      Typed.InsertOne(A);
+      Typed.InsertOne(B);
+      Typed.InsertOne(C);
+
+      Filter := TMongoFilterBuilder<TSmartProduct>.Where(
+        function(Doc: TSmartProduct): BooleanExpression
+        begin
+          Result := Doc.Qty >= 3;
+        end);
+      List := Typed.Find(Filter)
+        .Sort(TMongoSortBuilder<TSmartProduct>.Ascending(
+          TMongoPrototype.Entity<TSmartProduct>.Name))
+        .Limit(2)
+        .ToList;
+      try
+        Dext.Assertions.Should(List.Count).Be(2);
+        Dext.Assertions.Should(string(List[0].Name)).Be('beta');
+        Dext.Assertions.Should(string(List[1].Name)).Be('gamma');
+      finally
+        for Item in List do
+          Item.Free;
+      end;
+    finally
+      A.Free;
+      B.Free;
+      C.Free;
+    end;
+  finally
+    Typed.Free;
+  end;
+end;
+
+procedure TDextMongoTests.Builders_UpdateDelete_WithSetPatch;
+var
+  Client: IMongoClient;
+  Typed: TMongoCollectionFluent<TSmartProduct>;
+  Product, Found: TSmartProduct;
+  Filter: TMongoFilterDefinition;
+  Update: TMongoUpdateDefinition;
+begin
+  Client := TMongoClient.Create('mongodb://localhost:27017', TMemoryMongoStore.Create);
+  Typed := TMongoCollectionFluent<TSmartProduct>.Create(
+    Client.GetDatabase('demo').GetCollection('smart'));
+  try
+    Product := TSmartProduct.Create;
+    try
+      Product.Name := 'Widget';
+      Product.Sku := 'W-9';
+      Product.Qty := 1;
+      Typed.InsertOne(Product);
+
+      Filter := TMongoFilterBuilder<TSmartProduct>.Eq(
+        TMongoPrototype.Entity<TSmartProduct>.Sku, TValue.From('W-9'));
+      Update := TMongoUpdateBuilder<TSmartProduct>.&Set(
+        TMongoPrototype.Entity<TSmartProduct>.Qty, TValue.From(9));
+      Dext.Assertions.Should(Typed.UpdateOne(Filter, Update)).Be(1);
+
+      Found := Typed.Find(Filter).FirstOrDefault;
+      try
+        Dext.Assertions.Should(Found <> nil).BeTrue;
+        Dext.Assertions.Should(Integer(Found.Qty)).Be(9);
+      finally
+        Found.Free;
+      end;
+
+      Dext.Assertions.Should(Typed.DeleteOne(Filter)).Be(1);
+      Dext.Assertions.Should(Typed.CountDocuments(Filter)).Be(0);
+    finally
+      Product.Free;
+    end;
+  finally
+    Typed.Free;
+  end;
+end;
+
+procedure TDextMongoTests.FilterMatcher_SupportsOperators;
+begin
+  Dext.Assertions.Should(
+    TMongoFilterMatcher.Matches('{"qty":5,"sku":"A"}', '{"qty":{"$gt":3}}')).BeTrue;
+  Dext.Assertions.Should(
+    TMongoFilterMatcher.Matches('{"qty":5,"sku":"A"}', '{"qty":{"$lt":3}}')).BeFalse;
+  Dext.Assertions.Should(
+    TMongoFilterMatcher.Matches('{"sku":"A"}',
+      '{"$or":[{"sku":"B"},{"sku":"A"}]}')).BeTrue;
+  Dext.Assertions.Should(
+    TMongoFilterMatcher.Matches('{"sku":"A"}',
+      '{"$and":[{"sku":"A"},{"sku":{"$ne":"B"}}]}')).BeTrue;
+end;
+
+procedure TDextMongoTests.WireMock_BuildersFilter_Eq;
+var
+  Client: IMongoClient;
+  Typed: TMongoCollectionFluent<TSmartProduct>;
+  Product: TSmartProduct;
+  Filter: TMongoFilterDefinition;
+  List: IList<TSmartProduct>;
+  Item: TSmartProduct;
+begin
+  Client := TMongoClient.Create('mongodb://localhost:27017',
+    TWireMongoStore.Create(TMockMongoWireTransport.Create));
+  Typed := TMongoCollectionFluent<TSmartProduct>.Create(
+    Client.GetDatabase('demo').GetCollection('smart'));
+  try
+    Product := TSmartProduct.Create;
+    try
+      Product.Name := 'wire';
+      Product.Sku := 'WR-1';
+      Product.Qty := 2;
+      Typed.InsertOne(Product);
+      Filter := TMongoFilterBuilder<TSmartProduct>.Eq(
+        TMongoPrototype.Entity<TSmartProduct>.Sku, TValue.From('WR-1'));
+      List := Typed.Find(Filter).ToList;
+      try
+        Dext.Assertions.Should(List.Count).Be(1);
+        Dext.Assertions.Should(string(List[0].Sku)).Be('WR-1');
+      finally
+        for Item in List do
+          Item.Free;
+      end;
+    finally
+      Product.Free;
+    end;
+  finally
+    Typed.Free;
+  end;
+end;
+
+procedure TDextMongoTests.LiveAtlas_BuildersFluent_Pending;
+begin
+  raise EDextMongoException.Create('Live Atlas Builders fluent pending DFE-26');
 end;
 
 end.

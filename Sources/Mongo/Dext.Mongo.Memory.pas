@@ -37,7 +37,8 @@ uses
   Dext.Collections,
   Dext.Collections.Dict,
   Dext.Mongo.Client,
-  Dext.Mongo.ChangeStreams;
+  Dext.Mongo.ChangeStreams,
+  Dext.Mongo.Filter;
 
 type
   /// <summary>
@@ -144,37 +145,8 @@ begin
 end;
 
 function TMemoryMongoStore.MatchesFilter(const ADocumentJson, AFilterJson: string): Boolean;
-var
-  Doc: TJSONObject;
-  Filter: TJSONObject;
-  Pair: TJSONPair;
-  DocValue: TJSONValue;
 begin
-  if (AFilterJson = '') or (AFilterJson = '{}') then
-    Exit(True);
-
-  Doc := TJSONObject.ParseJSONValue(ADocumentJson) as TJSONObject;
-  Filter := TJSONObject.ParseJSONValue(AFilterJson) as TJSONObject;
-  if (Doc = nil) or (Filter = nil) then
-  begin
-    Doc.Free;
-    Filter.Free;
-    Exit(False);
-  end;
-  try
-    for Pair in Filter do
-    begin
-      DocValue := Doc.Values[Pair.JsonString.Value];
-      if DocValue = nil then
-        Exit(False);
-      if DocValue.Value <> Pair.JsonValue.Value then
-        Exit(False);
-    end;
-    Result := True;
-  finally
-    Doc.Free;
-    Filter.Free;
-  end;
+  Result := TMongoFilterMatcher.Matches(ADocumentJson, AFilterJson);
 end;
 
 function TMemoryMongoStore.EnsureId(const ADocumentJson: string): string;
@@ -209,9 +181,11 @@ var
   Patch: TJSONObject;
   Pair: TJSONPair;
   Existing: TJSONPair;
+  PatchJson: string;
 begin
+  PatchJson := TMongoUpdateNormalizer.ToMergePatch(AUpdateJson);
   Doc := TJSONObject.ParseJSONValue(ADocumentJson) as TJSONObject;
-  Patch := TJSONObject.ParseJSONValue(AUpdateJson) as TJSONObject;
+  Patch := TJSONObject.ParseJSONValue(PatchJson) as TJSONObject;
   if (Doc = nil) or (Patch = nil) then
   begin
     Doc.Free;

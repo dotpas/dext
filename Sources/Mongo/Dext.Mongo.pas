@@ -21,6 +21,8 @@ interface
 uses
   Dext.Mongo.Attributes,
   Dext.Mongo.Client,
+  Dext.Mongo.Filter,
+  Dext.Mongo.Builders,
   Dext.Mongo.Aggregate,
   Dext.Mongo.ChangeStreams,
   Dext.Mongo.VectorSearch,
@@ -46,6 +48,20 @@ type
   TMongoMapper = Dext.Mongo.Client.TMongoMapper;
   // TMongoCollectionOf<T> — use Dext.Mongo.Client.TMongoCollectionOf<T>
   TMongoClient = Dext.Mongo.Client.TMongoClient;
+
+  TMongoFilterMatcher = Dext.Mongo.Filter.TMongoFilterMatcher;
+  TMongoUpdateNormalizer = Dext.Mongo.Filter.TMongoUpdateNormalizer;
+
+  TMongoFilterDefinition = Dext.Mongo.Builders.TMongoFilterDefinition;
+  TMongoProjectionDefinition = Dext.Mongo.Builders.TMongoProjectionDefinition;
+  TMongoSortDefinition = Dext.Mongo.Builders.TMongoSortDefinition;
+  TMongoUpdateDefinition = Dext.Mongo.Builders.TMongoUpdateDefinition;
+  TMongoExpressionRenderer = Dext.Mongo.Builders.TMongoExpressionRenderer;
+  TMongoElementNames = Dext.Mongo.Builders.TMongoElementNames;
+  TMongoPrototype = Dext.Mongo.Builders.TMongoPrototype;
+  TMongoFilter = Dext.Mongo.Builders.TMongoFilter;
+  // TMongoBuilders<T> / TMongoCollectionFluent<T> / TMongoFindFluent<T> —
+  // use Dext.Mongo.Builders (generic types are not re-exported here).
 
   TMongoAggregateRunner = Dext.Mongo.Aggregate.TMongoAggregateRunner;
   TMongoChangeOperation = Dext.Mongo.ChangeStreams.TMongoChangeOperation;
