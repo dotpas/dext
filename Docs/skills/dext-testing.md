@@ -202,6 +202,8 @@ Should(Name).StartWith('John').AndAlso.EndWith('Doe');
 // Numeric comparisons
 Should(Count).BeGreaterThan(0);
 Should(Count).BeLessThan(100);
+Should(Count).BeGreaterOrEqualTo(1);   // Integer, Int64 and Double
+Should(Total).BeLessOrEqualTo(Limit);
 
 // Collections
 Should(List).Contain(Item);
@@ -238,17 +240,16 @@ begin
 end;
 ```
 
-## `Assert` (Classic Style)
+## `Assert`
 
-The `Assert` helper from `Dext.Testing` also supports classic-style assertions:
+Dext has no classic `Assert.AreEqual` / `Assert.IsTrue` (those are DUnitX;
+DUnit uses `CheckEquals`). Write every comparison with `Should(...)`. The
+`Assert` record has only:
 
 ```pascal
-Assert.AreEqual(Expected, Actual);
-Assert.AreNotEqual(Expected, Actual);
-Assert.IsTrue(Condition);
-Assert.IsFalse(Condition);
-Assert.IsNil(Obj);
-Assert.IsNotNil(Obj);
+Assert.Fail('reason');                        // fail now
+Assert.Multiple(procedure begin ... end);     // report every failure of the block
+Assert.WillRaise(Action, EMyError, 'part');   // same as Should(Action).Throw
 ```
 
 ## Testing Entities with Child Collections
@@ -297,6 +298,76 @@ begin
   end;
 end;
 ```
+
+### Generated cases: `[Values]`, `[Range]`, `[Random]`, `[RandomText]`, `[RandomDate]`
+
+Put the values on the parameters and the runner generates every combination
+(the last parameter varies fastest). Each case is named after its values,
+e.g. `Discount_Is_Accepted(1250, 5)`.
+
+```pascal
+[Test]
+procedure Discount_Is_Accepted(
+  [Values(1250, 5000)] Amount: Integer;
+  [Range(0, 15, 5)] Percent: Integer);   // 2 x 4 = 8 cases
+```
+
+- `[Values(...)]`: up to 5 integers, 4 strings, 2 booleans, 2 or 3 doubles. Values are converted to the parameter type (`[Values(1, 2)]` works on a `Currency` parameter).
+- `[Range(Start, Stop, Step)]`: integers from `Start` to `Stop`.
+- `[Random(Min, Max, Count)]`: seeded from the test name, so the same values (and test names) come back in every run. Do not expect new values per run.
+- `[RandomText(MinLength, MaxLength, Count)]` on a string parameter, `[RandomDate('2026-01-01', '2026-12-31', Count)]` on a `TDateTime` parameter: seeded the same way; dates appear in test names as ISO.
+- A failing generated case is shrunk: the runner reruns it toward zero (integers), a shorter prefix (strings) or the first date, and the message ends with `Smallest failing case found: Name(args)` (event field `smallest_case`). Not with `[Timeout]`.
+- `[Combinatorial]` on the method is optional.
+- Every parameter needs a source; a parameter without one, a value that does not convert, or more than 10,000 combinations fail the test with the reason.
+- An `ITestContext` parameter is still injected and needs no values.
+
+### Fixture constructor
+
+The runner creates one fixture instance per class (via `TActivator`) and runs
+all its tests on it, so the fixture's parameterless constructor runs once.
+Use it only for what is valid for the whole class; per-test state belongs in
+`[Setup]`. A constructor that raises fails only that fixture.
+
+### Parallel fixtures
+
+```pascal
+[TestFixture] [Parallelizable]            // may run beside other fixtures
+TOrderTests = class ... end;
+
+[TestFixture] [Parallelizable('Database')] // never at the same time as another 'Database' fixture
+TOrderRepositoryTests = class ... end;
+
+RunTests(TTest.Configure.MaxParallelism(4).RegisterFixtures([...]));  // or -parallel:4
+```
+
+- Opt-in: without `MaxParallelism(N)` (N > 1) or without `[Parallelizable]`, fixtures run one at a time, as before. `[NonParallelizable]` forces serial.
+- One worker thread per fixture; the tests of a fixture still run one at a time on that thread, with its `[Setup]`/`[TearDown]`.
+- Parallel fixtures must not share unguarded state (globals, files, ports, databases): give them the same group or leave them serial.
+
+### DI in tests (`TTestServiceProvider`, `Dext.Testing.DI`)
+
+- Prefer the app's composition root: `Services := TDextServices.New; RegisterX(Services); Provider := TTestServiceProvider.Create(Services); Provider.Replace<IExternal>(Mock); Provider.Build;` then resolve through `Provider.CreateScope` and `TDextServices.GetRequiredServiceObject<T>` / `GetRequiredService<I>`.
+- Constructor selection is greedy (most parameters it can satisfy); `[ServiceConstructor]` forces one. `No satisfiable constructor found` means a dependency is not registered.
+- Lifetimes: two `CreateScope` calls; `Scoped` = same instance inside a scope, new in another; `Singleton` = same everywhere.
+- `Replace` adds the mock even if the interface was not registered; `AddMock`/`AddSingleton`/`AddTransient` build from scratch. Free the provider and clear mock fields in `[TearDown]`.
+
+### Memory leaks per test
+
+- `TTest.Configure.DetectMemoryLeaks` or `-leaks`: a passing test that leaves objects alive after `[TearDown]` fails with `ETestMemoryLeak` and the class names (`TFatura x 1`). Opt-in; off in a parallel run.
+- Left out: RTTI objects, RTL default comparers and encodings, Dext metadata caches, everything they point to, and blocks passed to `RegisterExpectedMemoryLeak`. Strings and buffers alone are not reported.
+- A cache filled on first use: `IgnoreMemoryLeaksOf([TMyCache])`, warm it up in `[BeforeAll]` (outside the check), or `[IgnoreMemoryLeaks]` on the test or fixture.
+- `[Setup]` objects must be freed in `[TearDown]`; a field the test fills and nobody frees is reported.
+- Known first-use objects are left out: the JSON node pool (emptied before each count), `TDextServices.DefaultProvider` (the first provider `TDextServices.BuildServiceProvider` builds), the `CancelAfter` timer, the RTL thread pool. Warm up in `[BeforeAll]`: `Prototype.Entity<T>` and the first FireDAC connection.
+- Own pool: `TMemoryLeakMonitor.AddPoolCleaner(Proc)`; object kept on purpose: `TMemoryLeakMonitor.AddCacheRoot(Func)`. `[IgnoreMemoryLeaks]` also removes the counting layer for that test (code that swaps the memory manager). `DEXT_LEAKS_DETAIL=1` lists every class.
+- Verified on Win32, Win64 and Linux64.
+
+### Stack traces on Linux64
+
+- Captured with `backtrace()` at raise time; named by `llvm-symbolizer` or `addr2line` from DWARF: `[ 3] Unit.TClass.Method (File.pas:28)`. Without a tool: `module + $offset`. `DEXT_SYMBOLIZER=<path>|off`.
+- Build tests with debug info and `$O-`; optimization inlines small routines and drops their frames. `Dext.Testing` emits a compile-time hint on Linux when `$O+`.
+- Build/run without PAServer: `Scripts/linux/Build-LinuxTests.ps1 -Project X.dpr -Sysroot <tar.gz|folder|docker> [-Run docker|wsl]`; the sysroot comes from `Scripts/linux/make-linux-sysroot.sh` run on any Linux.
+- Worker threads are not the main thread: no VCL; `TThread.Synchronize`/`Queue` from a test work (the runner serves them). COM is initialized on each worker.
+- Console output comes out one block per fixture; reports (JUnit, JSON, Sonar, TRX) keep the serial order.
 
 ## Native DUnitX, DUnit, DUnit2 and TestInsight Integration
 
@@ -377,6 +448,17 @@ dext test --html --output report.html  # HTML report
 
 Or via Delphi IDE: Run the test console project directly. The docked runner is the **Dext Test Explorer**.
 
+### Output for agents and CI
+
+Run the suite exe directly with `-no-wait`:
+
+- `-list` prints one `Unit.Class.Test` per line (each case its own line, e.g. `Unit.TFooTests.Sum(1, 10)`) and runs nothing; `-list:file.json` writes a JSON array. Filters apply. Code: `TTest.Configure.ListOnly`, `TTestRunner.ListTests(Filter)`.
+- `-test:Unit.Class.Test` runs one test (also `Class.Test` or `Unit.Class`); repeatable. Code: `FilterByTest`.
+- `-events:file.ndjson` streams one JSON object per line: `run_start`, `test_start`, `test` (`full_name`, `result` = passed/failed/skipped/timeout/error, `duration_ms`, `message`, `exception`, `stack`; `expected`/`actual` for a failed `Should(...).Be`; `smallest_case`), `run_complete` (`unstable` lists tests that both passed and failed); `run_error` if the run stops. A failed constructor/`[BeforeAll]`/`[AfterAll]` is a `test` event with `stage`. Code: `ExportToEvents`.
+- Each run writes its failures to `<exe>.failed.txt` (deleted when nothing failed); `-rerun-failed` runs only those. Code: `RerunFailed`, `FailedTestsFileName`.
+- `-repeat:N` (code: `RepeatEachTest(N)`) runs every test N times to find flaky ones; the summary and `run_complete.unstable` name them.
+- Exit codes: 0 passed, 1 a test failed, 2 no test ran (unless `-allow-empty`), 3 the run itself could not finish.
+
 ## Dext Test Explorer
 
 Install from source. We are still deciding whether to ship a prebuilt DLL: it is not digitally signed, and a development certificate has a cost. The steps are in `Docs/Book/08-testing/test-explorer.md` (Portuguese: `Docs/Book.pt-br/08-testes/test-explorer.md`).
@@ -385,6 +467,8 @@ Install from source. We are still deciding whether to ship a prebuilt DLL: it is
 - Delphi line coverage needs a detailed MAP and **Collect code coverage**. The tool is Delphi Code Coverage.
 - C++ line coverage is **Win64x only** (`bcc64x`). On any other `.cbproj` platform the Explorer hides the coverage checkbox, menu and tab, and the run log says Win32 and classic Win64 do not support code coverage.
 - Win64x compiler options that reach `bcc64x -cc1`: `-fprofile-instrument=clang -fcoverage-mapping`. Linker: `-lclang_rt.profile-x86_64`. After the run the Explorer reads LCOV from LLVM 20 `llvm-cov`. RAD Studio does not ship `llvm-cov`. Do not use `-fprofile-instr-generate` on the MSBuild `-cc1` line. Set `DEXT_LLVM_BIN` when LLVM 20 is not under `C:\Program Files\LLVM\bin`; major 18 is rejected.
+- A failed fixture constructor or `[BeforeAll]` shows each test of that fixture as an error with the stage message.
+- Parallel (`-parallel:N` in Custom Command Line Parameters, or `MaxParallelism` in the host): results arrive in completion order; debug without it.
 - Console tab filter: All / Errors / Analytics. Coverage % uses a compact block bar.
 - Do not wrap a C++ exe with Delphi Code Coverage. The C++ map has no line table. Do not embed a profiler for classic Win32 or Win64. An integrated profiler is only an idea.
 - This is not an Embarcadero feature. Do not describe the C++ expert as finished support.

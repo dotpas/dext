@@ -230,6 +230,8 @@ type
     destructor Destroy; override;
     procedure Schedule(const AState: ICancellationState; ADelayMs: Cardinal;
       AGeneration: Integer);
+    /// <summary>Drops every pending entry of the state.</summary>
+    procedure Unschedule(const AState: ICancellationState);
     procedure Shutdown;
   end;
 
@@ -463,7 +465,16 @@ begin
   except
     // A destructor must not raise; callback errors are lost on purpose here.
   end;
-  // FState stays alive while any token or pending timer still refers to it.
+  // A pending CancelAfter of this source has nothing left to cancel: drop
+  // it, so the timer does not keep the state alive until it is due.
+  GTimerLock.Enter;
+  try
+    if GTimer <> nil then
+      GTimer.Unschedule(FState);
+  finally
+    GTimerLock.Leave;
+  end;
+  // FState stays alive while any token still refers to it.
   inherited;
 end;
 
@@ -513,6 +524,14 @@ var
   LGeneration: Integer;
 begin
   LGeneration := FState.NextGeneration;
+  // The earlier CancelAfter is replaced: its entry would only be skipped
+  GTimerLock.Enter;
+  try
+    if GTimer <> nil then
+      GTimer.Unschedule(FState);
+  finally
+    GTimerLock.Leave;
+  end;
   if AMilliseconds = 0 then
     FState.Cancel
   else
@@ -571,6 +590,20 @@ begin
     FLock.Leave;
   end;
   FWake.SetEvent;
+end;
+
+procedure TCancellationTimer.Unschedule(const AState: ICancellationState);
+var
+  I: Integer;
+begin
+  FLock.Enter;
+  try
+    for I := FEntries.Count - 1 downto 0 do
+      if FEntries[I].State = AState then
+        FEntries.Delete(I);
+  finally
+    FLock.Leave;
+  end;
 end;
 
 procedure TCancellationTimer.Execute;

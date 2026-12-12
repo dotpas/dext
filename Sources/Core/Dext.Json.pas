@@ -1585,6 +1585,9 @@ begin
     TypeFields := nil;
 
   Holder := TSerializationPlanHolder.Create;
+  // A member the plan refuses (two format attributes, say) raises while the
+  // plan is built: the holder is not in the cache yet and must not leak
+  try
   Holder.TypeInfo := AType;
   Holder.CaseStyle := Style;
   SetLength(Holder.Plan.Items, Length(Props));
@@ -1814,6 +1817,10 @@ begin
 
   Holder.Plan.Count := ItemCount;
   SetLength(Holder.Plan.Items, ItemCount);
+  except
+    Holder.Free;
+    raise;
+  end;
 
   // Store in cache
   Lock.Enter;
@@ -1894,6 +1901,8 @@ begin
   Fields := RttiType.GetFields;
 
   Holder := TRecordPlanHolder.Create;
+  // A field the plan refuses raises while the plan is built: free the holder
+  try
   SetLength(Holder.Plan.Items, Length(Fields));
   ItemCount := 0;
 
@@ -2029,6 +2038,10 @@ begin
 
   Holder.Plan.Count := ItemCount;
   SetLength(Holder.Plan.Items, ItemCount);
+  except
+    Holder.Free;
+    raise;
+  end;
 
   // Store in cache
   Lock.Enter;
@@ -2589,6 +2602,10 @@ begin
   if Instance = nil then
     Exit;
 
+  // The plan is built inside the try: a class the plan refuses (two format
+  // attributes on a member, say) raises, and the instance created above is
+  // freed by the except below
+  try
   RttiType := TReflection.GetMetadata(AType).RttiType;
   TypePlan := TDextTypeModel.GetPlan(AType);
   if TypePlan <> nil then
@@ -2599,7 +2616,6 @@ begin
   // plan knows it.
   PublishedOnly := (AType <> nil) and (AType^.Kind = tkClass) and
     GetOrBuildPlan(AType)^.PublishedOnly;
-  try
     for Prop in RttiType.GetProperties do
     begin
       if (Prop.Visibility <> mvPublic) and (Prop.Visibility <> mvPublished) then

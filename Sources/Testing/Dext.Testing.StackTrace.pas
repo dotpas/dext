@@ -114,13 +114,19 @@ uses
   System.JSON;
 
 const
-  NoisyFrameTokens: array[0..5] of string = (
+  NoisyFrameTokens: array[0..9] of string = (
     'System.SysUtils',
     'System.Rtti',
     'Dext.Testing.Runner',
     'Dext.Testing.Attributes',
     'Dext.MM',
-    'FastMM'
+    'FastMM',
+    // The RTL routines that raise the exception, named on Linux
+    'System._RaiseExcept',
+    'System._RaiseAtExcept',
+    'System._InternalRaise',
+    // The RTTI invoke stub between the runner and the test method on Linux
+    'load_frame'
   );
 
 { Helpers }

@@ -74,6 +74,119 @@ type
   end;
 ```
 
+### Generated cases
+
+When the question is a combination of values rather than a table of rows, put
+`[Values]`, `[Range]` or `[Random]` on the parameters. The runner generates
+every combination and names each case after its values:
+
+```pascal
+[Test]
+procedure Discount_Is_Accepted(
+  [Values(1250, 5000)] Amount: Integer;
+  [Range(0, 15, 5)] Percent: Integer);   // 8 cases: (1250, 0) ... (5000, 15)
+```
+
+`[Random(Min, Max, Count)]` is seeded from the test name, so the same values
+come back in every run. `[RandomText(MinLength, MaxLength, Count)]` does the same
+for a string parameter (letters, digits, spaces, accented letters, quotes and
+separators), and `[RandomDate('2026-01-01', '2026-12-31', Count)]` for a
+`TDateTime` parameter; a date goes into the test name in ISO format.
+`[Combinatorial]` is optional.
+
+When a generated case fails, the runner looks for a smaller case that also
+fails: an integer toward zero (or the nearest bound), a string toward a
+shorter prefix, a date toward the first one. The message ends with
+`Smallest failing case found: Discount_Is_Accepted(100, 0)`, and the `test`
+event carries it as `smallest_case`. Each attempt runs `[Setup]`, the test and
+`[TearDown]`; a test with `[Timeout]` is not shrunk.
+
+> [!NOTE]
+> The runner creates one instance per fixture class and runs all its tests on
+> it. The fixture's own parameterless constructor runs once; per-test state
+> belongs in `[Setup]`. A constructor that raises fails only that fixture.
+
+### Parallel fixtures
+
+Mark a fixture `[Parallelizable]` and allow more than one at a time with
+`TTest.Configure.MaxParallelism(4)` (or `-parallel:4`). Each fixture runs on a
+worker thread; its own tests still run one at a time. Fixtures that share a
+resource take the same group, `[Parallelizable('Database')]`, and never
+overlap. Without the attribute a fixture runs alone, as before. Reports keep
+the order of a serial run.
+
+### Memory leaks per test
+
+`TTest.Configure.DetectMemoryLeaks` (or `-leaks`) fails a test that passes but
+leaves objects alive after `[TearDown]`. The message names their classes:
+`Memory leak: 1 object(s) created by the test were not freed after [TearDown]:
+TFatura x 1`. A thin layer over the memory manager in use (the RTL one, FastMM5
+or mimalloc) records the blocks allocated between `[Setup]` and `[TearDown]`; it
+has no dependency and no allocation stack.
+
+A cache filled on first use is not a leak: RTTI objects, the RTL default
+comparers and encodings, and Dext's metadata caches are left out, with every
+block they point to. For your own cache, `IgnoreMemoryLeaksOf([TMyCache])`. A
+cache whose container existed before the test is not visible that way; warm it
+up in `[BeforeAll]`, which runs outside the check, or mark the test or fixture
+`[IgnoreMemoryLeaks]`. A block the code registers with
+`RegisterExpectedMemoryLeak` is left out too. Strings and buffers alone are not
+reported: a leaked string hangs on a leaked object, and the object is reported.
+
+Dext's own first-use objects are known to the check: the JSON node pool is
+emptied before each count, the first provider `TDextServices.BuildServiceProvider`
+keeps as `TDextServices.DefaultProvider` is left out with what it reaches, and so
+are the `CancelAfter` timer thread and the RTL thread pool behind `TTask`. Two
+more are yours to warm up in `[BeforeAll]`: `Prototype.Entity<T>`, which keeps one
+prototype per class, and the FireDAC driver of the first connection. A pool of
+your own: `TMemoryLeakMonitor.AddPoolCleaner` (emptied before each count); an
+object the process keeps on purpose: `TMemoryLeakMonitor.AddCacheRoot`.
+`[IgnoreMemoryLeaks]` also takes the counting layer out of the memory manager
+chain for that test, for code that installs a manager of its own. With
+`DEXT_LEAKS_DETAIL=1` the message names every class, not the first six.
+
+The check is off in a parallel run, where one test's blocks would mix with the
+others'. Verified on Win32, Win64 and Linux64.
+
+### Stack traces on Linux
+
+On Linux64 the failure shows the same frames as on Windows,
+`[ 3] Billing.TInvoice.Settle (Billing.pas:28)`. The stack is captured with
+`backtrace()` when the exception is raised, and `llvm-symbolizer` or `addr2line`
+(binutils) reads the DWARF debug information to name each frame. Build the test
+project with debug information and without optimization (Debug, `$O-`): an
+optimized build folds small routines into their callers, and their frames
+disappear; `Dext.Testing` emits a compile-time hint on Linux when `$O+` is on.
+`Scripts/linux/Build-LinuxTests.ps1` builds a test project for Linux64 without
+PAServer and can run it in Docker or WSL (see `Scripts/linux/README.md`).
+Without either tool a frame shows as `module + $offset`.
+`DEXT_SYMBOLIZER` names the tool, or turns symbolization off with `off`. Unit
+names come from the demangled symbols, so `Dext.Testing.Runner` keeps its case
+but `System.SysUtils` shows as `System.Sysutils`.
+
+### Dependency injection in tests
+
+`TTestServiceProvider` (`Dext.Testing.DI`) is a container for tests. Start
+from the registration the application uses, swap only the external boundary,
+and resolve the service the way the application does:
+
+```pascal
+Services := TDextServices.New;
+RegisterBilling(Services);                    // the app's composition root
+Provider := TTestServiceProvider.Create(Services);
+Provider.Replace<IPaymentGateway>(GatewayMock);
+Provider.Build;
+Scope := Provider.CreateScope;
+Service := TDextServices.GetRequiredServiceObject<TBillingService>(Scope.ServiceProvider);
+```
+
+The container picks the constructor with the most parameters it can satisfy,
+so the test exercises the graph the application builds. Two scopes check the
+lifetimes: a `Scoped` service is one instance per scope, a `Singleton` one
+instance for all. `AddMock`, `AddSingleton` and `AddTransient` build a container
+from scratch instead. A mock kept in a fixture field must be cleared in
+`[TearDown]`, or the leak check reports it.
+
 ## Quick Start
 
 ```pascal
@@ -276,6 +389,55 @@ Usage: `MyTestProject.exe [parameters]`
 | `-log` | | Creates a UTF-8 log file (`.log`) |
 | `-dashboard`| `-d` | Starts the local Web Dashboard (Dext.Sidecar) |
 | `-testinsight`| `-x` | Enables TestInsight communication |
+| `-parallel:N` | | Runs up to N `[Parallelizable]` fixtures at the same time |
+| `-list` | | Prints the tests the run would execute, one `Unit.Class.Test` per line, and runs none |
+| `-list:file.json` | | Writes the same list as a JSON array |
+| `-test:Name` | | Runs only this test (`Unit.Class.Test`, `Class.Test` or `Unit.Class`); repeatable |
+| `-events:file.ndjson` | | Writes one JSON object per line as the run goes |
+| `-rerun-failed` | | Runs only the tests that failed in the last run |
+| `-allow-empty` | | A run that executes no test ends with 0 instead of 2 |
+| `-leaks` | | Fails a test that leaves objects alive after `[TearDown]` |
+| `-repeat:N` | | Runs every test N times in a row and lists the ones that both passed and failed |
+
+### Output for agents and CI
+
+`-list` answers "what would run" without running anything: filters apply as in a
+run, and each `[TestCase]` or generated case is a line of its own, such as
+`Testes.Fatura.TFaturaTests.Soma(1, 10)`. In code: `TTest.Configure.ListOnly` or
+`TTestRunner.ListTests(Filter)`.
+
+`-events:file.ndjson` writes the run as it happens, one JSON object per line:
+`run_start` (`total`), `test_start`, `test` (`full_name`, `result` as `passed`,
+`failed`, `skipped`, `timeout` or `error`, `duration_ms`, `message`, `exception`,
+`stack`, `categories`; `expected` and `actual` when a `Should(...).Be(...)`
+comparison failed; `smallest_case` for a shrunk generated case), and
+`run_complete` (`total`, `passed`, `failed`, `skipped`, `duration_ms`,
+`succeeded`, and `unstable` when a test both passed and failed). The JSON report
+(`-json:`) carries `expected` and `actual` too. A fixture stage that failed (constructor,
+`[BeforeAll]`, `[AfterAll]`) arrives as a `test` event with `stage`. If the run
+itself stops, the last line is `run_error`. Each line reaches the file before the
+next test starts, so another process can follow it. In code:
+`TTest.Configure.ExportToEvents(FileName)`.
+
+Each run records its failures in `<exe>.failed.txt`, next to the executable, and
+deletes the file when nothing failed. `-rerun-failed` runs only those tests; with
+nothing recorded it runs nothing and ends with 0. When a test fails, the summary
+ends with the command to rerun the failures. The file reflects the last run only,
+including a partial run made with `-test:` or a filter.
+
+`-repeat:N` (in code, `TTest.Configure.RepeatEachTest(N)`) runs every test N
+times in a row, each run counted as a test of its own. A test that both passed and
+failed is listed at the end of the summary as unstable, and in `run_complete` as
+`unstable`: a flaky test found before it reaches the pipeline.
+
+Exit codes:
+
+| Code | Meaning |
+| :--- | :--- |
+| 0 | Every test that ran passed (also `-list` and an empty `-rerun-failed`) |
+| 1 | At least one test failed |
+| 2 | No test ran, and `-allow-empty` was not given |
+| 3 | The run itself could not finish (an exception outside the tests) |
 
 ### Dext CLI
 

@@ -123,7 +123,7 @@ $CommonSource = Join-Path $env:DEXT "Sources\Common"
 if ($UseSourcePath) {
     $ExtAST = Join-Path $env:DEXT "External\DelphiAST\Source"
     $ExtParser = Join-Path $ExtAST "SimpleParser"
-    $env:SEARCH_PATH = "$($env:OUTPUT_PATH);$FrameDCU;$FrameBin;$($env:DEXT)\Sources;$CommonSource;$($env:DEXT)\Sources\Dashboard;$($env:DEXT)\Sources\Web;$($env:DEXT)\Sources\Server;$($env:DEXT)\Apps\CLI\Commands;$ExtAST;$ExtParser"
+    $env:SEARCH_PATH = "$($env:OUTPUT_PATH);$FrameDCU;$FrameBin;$($env:DEXT)\Sources;$CommonSource;$($env:DEXT)\Sources\Dashboard;$($env:DEXT)\Sources\Web;$($env:DEXT)\Sources\Server;$($env:DEXT)\Apps\CLI\Commands;$($env:DEXT)\Sources\Testing\Design;$ExtAST;$ExtParser"
 } else {
     $env:SEARCH_PATH = "$CommonSource;$FrameDCU;$FrameBin"
 }

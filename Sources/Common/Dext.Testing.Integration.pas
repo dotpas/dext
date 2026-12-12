@@ -43,6 +43,14 @@ type
     StackTrace: string;
     CodeAddress: Pointer;
     Categories: TArray<string>;
+    /// <summary>The two values of a failed comparison (Should(X).Be(Y)),
+    /// when the assertion knew them; HasValues says so.</summary>
+    Expected: string;
+    Actual: string;
+    HasValues: Boolean;
+    /// <summary>For a generated case that failed: a smaller case that also
+    /// fails, as "(arg, arg)", or empty when none was found.</summary>
+    SmallestCase: string;
   end;
 
 type

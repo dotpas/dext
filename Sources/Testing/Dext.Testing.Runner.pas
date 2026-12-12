@@ -82,6 +82,24 @@ type
   end;
 
   /// <summary>
+  ///   One test as the run would execute it: a [TestCase] or generated case
+  ///   is an entry of its own. Returned by TTestRunner.ListTests.
+  /// </summary>
+  TTestListEntry = record
+    UnitName: string;
+    ClassName: string;
+    FixtureName: string;
+    TestName: string;
+    /// <summary>The test name with the case arguments, as the report shows it.</summary>
+    DisplayName: string;
+    Categories: TArray<string>;
+    IsExplicit: Boolean;
+    IgnoreReason: string;
+    /// <summary>Unit.Class.DisplayName: the name -test: and -rerun-failed take.</summary>
+    function FullName: string;
+  end;
+
+  /// <summary>
   ///   Event fired before each test runs.
   /// </summary>
   TTestStartEvent = procedure(const UnitName, Fixture, Test: string) of object;
@@ -137,6 +155,23 @@ type
     RunsOnPlatform: Boolean;
     NeedsContext: Boolean;
     HasTestCases: Boolean;
+    /// <summary>
+    ///   A parameter carries [Values], [Range] or [Random]: the runner
+    ///   generates the combinations of those values.
+    /// </summary>
+    HasGeneratedCases: Boolean;
+    /// <summary>
+    ///   Why the generated cases could not be built; the test is reported as
+    ///   failed with this message instead of being invoked.
+    /// </summary>
+    CaseError: string;
+    /// <summary>
+    ///   How many cases come from [TestCase] or [TestCaseSource]; the cases
+    ///   after them were generated, and only those are shrunk on a failure.
+    /// </summary>
+    ExplicitCaseCount: Integer;
+    /// <summary>[IgnoreMemoryLeaks] on the method.</summary>
+    IgnoreLeaks: Boolean;
   end;
 
   /// <summary>
@@ -154,6 +189,9 @@ type
     FAfterAllMethod: TRttiMethod;
     FTestMethods: IList<TRttiMethod>;
     FMeta: IDictionary<TRttiMethod, TTestMethodMeta>;
+    FParallelizable: Boolean;
+    FParallelGroup: string;
+    FIgnoreLeaks: Boolean;
   public
     constructor Create(ARttiType: TRttiType);
     destructor Destroy; override;
@@ -168,6 +206,12 @@ type
     property BeforeAllMethod: TRttiMethod read FBeforeAllMethod;
     property AfterAllMethod: TRttiMethod read FAfterAllMethod;
     property TestMethods: IList<TRttiMethod> read FTestMethods;
+    /// <summary>[Parallelizable] on the class: may run beside other fixtures.</summary>
+    property Parallelizable: Boolean read FParallelizable;
+    /// <summary>[IgnoreMemoryLeaks] on the class.</summary>
+    property IgnoreLeaks: Boolean read FIgnoreLeaks;
+    /// <summary>Fixtures of the same group never run at the same time.</summary>
+    property ParallelGroup: string read FParallelGroup;
   end;
 
   /// <summary>
@@ -208,6 +252,12 @@ type
   end;
 
   /// <summary>
+  ///   A test passed but left memory blocks allocated after [TearDown]
+  ///   (TTest.Configure.DetectMemoryLeaks or -leaks).
+  /// </summary>
+  ETestMemoryLeak = class(Exception);
+
+  /// <summary>
   ///   Main test runner that discovers and executes attribute-based tests.
   /// </summary>
   TTestRunner = class
@@ -224,6 +274,10 @@ type
     class var FDiscoveryMode: Boolean;
     class var FSelectedTests: TArray<string>;
     class var FAllowEmptyRun: Boolean;
+    class var FMaxParallelism: Integer;
+    class var FDetectLeaks: Boolean;
+    class var FLeakCheckActive: Boolean;
+    class var FRepeatRuns: Integer;
 
     // Assembly-level hooks (execute once for entire test suite)
     class var FAssemblyInitMethod: TRttiMethod;
@@ -260,11 +314,20 @@ type
       out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
     class procedure GetRunCases(Method: TRttiMethod; Meta: TTestMethodMeta;
       out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
+    class function AppendGeneratedCases(Method: TRttiMethod;
+      var Cases: TArray<TArray<TValue>>; var Names: TArray<string>): string;
+    class function CreateFixtureInstance(Fixture: TTestFixtureInfo): TObject;
     class procedure ExecuteFixture(Fixture: TTestFixtureInfo);
+    class procedure ExecuteFixtures;
+    class procedure ExecuteParallel(const Fixtures: IList<TTestFixtureInfo>;
+      const Results: IDictionary<TTestFixtureInfo, IList<TTestInfo>>);
+    class procedure AddResult(const Info: TTestInfo);
+    class function ShrinkFailingCase(Fixture: TTestFixtureInfo; Method: TRttiMethod;
+      Meta: TTestMethodMeta; Instance: TObject; const Values: TArray<TValue>): string;
     class procedure ExecuteTest(Fixture: TTestFixtureInfo;
       Method: TRttiMethod; Meta: TTestMethodMeta; Instance: TObject;
       const TestCaseValues: TArray<TValue>;
-      const TestCaseDisplayName: string);
+      const TestCaseDisplayName: string; CaseIndex: Integer = -1);
     class procedure PrintTestResult(const Info: TTestInfo);
     class procedure PrintSummary;
     class procedure PrintResultChar(Result: TTestResult);
@@ -319,12 +382,64 @@ type
     class function Summary: TTestSummary;
 
     /// <summary>
+    ///   The results of the last run, in the order the reports list them.
+    ///   Includes the fixture stages that failed (Constructor, BeforeAll,
+    ///   AfterAll), which have no CodeAddress.
+    /// </summary>
+    class function TestResults: TArray<TTestInfo>;
+
+    /// <summary>
+    ///   The tests a run with this filter would execute, without running any
+    ///   of them: no fixture is created and no hook runs. Each [TestCase] and
+    ///   generated case is an entry. Tests selected with SetSelectedTests are
+    ///   honoured, as in a run. Command line: -list and -list:file.json.
+    /// </summary>
+    class function ListTests(const AFilter: TTestFilter): TArray<TTestListEntry>;
+
+    /// <summary>The filter of the current (or last) run.</summary>
+    class function ActiveFilter: TTestFilter;
+
+    /// <summary>
     ///   True when no test failed and at least one test ran. A run that
     ///   executes zero tests (non-public [Test] methods, a filter that matches
     ///   nothing) is a failure unless SetAllowEmptyRun(True) was called.
     /// </summary>
     class function Succeeded: Boolean;
     class procedure SetAllowEmptyRun(AValue: Boolean);
+
+    /// <summary>
+    ///   How many [Parallelizable] fixtures may run at the same time, each on
+    ///   a worker thread. 0 or 1 runs every fixture on the calling thread, one
+    ///   at a time, as before. Fixtures without [Parallelizable] always run
+    ///   one at a time. Command line: -parallel:N.
+    /// </summary>
+    class procedure SetMaxParallelism(AValue: Integer);
+
+    /// <summary>
+    ///   Fails a test that passes but leaves memory blocks allocated after
+    ///   [TearDown]. The runner counts the blocks of the memory manager in use
+    ///   before [Setup] and after [TearDown]; [IgnoreMemoryLeaks] on a test or
+    ///   fixture leaves it out. Off in a parallel run, where the count of one
+    ///   test would include the others. Command line: -leaks.
+    /// </summary>
+    class procedure SetDetectMemoryLeaks(AValue: Boolean);
+    class function DetectMemoryLeaks: Boolean;
+    class function MaxParallelism: Integer;
+
+    /// <summary>
+    ///   Runs every test N times in a row (on top of its own [Repeat]), to
+    ///   find tests that pass and fail without a change in the code. Each run
+    ///   is reported as a test of its own; the summary lists the tests that
+    ///   had both results. 0 or 1 runs once. Command line: -repeat:N.
+    /// </summary>
+    class procedure SetRepeatRuns(AValue: Integer);
+    class function RepeatRuns: Integer;
+
+    /// <summary>
+    ///   The tests (Unit.Class.Name) of the last run that both passed and
+    ///   failed: unstable under -repeat:N or [Repeat].
+    /// </summary>
+    class function UnstableTests: TArray<string>;
 
     /// <summary>
     ///   Sets verbose output mode.
@@ -466,8 +581,90 @@ uses
   Dext.Logging.Global,
   Dext.Testing.Report,
   Dext.Testing.StackTrace,
+  Dext.Testing.Memory,
+  System.SyncObjs,
+  System.Generics.Collections,
   Dext.Core.Reflection,
+  Dext.Core.Activator,
+  Dext.Core.Json.NextGen,
+  Dext.DI.Interfaces,
+  System.Math,
   Dext.Utils;
+
+// ---------------------------------------------------------------------------
+// Output and events in a parallel run
+// ---------------------------------------------------------------------------
+// A worker thread writes its fixture's console output to a buffer, printed as
+// one block when the fixture ends, so the output of two fixtures never mixes.
+// Listener and event calls go through GEventLock: a listener never sees two
+// calls at once.
+
+type
+  TOutputSegment = record
+    Text: string;
+    Color: Integer; // -1 plain text, -2 line break, otherwise a console color
+  end;
+
+  TOutputBuffer = class
+  public
+    Segments: System.Generics.Collections.TList<TOutputSegment>;
+    constructor Create;
+    destructor Destroy; override;
+    procedure Add(const AText: string; AColor: Integer);
+  end;
+
+threadvar
+  GOutputBuffer: TOutputBuffer;
+  // In a parallel run, the results of the fixture this thread is running
+  GFixtureResults: IList<TTestInfo>;
+
+var
+  GEventLock: TCriticalSection;
+  GOutputLock: TCriticalSection;
+
+constructor TOutputBuffer.Create;
+begin
+  inherited Create;
+  Segments := System.Generics.Collections.TList<TOutputSegment>.Create;
+end;
+
+destructor TOutputBuffer.Destroy;
+begin
+  Segments.Free;
+  inherited;
+end;
+
+procedure TOutputBuffer.Add(const AText: string; AColor: Integer);
+var
+  Segment: TOutputSegment;
+begin
+  Segment.Text := AText;
+  Segment.Color := AColor;
+  Segments.Add(Segment);
+end;
+
+procedure RunnerWrite(const S: string);
+begin
+  if GOutputBuffer <> nil then
+    GOutputBuffer.Add(S, -1)
+  else
+    SafeWrite(S);
+end;
+
+procedure RunnerWriteLn(const S: string = '');
+begin
+  if GOutputBuffer <> nil then
+  begin
+    if S <> '' then
+      GOutputBuffer.Add(S, -1);
+    GOutputBuffer.Add('', -2);
+  end
+  else if S = '' then
+    SafeWriteLn
+  else
+    SafeWriteLn(S);
+end;
+
 
 const
   CONSOLE_COLOR_GREEN = 10;
@@ -496,6 +693,8 @@ const
 ///   Lifecycle methods may be declared as class procedures; RTTI then needs
 ///   the class, not the instance, or it raises "Invalid class typecast".
 /// </summary>
+procedure RegisterPoolCleaners; forward;
+
 procedure InvokeLifecycle(Method: TRttiMethod; Instance: TObject; FixtureClass: TClass);
 begin
   if Method.IsClassMethod or Method.IsStatic then
@@ -519,8 +718,9 @@ type
     destructor Destroy; override;
   end;
 
-var
-  // Set when a timed-out test thread could not be stopped and still uses the fixture
+threadvar
+  // Set when a timed-out test thread could not be stopped and still uses the
+  // fixture. Per thread: in a parallel run each worker runs its own fixture.
   GFixtureInstanceAbandoned: Boolean;
 
 constructor TTestBodyThread.Create(const ABody: TProc);
@@ -726,6 +926,13 @@ begin
   TotalDuration := TTimeSpan.Zero;
 end;
 
+{ TTestListEntry }
+
+function TTestListEntry.FullName: string;
+begin
+  Result := UnitName + '.' + ClassName + '.' + DisplayName;
+end;
+
 { TTestFilter }
 
 function TTestFilter.Matches(const AUnitName, AClassName, AFixtureName, ATestName: string;
@@ -836,7 +1043,7 @@ procedure TTestContext.WriteLine(const Msg: string);
 begin
   FOutput.AppendLine(Msg);
   // Also write to console in verbose mode
-  SafeWriteLn('      📝 ' + Msg);
+  RunnerWriteLn('      📝 ' + Msg);
 end;
 
 procedure TTestContext.WriteLine(const Fmt: string; const Args: array of const);
@@ -847,7 +1054,7 @@ end;
 procedure TTestContext.AttachFile(const FilePath: string);
 begin
   FAttachedFiles.Add(FilePath);
-  SafeWriteLn('      📎 Attached: ' + FilePath);
+  RunnerWriteLn('      📎 Attached: ' + FilePath);
 end;
 
 function TTestContext.GetOutput: string;
@@ -877,11 +1084,19 @@ begin
   for Attr in ARttiType.GetAttributes do
   begin
     if Attr is TestFixtureAttribute then
+      FDescription := TestFixtureAttribute(Attr).Description
+    else if Attr is ParallelizableAttribute then
     begin
-      FDescription := TestFixtureAttribute(Attr).Description;
-      Break;
-    end;
+      FParallelizable := True;
+      FParallelGroup := ParallelizableAttribute(Attr).Group;
+    end
+    else if Attr is IgnoreMemoryLeaksAttribute then
+      FIgnoreLeaks := IgnoreMemoryLeaksAttribute(Attr).Ignore;
   end;
+  // [NonParallelizable] wins, whatever the order of the attributes
+  for Attr in ARttiType.GetAttributes do
+    if Attr is NonParallelizableAttribute then
+      FParallelizable := False;
 end;
 
 destructor TTestFixtureInfo.Destroy;
@@ -1046,7 +1261,7 @@ begin
 
   if FVerbosity > ovSilent then
   begin
-    SafeWriteLn;
+    RunnerWriteLn;
     TTestConsole.WriteInfo('🌐 [AssemblyInitialize] Running global setup...');
   end;
 
@@ -1067,7 +1282,7 @@ begin
     end;
 
     if FVerbosity > ovSilent then
-      SafeWriteLn('    ✅ Global setup complete.');
+      RunnerWriteLn('    ✅ Global setup complete.');
   except
     on E: Exception do
     begin
@@ -1086,7 +1301,7 @@ begin
 
   if FVerbosity > ovSilent then
   begin
-    SafeWriteLn;
+    RunnerWriteLn;
     TTestConsole.WriteInfo('🌐 [AssemblyCleanup] Running global cleanup...');
   end;
 
@@ -1106,7 +1321,7 @@ begin
     end;
 
     if FVerbosity > ovSilent then
-      SafeWriteLn('    ✅ Global cleanup complete.');
+      RunnerWriteLn('    ✅ Global cleanup complete.');
   except
     on E: Exception do
       TTestConsole.WriteFail('    ⚠️ [AssemblyCleanup] failed: ' + E.Message);
@@ -1182,6 +1397,7 @@ var
   Cats: IList<string>;
   Name: string;
   Param: TRttiParameter;
+  ParamAttr: TCustomAttribute;
 begin
   Result := TTestMethodMeta.Create;
   Result.RepeatCount := 1;
@@ -1219,7 +1435,9 @@ begin
     else if Attr is PlatformAttribute then
       Result.RunsOnPlatform := PlatformAttribute(Attr).ShouldRun
     else if (Attr is TestCaseAttribute) or (Attr is TestCaseSourceAttribute) then
-      Result.HasTestCases := True;
+      Result.HasTestCases := True
+    else if Attr is IgnoreMemoryLeaksAttribute then
+      Result.IgnoreLeaks := IgnoreMemoryLeaksAttribute(Attr).Ignore;
   end;
   for Name in FixtureCategories do
     if not Cats.Contains(Name) then
@@ -1234,6 +1452,17 @@ begin
       Result.NeedsContext := True;
       Break;
     end;
+
+  // [Values], [Range] and [Random] on a parameter generate the cases
+  for Param in Method.GetParameters do
+    for ParamAttr in Param.GetAttributes do
+      if (ParamAttr is ValuesAttribute) or (ParamAttr is RangeAttribute) or
+         (ParamAttr is RandomAttribute) or (ParamAttr is RandomTextAttribute) or
+         (ParamAttr is RandomDateAttribute) then
+      begin
+        Result.HasGeneratedCases := True;
+        Result.HasTestCases := True;
+      end;
 end;
 
 class procedure TTestRunner.GetTestCasesAndNames(Method: TRttiMethod;
@@ -1313,13 +1542,177 @@ class procedure TTestRunner.GetRunCases(Method: TRttiMethod; Meta: TTestMethodMe
   out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
 begin
   if Meta.HasTestCases then
-    GetTestCasesAndNames(Method, Cases, Names)
+  begin
+    GetTestCasesAndNames(Method, Cases, Names);
+    Meta.ExplicitCaseCount := Length(Cases);
+    if Meta.HasGeneratedCases then
+    begin
+      Meta.CaseError := AppendGeneratedCases(Method, Cases, Names);
+      if Meta.CaseError <> '' then
+      begin
+        // One run without arguments; ExecuteTest reports the error
+        Cases := Cases + [nil];
+        Names := Names + [''];
+      end;
+    end;
+  end
   else
   begin
     // Parameterless test: one run with no arguments and no suffix
     SetLength(Cases, 1);
     SetLength(Names, 1);
   end;
+end;
+
+const
+  // Above this, a combinatorial test is almost always a mistake in the ranges
+  MaxGeneratedCases = 10000;
+
+{$IFOPT Q+}{$DEFINE DEXT_SEED_Q}{$Q-}{$ENDIF}
+{$IFOPT R+}{$DEFINE DEXT_SEED_R}{$R-}{$ENDIF}
+function StableSeed(const AText: string): Cardinal;
+var
+  C: Char;
+begin
+  // FNV-1a: the same method gets the same [Random] values in every run, so
+  // the test names stay stable for filters, the Test Explorer and the history
+  Result := 2166136261;
+  for C in AText do
+    Result := (Result xor Ord(C)) * 16777619;
+end;
+{$IFDEF DEXT_SEED_Q}{$Q+}{$UNDEF DEXT_SEED_Q}{$ENDIF}
+{$IFDEF DEXT_SEED_R}{$R+}{$UNDEF DEXT_SEED_R}{$ENDIF}
+
+/// <summary>
+///   A generated value as it goes into the test name. Dates in ISO format,
+///   so the name does not depend on the machine's locale.
+/// </summary>
+function CaseValueText(const Value: TValue): string;
+begin
+  if (Value.TypeInfo = TypeInfo(TDateTime)) or (Value.TypeInfo = TypeInfo(TDate)) then
+    Result := FormatDateTime('yyyy"-"mm"-"dd', Value.AsType<TDateTime>)
+  else
+    Result := Value.ToString;
+end;
+
+class function TTestRunner.AppendGeneratedCases(Method: TRttiMethod;
+  var Cases: TArray<TArray<TValue>>; var Names: TArray<string>): string;
+var
+  Params: TArray<TRttiParameter>;
+  Lists: TArray<TArray<TValue>>;
+  Vals: TArray<TValue>;
+  Param: TRttiParameter;
+  Attr: TCustomAttribute;
+  N, V: Integer;
+  Converted: TValue;
+  Total: Int64;
+  Index: TArray<Integer>;
+  Combo: TArray<TValue>;
+  I, P: Integer;
+  Name: string;
+  Text: string;
+  Date: TDateTime;
+begin
+  Result := '';
+  Params := Method.GetParameters;
+  Lists := nil;
+  for Param in Params do
+  begin
+    // The ITestContext parameter is injected, not generated
+    if (Param.ParamType <> nil) and (Param.ParamType.TypeKind = tkInterface) and
+       (Param.ParamType.Name = 'ITestContext') then
+      Continue;
+
+    Vals := nil;
+    for Attr in Param.GetAttributes do
+      if Attr is ValuesAttribute then
+        Vals := Vals + ValuesAttribute(Attr).Values
+      else if Attr is RangeAttribute then
+      begin
+        for N in RangeAttribute(Attr).GetValues do
+          Vals := Vals + [TValue.From<Integer>(N)];
+      end
+      else if Attr is RandomAttribute then
+      begin
+        for N in RandomAttribute(Attr).GetValues(
+          StableSeed(Method.Parent.Name + '.' + Method.Name + '.' + Param.Name)) do
+          Vals := Vals + [TValue.From<Integer>(N)];
+      end
+      else if Attr is RandomTextAttribute then
+      begin
+        for Text in RandomTextAttribute(Attr).GetValues(
+          StableSeed(Method.Parent.Name + '.' + Method.Name + '.' + Param.Name)) do
+          Vals := Vals + [TValue.From<string>(Text)];
+      end
+      else if Attr is RandomDateAttribute then
+      begin
+        for Date in RandomDateAttribute(Attr).GetValues(
+          StableSeed(Method.Parent.Name + '.' + Method.Name + '.' + Param.Name)) do
+          Vals := Vals + [TValue.From<TDateTime>(Date)];
+      end;
+
+    if Length(Vals) = 0 then
+      Exit(Format('Parameter "%s" of %s has no [Values], [Range], [Random], ' +
+        '[RandomText] or [RandomDate]; ' +
+        'in a generated test every parameter needs one', [Param.Name, Method.Name]));
+
+    for V := 0 to High(Vals) do
+    begin
+      if (Param.ParamType = nil) or not Vals[V].TryCast(Param.ParamType.Handle, Converted) then
+        Exit(Format('Value %s does not convert to the type of parameter "%s" of %s',
+          [Vals[V].ToString, Param.Name, Method.Name]));
+      Vals[V] := Converted;
+    end;
+    Lists := Lists + [Vals];
+  end;
+
+  if Length(Lists) = 0 then
+    Exit;
+
+  Total := 1;
+  for Vals in Lists do
+  begin
+    Total := Total * Length(Vals);
+    if Total > MaxGeneratedCases then
+      Exit(Format('%s generates more than %d cases; reduce the [Values], [Range] or [Random] of its parameters',
+        [Method.Name, MaxGeneratedCases]));
+  end;
+
+  // Every combination, the last parameter varying fastest (as NUnit does)
+  SetLength(Index, Length(Lists));
+  for I := 0 to Total - 1 do
+  begin
+    Combo := nil;
+    SetLength(Combo, Length(Lists));
+    Name := '';
+    for P := 0 to High(Lists) do
+    begin
+      Combo[P] := Lists[P][Index[P]];
+      if Name <> '' then
+        Name := Name + ', ';
+      Name := Name + CaseValueText(Combo[P]);
+    end;
+    Cases := Cases + [Combo];
+    Names := Names + ['(' + Name + ')'];
+
+    P := High(Lists);
+    while P >= 0 do
+    begin
+      Inc(Index[P]);
+      if Index[P] < Length(Lists[P]) then
+        Break;
+      Index[P] := 0;
+      Dec(P);
+    end;
+  end;
+end;
+
+class function TTestRunner.CreateFixtureInstance(Fixture: TTestFixtureInfo): TObject;
+begin
+  // TClass.Create is TObject.Create, which is not virtual: the fixture's own
+  // constructor would never run. The activator calls the fixture's
+  // constructor through RTTI, the same way the container creates services.
+  Result := TActivator.CreateInstance(Fixture.FixtureClass, []);
 end;
 
 class function TTestRunner.GetTimeout(Method: TRttiMethod): Integer;
@@ -1351,6 +1744,8 @@ begin
   DiscoverAssemblyHooks;
 
   FSummary.Reset;
+  // Each run reports only its own tests
+  FTestResults := nil;
   FFilter := Default(TTestFilter);
   FFilter.IncludeExplicit := False;
 
@@ -1358,7 +1753,7 @@ begin
   NotifyRunStart(ActiveCount);
   TTestConsole.WriteHeader('DEXT TEST RUNNER');
   TTestConsole.WriteInfo(Format('Discovered %d fixtures with %d tests (Running %d)', [FixtureCount, TestCount, ActiveCount]));
-  SafeWriteLn;
+  RunnerWriteLn;
 
   // Execute global setup (if defined)
   ExecuteAssemblyInit;
@@ -1367,8 +1762,7 @@ begin
   Log.Initialize;
   Stopwatch := TStopwatch.StartNew;
   try
-    for Fixture in FFixtures do
-      ExecuteFixture(Fixture);
+    ExecuteFixtures;
   finally
     // Execute global cleanup (if defined) - always runs
     ExecuteAssemblyCleanup;
@@ -1398,6 +1792,8 @@ begin
   DiscoverAssemblyHooks;
 
   FSummary.Reset;
+  // Each run reports only its own tests
+  FTestResults := nil;
   FFilter := AFilter;
 
   ActiveCount := GetActiveTestCount;
@@ -1412,7 +1808,7 @@ begin
   if FVerbosity > ovSilent then
   begin
     TTestConsole.WriteHeader('Dext Test Runner (Filtered)');
-    SafeWriteLn;
+    RunnerWriteLn;
   end;
 
   // Execute global setup (if defined)
@@ -1422,8 +1818,7 @@ begin
   Log.Initialize;
   Stopwatch := TStopwatch.StartNew;
   try
-    for Fixture in FFixtures do
-      ExecuteFixture(Fixture);
+    ExecuteFixtures;
   finally
     // Execute global cleanup (if defined) - always runs
     ExecuteAssemblyCleanup;
@@ -1434,6 +1829,386 @@ begin
 
   PrintSummary;
   NotifyRunComplete(FSummary);
+end;
+
+type
+  /// <summary>
+  ///   Hands out the [Parallelizable] fixtures to the worker threads, one at a
+  ///   time, and never two fixtures of the same group at once.
+  /// </summary>
+  TFixtureScheduler = class
+  private
+    FLock: TCriticalSection;
+    FPending: IList<TTestFixtureInfo>;
+    FRunningGroups: TStringList;
+    FResults: IDictionary<TTestFixtureInfo, IList<TTestInfo>>;
+    FError: string;
+  public
+    constructor Create(const AFixtures: IList<TTestFixtureInfo>;
+      const AResults: IDictionary<TTestFixtureInfo, IList<TTestInfo>>);
+    destructor Destroy; override;
+    /// <summary>
+    ///   False when nothing is left. True with AFixture = nil when the fixtures
+    ///   left all belong to a group that is running: wait and ask again.
+    /// </summary>
+    function Next(out AFixture: TTestFixtureInfo): Boolean;
+    procedure Done(AFixture: TTestFixtureInfo; const AResults: IList<TTestInfo>);
+    procedure Fail(const AMessage: string);
+    property Error: string read FError;
+  end;
+
+  TFixtureWorker = class(TThread)
+  private
+    FScheduler: TFixtureScheduler;
+  protected
+    procedure Execute; override;
+  public
+    constructor Create(AScheduler: TFixtureScheduler);
+  end;
+
+constructor TFixtureScheduler.Create(const AFixtures: IList<TTestFixtureInfo>;
+  const AResults: IDictionary<TTestFixtureInfo, IList<TTestInfo>>);
+var
+  Fixture: TTestFixtureInfo;
+begin
+  inherited Create;
+  FLock := TCriticalSection.Create;
+  FPending := TCollections.CreateList<TTestFixtureInfo>;
+  for Fixture in AFixtures do
+    FPending.Add(Fixture);
+  FRunningGroups := TStringList.Create;
+  FResults := AResults;
+end;
+
+destructor TFixtureScheduler.Destroy;
+begin
+  FRunningGroups.Free;
+  FLock.Free;
+  inherited;
+end;
+
+function TFixtureScheduler.Next(out AFixture: TTestFixtureInfo): Boolean;
+var
+  I: Integer;
+begin
+  AFixture := nil;
+  FLock.Enter;
+  try
+    Result := FPending.Count > 0;
+    for I := 0 to FPending.Count - 1 do
+      if (FPending[I].ParallelGroup = '') or
+         (FRunningGroups.IndexOf(FPending[I].ParallelGroup) < 0) then
+      begin
+        AFixture := FPending[I];
+        FPending.RemoveAt(I);
+        if AFixture.ParallelGroup <> '' then
+          FRunningGroups.Add(AFixture.ParallelGroup);
+        Exit;
+      end;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TFixtureScheduler.Done(AFixture: TTestFixtureInfo; const AResults: IList<TTestInfo>);
+var
+  I: Integer;
+begin
+  FLock.Enter;
+  try
+    if AFixture.ParallelGroup <> '' then
+    begin
+      I := FRunningGroups.IndexOf(AFixture.ParallelGroup);
+      if I >= 0 then
+        FRunningGroups.Delete(I);
+    end;
+    FResults.AddOrSetValue(AFixture, AResults);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TFixtureScheduler.Fail(const AMessage: string);
+begin
+  FLock.Enter;
+  try
+    if FError = '' then
+      FError := AMessage;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+constructor TFixtureWorker.Create(AScheduler: TFixtureScheduler);
+begin
+  FScheduler := AScheduler;
+  inherited Create(False);
+  FreeOnTerminate := False;
+end;
+
+procedure FlushOutput(ABuffer: TOutputBuffer);
+var
+  Segment: TOutputSegment;
+begin
+  if (ABuffer = nil) or (ABuffer.Segments.Count = 0) then
+    Exit;
+  GOutputLock.Enter;
+  try
+    GOutputBuffer := nil;
+    for Segment in ABuffer.Segments do
+      case Segment.Color of
+        -1: SafeWrite(Segment.Text);
+        -2: SafeWriteLn;
+      else
+        TTestConsole.WriteColored(Segment.Text, Word(Segment.Color));
+      end;
+  finally
+    GOutputLock.Leave;
+  end;
+end;
+
+procedure TFixtureWorker.Execute;
+var
+  Fixture: TTestFixtureInfo;
+  Buffer: TOutputBuffer;
+begin
+  NameThreadForDebugging('Dext fixture worker');
+  {$IFDEF MSWINDOWS}
+  CoInitialize(nil);
+  try
+  {$ENDIF}
+    while FScheduler.Next(Fixture) do
+    begin
+      if Fixture = nil then
+      begin
+        Sleep(2);
+        Continue;
+      end;
+      Buffer := TOutputBuffer.Create;
+      GOutputBuffer := Buffer;
+      GFixtureResults := TCollections.CreateList<TTestInfo>;
+      try
+        try
+          TTestRunner.ExecuteFixture(Fixture);
+        except
+          // Not a test result (a listener or the runner itself): stop this
+          // worker; the others finish and the run reports the error
+          on E: Exception do
+          begin
+            FScheduler.Fail(E.ClassName + ': ' + E.Message);
+            FScheduler.Done(Fixture, GFixtureResults);
+            Exit;
+          end;
+        end;
+        FScheduler.Done(Fixture, GFixtureResults);
+      finally
+        GOutputBuffer := nil;
+        GFixtureResults := nil;
+        FlushOutput(Buffer);
+        Buffer.Free;
+      end;
+    end;
+  {$IFDEF MSWINDOWS}
+  finally
+    CoUninitialize;
+  end;
+  {$ENDIF}
+end;
+
+class procedure TTestRunner.AddResult(const Info: TTestInfo);
+begin
+  if GFixtureResults <> nil then
+  begin
+    GFixtureResults.Add(Info);
+    Exit;
+  end;
+  GEventLock.Enter;
+  try
+    if FTestResults = nil then
+      FTestResults := TCollections.CreateList<TTestInfo>;
+    FTestResults.Add(Info);
+  finally
+    GEventLock.Leave;
+  end;
+end;
+
+class procedure TTestRunner.ExecuteFixtures;
+var
+  Fixture: TTestFixtureInfo;
+  Parallel: IList<TTestFixtureInfo>;
+  Results: IDictionary<TTestFixtureInfo, IList<TTestInfo>>;
+  FixtureResults: IList<TTestInfo>;
+  Info: TTestInfo;
+begin
+  Parallel := TCollections.CreateList<TTestFixtureInfo>;
+  if (FMaxParallelism > 1) and not FDiscoveryMode then
+    for Fixture in FFixtures do
+      if Fixture.Parallelizable then
+        Parallel.Add(Fixture);
+
+  // The serial run, exactly as before
+  if Parallel.Count < 2 then
+  begin
+    FLeakCheckActive := FDetectLeaks and not FDiscoveryMode;
+    if FLeakCheckActive then
+    begin
+      RegisterPoolCleaners;
+      TMemoryLeakMonitor.Install;
+    end;
+    try
+      for Fixture in FFixtures do
+        ExecuteFixture(Fixture);
+    finally
+      if FLeakCheckActive then
+        TMemoryLeakMonitor.Uninstall;
+      FLeakCheckActive := False;
+    end;
+    Exit;
+  end;
+
+  // The block count is global: in parallel, one test would be charged with
+  // the blocks of the others
+  if FDetectLeaks then
+    RunnerWriteLn('Memory leak detection is off in a parallel run (-parallel:N).');
+
+  // Each fixture keeps its own results, merged afterwards in the serial
+  // order, so the reports list the tests as a serial run does
+  Results := TCollections.CreateDictionary<TTestFixtureInfo, IList<TTestInfo>>;
+  for Fixture in FFixtures do
+    if not Fixture.Parallelizable then
+    begin
+      GFixtureResults := TCollections.CreateList<TTestInfo>;
+      try
+        ExecuteFixture(Fixture);
+        Results.AddOrSetValue(Fixture, GFixtureResults);
+      finally
+        GFixtureResults := nil;
+      end;
+    end;
+
+  ExecuteParallel(Parallel, Results);
+
+  if FTestResults = nil then
+    FTestResults := TCollections.CreateList<TTestInfo>;
+  for Fixture in FFixtures do
+    if Results.TryGetValue(Fixture, FixtureResults) then
+      for Info in FixtureResults do
+        FTestResults.Add(Info);
+end;
+
+class procedure TTestRunner.ExecuteParallel(const Fixtures: IList<TTestFixtureInfo>;
+  const Results: IDictionary<TTestFixtureInfo, IList<TTestInfo>>);
+var
+  Scheduler: TFixtureScheduler;
+  Workers: TArray<TFixtureWorker>;
+  I, Count: Integer;
+  Running: Boolean;
+begin
+  Scheduler := TFixtureScheduler.Create(Fixtures, Results);
+  try
+    Count := FMaxParallelism;
+    if Count > Fixtures.Count then
+      Count := Fixtures.Count;
+    SetLength(Workers, Count);
+    for I := 0 to Count - 1 do
+      Workers[I] := TFixtureWorker.Create(Scheduler);
+    try
+      repeat
+        // A test that calls TThread.Synchronize or Queue waits for the main
+        // thread: keep serving it while the workers run
+        if TThread.CurrentThread.ThreadID = MainThreadID then
+          CheckSynchronize(5)
+        else
+          Sleep(5);
+        Running := False;
+        for I := 0 to Count - 1 do
+          if not Workers[I].Finished then
+            Running := True;
+      until not Running;
+    finally
+      for I := 0 to Count - 1 do
+      begin
+        Workers[I].WaitFor;
+        Workers[I].Free;
+      end;
+    end;
+    if Scheduler.Error <> '' then
+      raise Exception.Create('Parallel test run stopped: ' + Scheduler.Error);
+  finally
+    Scheduler.Free;
+  end;
+end;
+
+class procedure TTestRunner.SetDetectMemoryLeaks(AValue: Boolean);
+begin
+  FDetectLeaks := AValue;
+end;
+
+class function TTestRunner.DetectMemoryLeaks: Boolean;
+begin
+  Result := FDetectLeaks;
+end;
+
+class procedure TTestRunner.SetMaxParallelism(AValue: Integer);
+begin
+  FMaxParallelism := AValue;
+end;
+
+class function TTestRunner.MaxParallelism: Integer;
+begin
+  Result := FMaxParallelism;
+end;
+
+class procedure TTestRunner.SetRepeatRuns(AValue: Integer);
+begin
+  FRepeatRuns := AValue;
+end;
+
+class function TTestRunner.RepeatRuns: Integer;
+begin
+  Result := FRepeatRuns;
+end;
+
+class function TTestRunner.UnstableTests: TArray<string>;
+const
+  PASSED = 1;
+  FAILED = 2;
+var
+  Seen: System.Generics.Collections.TDictionary<string, Integer>;
+  Order: System.Generics.Collections.TList<string>;
+  Info: TTestInfo;
+  Name: string;
+  Flags: Integer;
+begin
+  Result := nil;
+  if FTestResults = nil then
+    Exit;
+  Seen := System.Generics.Collections.TDictionary<string, Integer>.Create;
+  Order := System.Generics.Collections.TList<string>.Create;
+  try
+    for Info in FTestResults do
+    begin
+      if Info.CodeAddress = nil then
+        Continue;
+      Name := Info.UnitName + '.' + Info.ClassName + '.' + Info.DisplayName;
+      if not Seen.TryGetValue(Name, Flags) then
+      begin
+        Flags := 0;
+        Order.Add(Name);
+      end;
+      case Info.Result of
+        trPassed: Flags := Flags or PASSED;
+        trFailed, trTimeout, trError: Flags := Flags or FAILED;
+      end;
+      Seen.AddOrSetValue(Name, Flags);
+    end;
+    for Name in Order do
+      if Seen[Name] = (PASSED or FAILED) then
+        Result := Result + [Name];
+  finally
+    Order.Free;
+    Seen.Free;
+  end;
 end;
 
 class procedure TTestRunner.RunCategory(const Category: string);
@@ -1455,6 +2230,8 @@ begin
     Discover;
 
   FSummary.Reset;
+  // Each run reports only its own tests
+  FTestResults := nil;
   // The global logger starts outside the clock: Duration measures the tests
   Log.Initialize;
   Stopwatch := TStopwatch.StartNew;
@@ -1505,16 +2282,14 @@ begin
       Exit;
 
     NotifyFixtureStart(Fixture.Name, Fixture.TestMethods.Count);
-    if Assigned(FOnFixtureStart) then
-      FOnFixtureStart(Fixture.Name, Fixture.TestMethods.Count);
 
     if FVerbosity > ovSilent then
     begin
-      SafeWriteLn;
+      RunnerWriteLn;
       TTestConsole.WriteInfo('Fixture: ' + Fixture.Name);
       if Fixture.Description <> '' then
-        SafeWrite('  ' + Fixture.Description);
-      SafeWriteLn;
+        RunnerWrite('  ' + Fixture.Description);
+      RunnerWriteLn;
     end;
 
     // Handle Discovery Mode: skip instantiation and execution
@@ -1530,9 +2305,20 @@ begin
       Exit;
     end;
 
-    // Create fixture instance
+    // Create fixture instance. A constructor that raises fails this
+    // fixture only; the other fixtures still run.
     GFixtureInstanceAbandoned := False;
-    Instance := Fixture.FixtureClass.Create;
+    try
+      Instance := CreateFixtureInstance(Fixture);
+    except
+      on E: Exception do
+      begin
+        Log.Error('Constructor failed for {Fixture}: {Message}', [Fixture.Name, E.Message]);
+        TTestConsole.WriteFail('Constructor failed: ' + E.Message);
+        ReportFixtureFailure(Fixture, 'Constructor', E);
+        Exit;
+      end;
+    end;
     try
       // BeforeAll (class-level setup)
       if Assigned(Fixture.BeforeAllMethod) then
@@ -1542,7 +2328,7 @@ begin
         except
           on E: Exception do
           begin
-            Log.Error('BeforeAll failed for %s: %s', [Fixture.Name, E.Message]);
+            Log.Error('BeforeAll failed for {Fixture}: {Message}', [Fixture.Name, E.Message]);
             TTestConsole.WriteFail('BeforeAll failed: ' + E.Message);
             ReportFixtureFailure(Fixture, 'BeforeAll', E);
             Exit;
@@ -1556,7 +2342,7 @@ begin
         Meta := Fixture.Meta(Method);
         GetRunCases(Method, Meta, TestCases, DisplayNames);
         for I := 0 to High(TestCases) do
-          ExecuteTest(Fixture, Method, Meta, Instance, TestCases[I], DisplayNames[I]);
+          ExecuteTest(Fixture, Method, Meta, Instance, TestCases[I], DisplayNames[I], I);
       end;
 
       // AfterAll (class-level cleanup)
@@ -1567,7 +2353,7 @@ begin
         except
           on E: Exception do
           begin
-            Log.Error('AfterAll failed for %s: %s', [Fixture.Name, E.Message]);
+            Log.Error('AfterAll failed for {Fixture}: {Message}', [Fixture.Name, E.Message]);
             TTestConsole.WriteFail('AfterAll failed: ' + E.Message);
             ReportFixtureFailure(Fixture, 'AfterAll', E);
           end;
@@ -1575,14 +2361,12 @@ begin
       end;
     finally
       if GFixtureInstanceAbandoned then
-        Log.Warn('Fixture %s is not freed: a timed-out test thread still uses it', [Fixture.Name])
+        Log.Warn('Fixture {Fixture} is not freed: a timed-out test thread still uses it', [Fixture.Name])
       else
         Instance.Free;
     end;
 
     NotifyFixtureComplete(Fixture.Name);
-    if Assigned(FOnFixtureComplete) then
-      FOnFixtureComplete(Fixture.Name);
 
   finally
     if Scope <> nil then
@@ -1590,20 +2374,304 @@ begin
   end;
 end;
 
+var
+  GPoolCleanersRegistered: Boolean;
+
+/// <summary>
+///   The object pools of Dext that keep instances for reuse. Emptied before
+///   each leak check, so a node a test returned to the pool is not reported.
+/// </summary>
+procedure RegisterPoolCleaners;
+begin
+  if GPoolCleanersRegistered then
+    Exit;
+  GPoolCleanersRegistered := True;
+  TMemoryLeakMonitor.AddPoolCleaner(
+    procedure
+    begin
+      TNextGenJsonPool.ClearPool;
+    end);
+  // The first provider TDextServices builds stays as the process default
+  TMemoryLeakMonitor.AddCacheRoot(
+    function: TObject
+    begin
+      if TDextServices.DefaultProvider <> nil then
+        Result := TDextServices.DefaultProvider as TObject
+      else
+        Result := nil;
+    end);
+end;
+
+/// <summary>
+///   The expected and actual values of a failed comparison, when the
+///   exception carries them (EAssertionFailed of Dext.Assertions, read by
+///   RTTI so the runner does not depend on the assertion units).
+/// </summary>
+procedure ReadComparedValues(E: Exception; var Info: TTestInfo);
+var
+  Ctx: TRttiContext;
+  Typ: TRttiType;
+  HasValues, Expected, Actual: TRttiProperty;
+begin
+  if not E.ClassNameIs('EAssertionFailed') then
+    Exit;
+  Typ := Ctx.GetType(E.ClassType);
+  HasValues := Typ.GetProperty('HasValues');
+  Expected := Typ.GetProperty('Expected');
+  Actual := Typ.GetProperty('Actual');
+  if (HasValues = nil) or (Expected = nil) or (Actual = nil) then
+    Exit;
+  if HasValues.GetValue(E).AsBoolean then
+  begin
+    Info.Expected := Expected.GetValue(E).AsString;
+    Info.Actual := Actual.GetValue(E).AsString;
+    Info.HasValues := True;
+  end;
+end;
+
+/// <summary>
+///   The invoke arguments with the ITestContext first. A function of its own
+///   so the TValue temporaries die here, not at the end of ExecuteTest, where
+///   the memory leak check would count them.
+/// </summary>
+function ContextArgs(const Context: ITestContext; const Values: TArray<TValue>): TArray<TValue>;
+var
+  P: Integer;
+begin
+  SetLength(Result, Length(Values) + 1);
+  Result[0] := TValue.From<ITestContext>(Context);
+  for P := 0 to High(Values) do
+    Result[P + 1] := Values[P];
+end;
+
+/// <summary>
+///   Invokes the test method, with the ITestContext when it declares one and
+///   on a thread of its own under [Timeout]. A procedure of its own so the
+///   context, the arguments and their temporaries are freed when it returns,
+///   before the memory leak check counts the blocks.
+/// </summary>
+procedure InvokeTestMethod(Method: TRttiMethod; Instance: TObject; NeedsContext: Boolean;
+  const FixtureName, DisplayName: string; const TestCaseValues: TArray<TValue>;
+  TimeoutMs: Integer; out Abandoned: Boolean);
+var
+  TestContext: ITestContext;
+  InvokeArgs: TArray<TValue>;
+  Body: TProc;
+begin
+  Abandoned := False;
+  if NeedsContext then
+  begin
+    TestContext := TTestContext.Create(FixtureName, DisplayName);
+    InvokeArgs := ContextArgs(TestContext, TestCaseValues);
+  end
+  else
+    InvokeArgs := TestCaseValues;
+
+  if TimeoutMs > 0 then
+  begin
+    Body := procedure
+      begin
+        Method.Invoke(Instance, InvokeArgs);
+      end;
+    RunWithTimeout(Body, TimeoutMs, Abandoned);
+  end
+  else
+    Method.Invoke(Instance, InvokeArgs);
+end;
+
+class function TTestRunner.ShrinkFailingCase(Fixture: TTestFixtureInfo; Method: TRttiMethod;
+  Meta: TTestMethodMeta; Instance: TObject; const Values: TArray<TValue>): string;
+const
+  MAX_ATTEMPTS = 200;
+  KIND_INT = 1;
+  KIND_TEXT = 2;
+  KIND_DATE = 3;
+var
+  Params: TArray<TRttiParameter>;
+  Param: TRttiParameter;
+  Attr: TCustomAttribute;
+  Current: TArray<TValue>;
+  Targets: TArray<TRttiParameter>;
+  P, Pass, Attempts, Kind: Integer;
+  Lo, Hi, Mid, Distance, Target, Value, Sign, MinV, MaxV: Int64;
+  BaseText, Name: string;
+  Changed: Boolean;
+
+  function Fails(const Candidate: TArray<TValue>): Boolean;
+  var
+    Abandoned: Boolean;
+  begin
+    Inc(Attempts);
+    Result := False;
+    try
+      if Assigned(Fixture.SetupMethod) then
+        InvokeLifecycle(Fixture.SetupMethod, Instance, Fixture.FixtureClass);
+      try
+        InvokeTestMethod(Method, Instance, Meta.NeedsContext, Fixture.Name, '',
+          Candidate, 0, Abandoned);
+      finally
+        if Assigned(Fixture.TearDownMethod) then
+          InvokeLifecycle(Fixture.TearDownMethod, Instance, Fixture.FixtureClass);
+      end;
+    except
+      Result := True;
+    end;
+  end;
+
+  function Build(Index: Integer; N: Int64): TArray<TValue>;
+  var
+    Raw, Converted: TValue;
+  begin
+    Result := Copy(Current);
+    case Kind of
+      KIND_INT:
+        if Targets[Index].ParamType.TypeKind = tkInteger then
+          Raw := TValue.From<Integer>(Integer(N))
+        else
+          Raw := TValue.From<Int64>(N);
+      KIND_TEXT: Raw := TValue.From<string>(Copy(BaseText, 1, N));
+    else
+      Raw := TValue.From<TDateTime>(N + 0.0);
+    end;
+    if Raw.TryCast(Targets[Index].ParamType.Handle, Converted) then
+      Result[Index] := Converted
+    else
+      Result := nil;
+  end;
+
+  function CaseText(const AValues: TArray<TValue>): string;
+  var
+    V: TValue;
+  begin
+    Result := '';
+    for V in AValues do
+    begin
+      if Result <> '' then
+        Result := Result + ', ';
+      Result := Result + CaseValueText(V);
+    end;
+    Result := '(' + Result + ')';
+  end;
+
+begin
+  Result := '';
+  Targets := nil;
+  Params := Method.GetParameters;
+  for Param in Params do
+    if not ((Param.ParamType <> nil) and (Param.ParamType.TypeKind = tkInterface) and
+       (Param.ParamType.Name = 'ITestContext')) then
+      Targets := Targets + [Param];
+  if Length(Targets) <> Length(Values) then
+    Exit;
+
+  Current := Copy(Values);
+  Attempts := 0;
+  Changed := False;
+  // Two passes: a smaller value in one parameter can let another one shrink
+  for Pass := 1 to 2 do
+    for P := 0 to High(Targets) do
+    begin
+      Kind := 0;
+      MinV := 0;
+      MaxV := 0;
+      for Attr in Targets[P].GetAttributes do
+        if Attr is RandomAttribute then
+        begin
+          Kind := KIND_INT;
+          MinV := RandomAttribute(Attr).Min;
+          MaxV := RandomAttribute(Attr).Max;
+        end
+        else if Attr is RangeAttribute then
+        begin
+          Kind := KIND_INT;
+          MinV := Min(RangeAttribute(Attr).Start, RangeAttribute(Attr).Stop);
+          MaxV := Max(RangeAttribute(Attr).Start, RangeAttribute(Attr).Stop);
+        end
+        else if Attr is RandomTextAttribute then
+        begin
+          Kind := KIND_TEXT;
+          MinV := RandomTextAttribute(Attr).MinLength;
+        end
+        else if Attr is RandomDateAttribute then
+        begin
+          Kind := KIND_DATE;
+          MinV := Trunc(RandomDateAttribute(Attr).MinDate);
+        end;
+
+      case Kind of
+        KIND_INT:
+          begin
+            if not (Current[P].Kind in [tkInteger, tkInt64]) then
+              Continue;
+            Value := Current[P].AsOrdinal;
+            // Toward zero when the range holds it, else toward the nearest bound
+            Target := EnsureRange(0, MinV, MaxV);
+          end;
+        KIND_TEXT:
+          begin
+            BaseText := Current[P].AsString;
+            Value := Length(BaseText);
+            Target := MinV;
+          end;
+        KIND_DATE:
+          begin
+            Value := Trunc(Current[P].AsExtended);
+            Target := MinV;
+          end;
+      else
+        Continue;
+      end;
+
+      if Value = Target then
+        Continue;
+      if Value > Target then
+        Sign := 1
+      else
+        Sign := -1;
+      // The smallest distance from the target that still fails; the current
+      // distance is known to fail
+      Lo := 0;
+      Hi := Abs(Value - Target);
+      Distance := Hi;
+      while (Lo < Hi) and (Attempts < MAX_ATTEMPTS) do
+      begin
+        Mid := Lo + (Hi - Lo) div 2;
+        if (Build(P, Target + Sign * Mid) <> nil) and Fails(Build(P, Target + Sign * Mid)) then
+          Hi := Mid
+        else
+          Lo := Mid + 1;
+      end;
+      if Hi < Distance then
+      begin
+        Current := Build(P, Target + Sign * Hi);
+        Changed := True;
+      end;
+    end;
+
+  if Changed then
+  begin
+    Name := CaseText(Current);
+    if Name <> CaseText(Values) then
+      Result := Name;
+  end;
+end;
+
 class procedure TTestRunner.ExecuteTest(Fixture: TTestFixtureInfo;
   Method: TRttiMethod; Meta: TTestMethodMeta; Instance: TObject;
   const TestCaseValues: TArray<TValue>;
-  const TestCaseDisplayName: string);
+  const TestCaseDisplayName: string; CaseIndex: Integer);
 var
   Info: TTestInfo;
   Stopwatch: TStopwatch;
   I: Integer;
   Abandoned: Boolean;
-  Body: TProc;
-  TestContext: ITestContext;
-  InvokeArgs: TArray<TValue>;
-  P: Integer;
   Scope: IDisposable;
+  CheckLeaks: Boolean;
+  Leaked: Integer;
+  LeakKinds: string;
+  ElapsedMs: Int64;
+  LeakFailure: Boolean;
+  MonitorRemoved: Boolean;
 begin
   Info.FixtureName := Fixture.Name;
   Info.UnitName := Fixture.FixtureClass.UnitName;
@@ -1626,19 +2694,17 @@ begin
       Exit;
     end;
 
-    FSummary.TotalTests := FSummary.TotalTests + 1;
+    TInterlocked.Increment(FSummary.TotalTests);
 
     // Check ignore
     if Meta.IgnoreReason <> '' then
     begin
       Info.Result := trSkipped;
       Info.ErrorMessage := Meta.IgnoreReason;
-      FSummary.Skipped := FSummary.Skipped + 1;
+      TInterlocked.Increment(FSummary.Skipped);
       PrintResultChar(trSkipped);
       PrintTestResult(Info);
       NotifyTestComplete(Info);
-      if Assigned(FOnTestComplete) then
-        FOnTestComplete(Info);
       Exit;
     end;
 
@@ -1647,86 +2713,71 @@ begin
     begin
       Info.Result := trNone;
       Info.ErrorMessage := 'Discovery Mode';
-      FSummary.Skipped := FSummary.Skipped + 1;
+      TInterlocked.Increment(FSummary.Skipped);
 
       NotifyTestStart(Info.UnitName, Info.ClassName, Info.DisplayName);
-      if Assigned(FOnTestStart) then
-        FOnTestStart(Info.UnitName, Info.ClassName, Info.DisplayName);
 
       NotifyTestComplete(Info);
-      if Assigned(FOnTestComplete) then
-        FOnTestComplete(Info);
       Exit;
     end;
 
     NotifyTestStart(Info.UnitName, Info.ClassName, Info.DisplayName);
-    if Assigned(FOnTestStart) then
-      FOnTestStart(Info.UnitName, Info.ClassName, Info.DisplayName);
 
     // Check platform
     if not Meta.RunsOnPlatform then
     begin
       Info.Result := trSkipped;
       Info.ErrorMessage := 'Platform not supported';
-      FSummary.Skipped := FSummary.Skipped + 1;
+      TInterlocked.Increment(FSummary.Skipped);
       PrintResultChar(trSkipped);
       PrintTestResult(Info);
       NotifyTestComplete(Info);
-      if Assigned(FOnTestComplete) then
-        FOnTestComplete(Info);
       Exit;
     end;
 
-    for I := 1 to Meta.RepeatCount do
+    for I := 1 to Meta.RepeatCount * Max(1, FRepeatRuns) do
     begin
       // Each repetition is reported as a test of its own
       if I > 1 then
-        FSummary.TotalTests := FSummary.TotalTests + 1;
+        TInterlocked.Increment(FSummary.TotalTests);
       Info.Result := trNone;
       Info.ErrorMessage := '';
       Info.ExceptionName := '';
       Info.StackTrace := '';
+      Info.Expected := '';
+      Info.Actual := '';
+      Info.HasValues := False;
+      Info.SmallestCase := '';
+      LeakFailure := False;
       Abandoned := False;
+      ElapsedMs := 0;
+      CheckLeaks := FLeakCheckActive and not Meta.IgnoreLeaks and not Fixture.IgnoreLeaks;
+      // [IgnoreMemoryLeaks] takes the counting layer out of the way too: a
+      // test that installs and removes a memory manager of its own sees the
+      // chain it expects
+      MonitorRemoved := FLeakCheckActive and not CheckLeaks;
+      if MonitorRemoved then
+        TMemoryLeakMonitor.Uninstall;
 
       Stopwatch := TStopwatch.StartNew;
+      if CheckLeaks then
+        TMemoryLeakMonitor.BeginTracking;
       try
         // Setup
         if Assigned(Fixture.SetupMethod) then
           InvokeLifecycle(Fixture.SetupMethod, Instance, Fixture.FixtureClass);
 
         try
-          // Build invoke arguments (ITestContext injected when declared)
-          if Meta.NeedsContext then
-          begin
-            TestContext := TTestContext.Create(Fixture.Name, Info.DisplayName);
-            SetLength(InvokeArgs, Length(TestCaseValues) + 1);
-            InvokeArgs[0] := TValue.From<ITestContext>(TestContext);
-            for P := 0 to High(TestCaseValues) do
-              InvokeArgs[P + 1] := TestCaseValues[P];
-          end
-          else
-            InvokeArgs := TestCaseValues;
+          // The generated cases of this method could not be built
+          if (Meta.CaseError <> '') and (TestCaseValues = nil) then
+            raise EArgumentException.Create(Meta.CaseError);
 
-          if Meta.TimeoutMs > 0 then
-          begin
-            Body := procedure
-              begin
-                Method.Invoke(Instance, InvokeArgs);
-              end;
-            RunWithTimeout(Body, Meta.TimeoutMs, Abandoned);
-          end
-          else
-            Method.Invoke(Instance, InvokeArgs);
+          InvokeTestMethod(Method, Instance, Meta.NeedsContext, Fixture.Name,
+            Info.DisplayName, TestCaseValues, Meta.TimeoutMs, Abandoned);
 
           Info.Result := trPassed;
-
-          // Check MaxTime warning
-          if (Meta.MaxTime > 0) and (Stopwatch.ElapsedMilliseconds > Meta.MaxTime) then
-          begin
-            Info.ErrorMessage := Format('Test passed but exceeded MaxTime (%dms > %dms)',
-              [Stopwatch.ElapsedMilliseconds, Meta.MaxTime]);
-            Log.Warn('Test exceeded MaxTime: %s', [Info.ErrorMessage]);
-          end;
+          // The MaxTime clock includes [Setup] and the method, not [TearDown]
+          ElapsedMs := Stopwatch.ElapsedMilliseconds;
         finally
           // TearDown must not run while an abandoned test thread still uses the fixture
           if Abandoned then
@@ -1735,8 +2786,25 @@ begin
             InvokeLifecycle(Fixture.TearDownMethod, Instance, Fixture.FixtureClass);
         end;
 
+        if CheckLeaks then
+        begin
+          Leaked := TMemoryLeakMonitor.EndTracking(LeakKinds);
+          if (Info.Result = trPassed) and (Leaked > 0) then
+            raise ETestMemoryLeak.CreateFmt(
+              'Memory leak: %d object(s) created by the test were not freed after [TearDown]: %s',
+              [Leaked, LeakKinds]);
+        end;
+
+        // Check MaxTime warning
+        if (Info.Result = trPassed) and (Meta.MaxTime > 0) and (ElapsedMs > Meta.MaxTime) then
+        begin
+          Info.ErrorMessage := Format('Test passed but exceeded MaxTime (%dms > %dms)',
+            [ElapsedMs, Meta.MaxTime]);
+          Log.Warn('Test exceeded MaxTime: {Message}', [Info.ErrorMessage]);
+        end;
+
         if Info.Result = trPassed then
-          FSummary.Passed := FSummary.Passed + 1;
+          TInterlocked.Increment(FSummary.Passed);
       except
         on E: ETestTimeout do
         begin
@@ -1746,16 +2814,37 @@ begin
           if Abandoned then
             Info.ErrorMessage := Info.ErrorMessage +
               '. The test thread is blocked and keeps running; [TearDown] was skipped and the fixture instance is not freed.';
-          FSummary.Failed := FSummary.Failed + 1;
+          TInterlocked.Increment(FSummary.Failed);
         end;
         on E: Exception do
         begin
           Info.Result := trFailed;
           Info.ExceptionName := E.ClassName;
           Info.ErrorMessage := E.Message;
-          Info.StackTrace := FilterStackTrace(TDextStackTrace.GetProvider.GetStackTrace(E));
-          FSummary.Failed := FSummary.Failed + 1;
+          ReadComparedValues(E, Info);
+          LeakFailure := E is ETestMemoryLeak;
+          // The stack of a leak is the runner's own: the message says it all
+          if not (E is ETestMemoryLeak) then
+            Info.StackTrace := FilterStackTrace(TDextStackTrace.GetProvider.GetStackTrace(E));
+          TInterlocked.Increment(FSummary.Failed);
         end;
+      end;
+
+      // A test that raised never reached EndTracking
+      if CheckLeaks then
+        TMemoryLeakMonitor.StopTracking;
+      if MonitorRemoved then
+        TMemoryLeakMonitor.Install;
+
+      // A generated case that failed: look for a smaller case that also fails
+      if (Info.Result = trFailed) and not LeakFailure and not Abandoned and
+         (Instance <> nil) and (Meta.TimeoutMs = 0) and Meta.HasGeneratedCases and
+         (CaseIndex >= Meta.ExplicitCaseCount) and (TestCaseValues <> nil) then
+      begin
+        Info.SmallestCase := ShrinkFailingCase(Fixture, Method, Meta, Instance, TestCaseValues);
+        if Info.SmallestCase <> '' then
+          Info.ErrorMessage := Info.ErrorMessage + '. Smallest failing case found: ' +
+            Method.Name + Info.SmallestCase;
       end;
 
       Stopwatch.Stop;
@@ -1765,13 +2854,9 @@ begin
       PrintTestResult(Info);
 
       // Store result for report generation
-      if FTestResults = nil then
-        FTestResults := TCollections.CreateList<TTestInfo>;
-      FTestResults.Add(Info);
+      AddResult(Info);
 
       NotifyTestComplete(Info);
-      if Assigned(FOnTestComplete) then
-        FOnTestComplete(Info);
     end;
   finally
     if Scope <> nil then
@@ -1802,60 +2887,60 @@ begin
     trPassed:
       begin
         TTestConsole.WritePass('  ' + ICON_PASS + '  ');
-        SafeWriteLn(Format('%s (%dms)', [Info.DisplayName, Round(Info.Duration.TotalMilliseconds)]));
+        RunnerWriteLn(Format('%s (%dms)', [Info.DisplayName, Round(Info.Duration.TotalMilliseconds)]));
         if Info.ErrorMessage <> '' then
         begin
           TTestConsole.WriteSkip('      ' + ICON_WARN + '   Warning: ' + Info.ErrorMessage);
-          SafeWriteLn;
+          RunnerWriteLn;
         end;
       end;
     trFailed:
       begin
         TTestConsole.WriteFail('  ' + ICON_FAIL + '  ');
-        SafeWriteLn(Info.DisplayName);
-        SafeWrite('      ');
+        RunnerWriteLn(Info.DisplayName);
+        RunnerWrite('      ');
         if Info.ExceptionName <> '' then
           TTestConsole.WriteFail(Info.ExceptionName + ': ');
         TTestConsole.WriteFail(Info.ErrorMessage);
-        SafeWriteLn;
+        RunnerWriteLn;
 
         if (FVerbosity = ovVerbose) and (Info.StackTrace <> '') then
         begin
           TTestConsole.WriteInfo('      Stack Trace:');
-          SafeWriteLn;
-          SafeWriteLn(Info.StackTrace);
-          SafeWriteLn;
+          RunnerWriteLn;
+          RunnerWriteLn(Info.StackTrace);
+          RunnerWriteLn;
         end;
       end;
     trSkipped:
       begin
         TTestConsole.WriteSkip('  ' + ICON_WARN + '   ');
-        SafeWrite(Info.DisplayName);
+        RunnerWrite(Info.DisplayName);
         if Info.ErrorMessage <> '' then
-          SafeWrite('  [' + Info.ErrorMessage + ']');
-        SafeWriteLn;
+          RunnerWrite('  [' + Info.ErrorMessage + ']');
+        RunnerWriteLn;
       end;
     trTimeout:
       begin
         TTestConsole.WriteFail('  ' + ICON_TIMER + '   ');
-        SafeWriteLn(Info.DisplayName + ' (TIMEOUT)');
+        RunnerWriteLn(Info.DisplayName + ' (TIMEOUT)');
       end;
     trError:
       begin
         TTestConsole.WriteFail('  ' + ICON_STOP + '  ');
-        SafeWriteLn(Info.DisplayName);
-        SafeWrite('      ');
+        RunnerWriteLn(Info.DisplayName);
+        RunnerWrite('      ');
         if Info.ExceptionName <> '' then
           TTestConsole.WriteFail(Info.ExceptionName + ': ');
         TTestConsole.WriteFail(Info.ErrorMessage);
-        SafeWriteLn;
+        RunnerWriteLn;
 
         if (FVerbosity = ovVerbose) and (Info.StackTrace <> '') then
         begin
           TTestConsole.WriteInfo('      Stack Trace:');
-          SafeWriteLn;
-          SafeWriteLn(Info.StackTrace);
-          SafeWriteLn;
+          RunnerWriteLn;
+          RunnerWriteLn(Info.StackTrace);
+          RunnerWriteLn;
         end;
       end;
   end;
@@ -1864,11 +2949,13 @@ end;
 class procedure TTestRunner.PrintSummary;
 var
   PassPercent: Double;
+  Unstable: TArray<string>;
+  Name: string;
 begin
-  SafeWriteLn;
-  SafeWriteLn;
+  RunnerWriteLn;
+  RunnerWriteLn;
   TTestConsole.WriteHeader('Test Summary');
-  SafeWriteLn;
+  RunnerWriteLn;
 
   // Calculate pass percentage
   if FSummary.TotalTests > 0 then
@@ -1876,40 +2963,52 @@ begin
   else
     PassPercent := 100;
 
-  SafeWrite(Format('  ' + ICON_CHART + '  Total:     %d', [FSummary.TotalTests])); SafeWriteLn;
-  SafeWrite('  ' + ICON_PASS + '  Passed:    '); TTestConsole.WritePass(IntToStr(FSummary.Passed)); SafeWriteLn;
-  SafeWrite('  ' + ICON_FAIL + '  Failed:    '); TTestConsole.WriteFail(IntToStr(FSummary.Failed)); SafeWriteLn;
-  SafeWrite('  ' + ICON_WARN + '   Skipped:   '); TTestConsole.WriteSkip(IntToStr(FSummary.Skipped)); SafeWriteLn;
-  SafeWriteLn;
+  RunnerWrite(Format('  ' + ICON_CHART + '  Total:     %d', [FSummary.TotalTests])); RunnerWriteLn;
+  RunnerWrite('  ' + ICON_PASS + '  Passed:    '); TTestConsole.WritePass(IntToStr(FSummary.Passed)); RunnerWriteLn;
+  RunnerWrite('  ' + ICON_FAIL + '  Failed:    '); TTestConsole.WriteFail(IntToStr(FSummary.Failed)); RunnerWriteLn;
+  RunnerWrite('  ' + ICON_WARN + '   Skipped:   '); TTestConsole.WriteSkip(IntToStr(FSummary.Skipped)); RunnerWriteLn;
+  RunnerWriteLn;
 
   if FSummary.TotalDuration.TotalSeconds < 1 then
-    SafeWriteLn(Format('  ' + ICON_TIMER + '   Duration:  %dms', [Round(FSummary.TotalDuration.TotalMilliseconds)]))
+    RunnerWriteLn(Format('  ' + ICON_TIMER + '   Duration:  %dms', [Round(FSummary.TotalDuration.TotalMilliseconds)]))
   else
-    SafeWriteLn(Format('  ' + ICON_TIMER + '   Duration:  %.3fs', [FSummary.TotalDuration.TotalSeconds]));
+    RunnerWriteLn(Format('  ' + ICON_TIMER + '   Duration:  %.3fs', [FSummary.TotalDuration.TotalSeconds]));
 
-  SafeWrite('  ' + ICON_PASS_RT + '  Pass Rate: ');
+  RunnerWrite('  ' + ICON_PASS_RT + '  Pass Rate: ');
   if PassPercent = 100 then
     TTestConsole.WritePass(Format('%.1f%%', [PassPercent]))
   else if PassPercent >= 80 then
     TTestConsole.WriteSkip(Format('%.1f%%', [PassPercent]))
   else
     TTestConsole.WriteFail(Format('%.1f%%', [PassPercent]));
-  SafeWriteLn;
-  SafeWriteLn;
+  RunnerWriteLn;
+  RunnerWriteLn;
 
   if (FSummary.TotalTests = 0) and not FAllowEmptyRun then
   begin
-    SafeWrite('  ' + ICON_CRASH + '  ');
+    RunnerWrite('  ' + ICON_CRASH + '  ');
     TTestConsole.WriteFail('No tests were run. Check that [Test] methods are public and that the filters match.');
   end
   else if FSummary.Failed = 0 then
     TTestConsole.WritePass('  ' + ICON_CELEBRATE + '  All tests passed!')
   else
   begin
-    SafeWrite('  ' + ICON_CRASH + '  ');
+    RunnerWrite('  ' + ICON_CRASH + '  ');
     TTestConsole.WriteFail(Format('%d test(s) failed!', [FSummary.Failed]));
   end;
-  SafeWriteLn;
+  RunnerWriteLn;
+
+  Unstable := UnstableTests;
+  if Length(Unstable) > 0 then
+  begin
+    RunnerWriteLn;
+    RunnerWrite('  ' + ICON_WARN + '   ');
+    TTestConsole.WriteSkip(Format('%d test(s) passed and failed in the same run (unstable):',
+      [Length(Unstable)]));
+    RunnerWriteLn;
+    for Name in Unstable do
+      RunnerWriteLn('      ' + Name);
+  end;
 end;
 
 class function TTestRunner.GetActiveTestCount: Integer;
@@ -1951,16 +3050,65 @@ begin
   Info.Result := trError;
   Info.ExceptionName := E.ClassName;
   Info.ErrorMessage := Stage + ' failed: ' + E.Message;
-  FSummary.TotalTests := FSummary.TotalTests + 1;
-  FSummary.Failed := FSummary.Failed + 1;
-  if FTestResults = nil then
-    FTestResults := TCollections.CreateList<TTestInfo>;
-  FTestResults.Add(Info);
+  TInterlocked.Increment(FSummary.TotalTests);
+  TInterlocked.Increment(FSummary.Failed);
+  AddResult(Info);
 end;
 
 class function TTestRunner.Summary: TTestSummary;
 begin
   Result := FSummary;
+end;
+
+class function TTestRunner.TestResults: TArray<TTestInfo>;
+begin
+  if FTestResults = nil then
+    Exit(nil);
+  Result := FTestResults.ToArray;
+end;
+
+class function TTestRunner.ActiveFilter: TTestFilter;
+begin
+  Result := FFilter;
+end;
+
+class function TTestRunner.ListTests(const AFilter: TTestFilter): TArray<TTestListEntry>;
+var
+  Fixture: TTestFixtureInfo;
+  Method: TRttiMethod;
+  Meta: TTestMethodMeta;
+  Cases: TArray<TArray<TValue>>;
+  Names: TArray<string>;
+  Entries: IList<TTestListEntry>;
+  Entry: TTestListEntry;
+  I: Integer;
+begin
+  if FFixtures = nil then
+    Discover;
+  Entries := TCollections.CreateList<TTestListEntry>;
+  for Fixture in FFixtures do
+    for Method in Fixture.TestMethods do
+    begin
+      Meta := Fixture.Meta(Method);
+      if not AFilter.Matches(Fixture.FixtureClass.UnitName, Fixture.FixtureClass.ClassName,
+         Fixture.Name, Method.Name, Meta.Categories, Meta.IsExplicit, FSelectedTests) then
+        Continue;
+      GetRunCases(Method, Meta, Cases, Names);
+      for I := 0 to High(Cases) do
+      begin
+        Entry := Default(TTestListEntry);
+        Entry.UnitName := Fixture.FixtureClass.UnitName;
+        Entry.ClassName := Fixture.FixtureClass.ClassName;
+        Entry.FixtureName := Fixture.Name;
+        Entry.TestName := Method.Name;
+        Entry.DisplayName := Method.Name + Names[I];
+        Entry.Categories := Meta.Categories;
+        Entry.IsExplicit := Meta.IsExplicit;
+        Entry.IgnoreReason := Meta.IgnoreReason;
+        Entries.Add(Entry);
+      end;
+    end;
+  Result := Entries.ToArray;
 end;
 
 class function TTestRunner.Succeeded: Boolean;
@@ -2080,7 +3228,7 @@ var
 begin
   if FTestResults = nil then
   begin
-    SafeWriteLn('Warning: No test results available. Run tests first.');
+    RunnerWriteLn('Warning: No test results available. Run tests first.');
     Exit;
   end;
 
@@ -2101,7 +3249,7 @@ begin
     Reporter.SaveToFile(FileName);
 
     if FVerbosity > ovSilent then
-      SafeWriteLn('📄 JUnit report saved: ' + FileName);
+      RunnerWriteLn('📄 JUnit report saved: ' + FileName);
   finally
     Reporter.Free;
   end;
@@ -2115,7 +3263,7 @@ var
 begin
   if FTestResults = nil then
   begin
-    SafeWriteLn('Warning: No test results available. Run tests first.');
+    RunnerWriteLn('Warning: No test results available. Run tests first.');
     Exit;
   end;
 
@@ -2136,7 +3284,7 @@ begin
     Reporter.SaveToFile(FileName);
 
     if FVerbosity > ovSilent then
-      SafeWriteLn('📄 JSON report saved: ' + FileName);
+      RunnerWriteLn('📄 JSON report saved: ' + FileName);
   finally
     Reporter.Free;
   end;
@@ -2150,7 +3298,7 @@ var
 begin
   if FTestResults = nil then
   begin
-    SafeWriteLn('Warning: No test results available. Run tests first.');
+    RunnerWriteLn('Warning: No test results available. Run tests first.');
     Exit;
   end;
 
@@ -2170,7 +3318,7 @@ begin
     Reporter.SaveToFile(FileName);
 
     if FVerbosity > ovSilent then
-      SafeWriteLn('📄 xUnit report saved: ' + FileName);
+      RunnerWriteLn('📄 xUnit report saved: ' + FileName);
   finally
     Reporter.Free;
   end;
@@ -2184,7 +3332,7 @@ var
 begin
   if FTestResults = nil then
   begin
-    SafeWriteLn('Warning: No test results available. Run tests first.');
+    RunnerWriteLn('Warning: No test results available. Run tests first.');
     Exit;
   end;
 
@@ -2206,7 +3354,7 @@ begin
     Reporter.SaveToFile(FileName);
 
     if FVerbosity > ovSilent then
-      SafeWriteLn('📄 TRX report saved: ' + FileName);
+      RunnerWriteLn('📄 TRX report saved: ' + FileName);
   finally
     Reporter.Free;
   end;
@@ -2220,7 +3368,7 @@ var
 begin
   if FTestResults = nil then
   begin
-    SafeWriteLn('Warning: No test results available. Run tests first.');
+    RunnerWriteLn('Warning: No test results available. Run tests first.');
     Exit;
   end;
 
@@ -2239,7 +3387,7 @@ begin
     Reporter.SaveToFile(FileName);
 
     if FVerbosity > ovSilent then
-      SafeWriteLn('📄 SonarQube report saved: ' + FileName);
+      RunnerWriteLn('📄 SonarQube report saved: ' + FileName);
   finally
     Reporter.Free;
   end;
@@ -2253,7 +3401,7 @@ var
 begin
   if FTestResults = nil then
   begin
-    SafeWriteLn('Warning: No test results available. Run tests first.');
+    RunnerWriteLn('Warning: No test results available. Run tests first.');
     Exit;
   end;
 
@@ -2275,7 +3423,7 @@ begin
     Reporter.SaveToFile(FileName);
 
     if FVerbosity > ovSilent then
-      SafeWriteLn('📄  HTML report saved: ' + FileName);
+      RunnerWriteLn('📄  HTML report saved: ' + FileName);
   finally
     Reporter.Free;
   end;
@@ -2289,22 +3437,30 @@ var
   Handle: THandle;
   Info: TConsoleScreenBufferInfo;
 begin
+  if GOutputBuffer <> nil then
+  begin
+    GOutputBuffer.Add(Text, Color);
+    Exit;
+  end;
   if IsConsoleAvailable then
   begin
     Handle := GetStdHandle(STD_OUTPUT_HANDLE);
     if GetConsoleScreenBufferInfo(Handle, Info) then
     begin
       SetConsoleTextAttribute(Handle, Color);
-      SafeWrite(Text);
+      RunnerWrite(Text);
       SetConsoleTextAttribute(Handle, Info.wAttributes);
       Exit;
     end;
   end;
-  SafeWrite(Text);
+  RunnerWrite(Text);
 end;
 {$ELSE}
 begin
-  SafeWrite(Text);
+  if GOutputBuffer <> nil then
+    GOutputBuffer.Add(Text, Color)
+  else
+    RunnerWrite(Text);
 end;
 {$ENDIF}
 
@@ -2330,13 +3486,13 @@ end;
 
 class procedure TTestConsole.WriteHeader(const Text: string);
 begin
-  SafeWriteLn;
+  RunnerWriteLn;
   WriteColored('-----------------------------------------------------------', CONSOLE_COLOR_CYAN);
-  SafeWriteLn;
+  RunnerWriteLn;
   WriteColored('  ' + Text, CONSOLE_COLOR_WHITE);
-  SafeWriteLn;
+  RunnerWriteLn;
   WriteColored('-----------------------------------------------------------', CONSOLE_COLOR_CYAN);
-  SafeWriteLn;
+  RunnerWriteLn;
 end;
 
 class procedure TTestRunner.ClearListeners;
@@ -2358,50 +3514,88 @@ class procedure TTestRunner.NotifyRunStart(TotalTests: Integer);
 var
   Listener: ITestListener;
 begin
-  if FListeners <> nil then
-    for Listener in FListeners do Listener.OnRunStart(TotalTests);
+  GEventLock.Enter;
+  try
+    if FListeners <> nil then
+      for Listener in FListeners do Listener.OnRunStart(TotalTests);
+  finally
+    GEventLock.Leave;
+  end;
 end;
 
 class procedure TTestRunner.NotifyRunComplete(const Summary: TTestSummary);
 var
   Listener: ITestListener;
 begin
-  if FListeners <> nil then
-    for Listener in FListeners do Listener.OnRunComplete(Summary);
+  GEventLock.Enter;
+  try
+    if FListeners <> nil then
+      for Listener in FListeners do Listener.OnRunComplete(Summary);
+  finally
+    GEventLock.Leave;
+  end;
 end;
 
 class procedure TTestRunner.NotifyFixtureStart(const FixtureName: string; TestCount: Integer);
 var
   Listener: ITestListener;
 begin
-  if FListeners <> nil then
-    for Listener in FListeners do Listener.OnFixtureStart(FixtureName, TestCount);
+  GEventLock.Enter;
+  try
+    if FListeners <> nil then
+      for Listener in FListeners do Listener.OnFixtureStart(FixtureName, TestCount);
+    if Assigned(FOnFixtureStart) then
+      FOnFixtureStart(FixtureName, TestCount);
+  finally
+    GEventLock.Leave;
+  end;
 end;
 
 class procedure TTestRunner.NotifyFixtureComplete(const FixtureName: string);
 var
   Listener: ITestListener;
 begin
-  if FListeners <> nil then
-    for Listener in FListeners do Listener.OnFixtureComplete(FixtureName);
+  GEventLock.Enter;
+  try
+    if FListeners <> nil then
+      for Listener in FListeners do Listener.OnFixtureComplete(FixtureName);
+    if Assigned(FOnFixtureComplete) then
+      FOnFixtureComplete(FixtureName);
+  finally
+    GEventLock.Leave;
+  end;
 end;
 
 class procedure TTestRunner.NotifyTestStart(const UnitName, Fixture, Test: string);
 var
   Listener: ITestListener;
 begin
-  if FListeners <> nil then
-    for Listener in FListeners do Listener.OnTestStart(UnitName, Fixture, Test);
+  GEventLock.Enter;
+  try
+    if FListeners <> nil then
+      for Listener in FListeners do Listener.OnTestStart(UnitName, Fixture, Test);
+    if Assigned(FOnTestStart) then
+      FOnTestStart(UnitName, Fixture, Test);
+  finally
+    GEventLock.Leave;
+  end;
 end;
 
 class procedure TTestRunner.NotifyTestComplete(const Info: TTestInfo);
 var
   Listener: ITestListener;
 begin
-  if Assigned(FOnTestComplete) then FOnTestComplete(Info);
-  if FListeners <> nil then
-    for Listener in FListeners do
-      Listener.OnTestComplete(Info);
+  // OnTestComplete used to be raised twice per test: here and again at each
+  // call site. It is raised once now, here.
+  GEventLock.Enter;
+  try
+    if Assigned(FOnTestComplete) then FOnTestComplete(Info);
+    if FListeners <> nil then
+      for Listener in FListeners do
+        Listener.OnTestComplete(Info);
+  finally
+    GEventLock.Leave;
+  end;
 end;
 
 class procedure TTestRunner.SetDiscoveryMode(Value: Boolean);
@@ -2465,6 +3659,8 @@ end;
 
 initialization
   TTestRunner.FVerbosity := ovDefault;
+  GEventLock := TCriticalSection.Create;
+  GOutputLock := TCriticalSection.Create;
 
 finalization
   // Only call Clear if we haven't already manually cleaned up
@@ -2474,5 +3670,7 @@ finalization
   except
     // Silent fail in finalization to prevent Runtime Error 217
   end;
+  FreeAndNil(GOutputLock);
+  FreeAndNil(GEventLock);
 
 end.

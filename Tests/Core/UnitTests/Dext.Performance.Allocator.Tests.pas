@@ -32,7 +32,10 @@ type
     procedure Test_Tracking_NestedScopes;
     [Test]
     procedure Test_Tracking_ExceptionLeavesScope;
+    // Installs and removes a memory manager: under -leaks the runner takes
+    // its own counting layer out of the chain for this test
     [Test]
+    [IgnoreMemoryLeaks]
     procedure Test_MemoryManager_IsRestoredAndReinstalled;
   end;
 

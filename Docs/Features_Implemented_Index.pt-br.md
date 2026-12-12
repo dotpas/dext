@@ -682,6 +682,7 @@ Publish/Subscribe in-process inspirado no **MediatR** (`Dext.Events`). Handlers 
 - **Dispatch Síncrono** — `IEventBus.Dispatch` invoca todos os handlers e retorna `TPublishResult` com estatísticas (`HandlersInvoked`, `HandlersFailed`, `HandlersSucceeded`).
 - **Dispatch Assíncrono** — `DispatchBackground` executa handlers em thread separada com escopo DI isolado (fire-and-forget).
 - **TEventBusExtensions** — Helpers estáticos genéricos `Publish<T>` e `PublishBackground<T>` que fazem boxing do evento para `TValue` e delegam ao `IEventBus`.
+- **Acompanhamento do despacho em background** — `TEventBus.PendingBackgroundCount` e `WaitForBackground(TimeoutMs)` dizem quando todo despacho de `PublishBackground` terminou; um despacho terminado não segura mais o escopo, o provider nem o evento, mesmo que o pool de threads guarde a tarefa.
 
 ### 6.2 Behavior Pipeline (`Dext.Events.Behaviors`)
 - **IEventBehavior** — Middleware cross-cutting para o pipeline de eventos. Método `Intercept(AEventType, AEvent, ANext)` — chamar `ANext()` continua o pipeline; omitir short-circuits.
@@ -716,15 +717,16 @@ Publish/Subscribe in-process inspirado no **MediatR** (`Dext.Events`). Handlers 
 
 ### 7.1 Test Runner
 - **CLI Runner** — `dext test` executa a suíte do projeto. Em Windows, `--coverage` gera HTML/XML e `dext_coverage.xml` (SonarQube coverage) via Delphi Code Coverage. O host vivo da suíte é o **Dext Test Explorer** (S36 / seção 7.7), não um dashboard web embutido.
-- **Fluent Runner API** (`Dext.Testing.Fluent`) — Configuração programática: `TTest.Configure.Verbose.RegisterFixtures([...]).Run`. Uma execução sem nenhum teste falha, a menos que o host chame `AllowEmptyRun`. O exe da suíte já lê `-filter:`, `-category:`, `-fixture:`, `-junit:`, `-html:`, `-json:`. `dext test` termina com código de saída 1 quando a suíte falha ou quando a cobertura fica abaixo de `CoverageThreshold`.
+- **Fluent Runner API** (`Dext.Testing.Fluent`) — Configuração programática: `TTest.Configure.Verbose.RegisterFixtures([...]).Run`. Uma execução sem nenhum teste falha, a menos que o host chame `AllowEmptyRun`. O exe da suíte já lê `-filter:`, `-category:`, `-fixture:`, `-junit:`, `-html:`, `-json:`, `-parallel:N`, `-test:`, `-list`/`-list:arquivo.json` (lista os testes, cada caso numa linha, e não roda nenhum), `-events:arquivo.ndjson` (um objeto JSON por linha enquanto a execução anda), `-leaks` (vazamento de memória por teste), `-repeat:N` (executa cada teste N vezes e aponta os que passaram e falharam; no código, `RepeatEachTest`) e `-rerun-failed` (roda as falhas que a última execução anotou em `<exe>.failed.txt`). Uma comparação `Should(...).Be` que falhou traz `expected` e `actual` nos eventos e no relatório JSON. Códigos de saída do exe da suíte: 0 passou, 1 um teste falhou, 2 nenhum teste rodou (a menos que haja `-allow-empty`), 3 a própria execução não terminou. `dext test` termina com código de saída 1 quando a suíte falha ou quando a cobertura fica abaixo de `CoverageThreshold`.
 
 ### 7.2 Attribute-Based Runner (`Dext.Testing.Attributes`)
 Permite a escrita de testes sem herança de classes base, usando metadados RTTI.
 - **Core Attributes** — `[Fixture]`, `[Test]`, `[Fact]`, `[TestClass]`.
-- **Lifecycle Management** — `[Setup]`, `[TearDown]`, `[BeforeAll]`, `[AfterAll]`, `[AssemblyInitialize]`, `[AssemblyCleanup]`.
+- **Lifecycle Management** — `[Setup]`, `[TearDown]`, `[BeforeAll]`, `[AfterAll]`, `[AssemblyInitialize]`, `[AssemblyCleanup]`. O runner cria uma instância por classe de fixture com o `TActivator`, então o construtor sem parâmetros da própria fixture é executado; um construtor que levanta exceção reprova só aquela fixture.
 - **Data-Driven Testing** —
   - `[TestCase(A, B, Expected)]` — Testes parametrizados inline.
   - `[TestCaseSource('MethodName')]` — Provedores de dados dinâmicos via método.
+  - `[Values(...)]`, `[Range(Inicio, Fim, Passo)]`, `[Random(Min, Max, Quantidade)]` nos parâmetros — O runner gera todas as combinações (o último parâmetro varia mais rápido), converte cada valor para o tipo do parâmetro e dá a cada caso o nome com os seus valores. O `[Random]` usa uma semente tirada do nome do teste, então os valores (e os nomes dos testes) são os mesmos em toda execução. O `[RandomText(TamanhoMin, TamanhoMax, Quantidade)]` e o `[RandomDate('aaaa-mm-dd', 'aaaa-mm-dd', Quantidade)]` geram strings e datas do mesmo jeito. Um caso gerado que falha é reduzido a um caso menor que também falha (`Smallest failing case found: ...`, campo `smallest_case` no evento). Um parâmetro sem valores, um valor que não converte ou mais de 10.000 combinações reprovam o teste com o motivo. O `[Combinatorial]` no método é opcional.
 - **Execution Filters & Control** —
   - `[Ignore('Reason')]`, `[Skip('Reason')]` — Pular testes.
   - `[Explicit]` — Testes executados apenas se selecionados nominalmente.
@@ -734,6 +736,8 @@ Permite a escrita de testes sem herança de classes base, usando metadados RTTI.
   - `[Timeout(ms)]` — Falha o teste se o método passar do prazo. O relógio não inclui `[Setup]`, `[TearDown]`, `[BeforeAll]` nem `[AfterAll]`.
   - `[Priority(n)]` — Ordem de execução (menor número primeiro). Não é filtro de CLI.
   - `[Platform('Windows, Linux')]` — Restrição por sistema operacional.
+  - `[IgnoreMemoryLeaks]` — No teste ou na fixture: fica fora da verificação de vazamento por teste. `TTest.Configure.DetectMemoryLeaks` (ou `-leaks`) reprova o teste que passa mas deixa objetos vivos depois do `[TearDown]`, dizendo as classes; objetos de RTTI, comparadores e encodings padrão da RTL, caches de metadados do Dext e o que eles apontam ficam de fora, e `IgnoreMemoryLeaksOf([...])` acrescenta os seus caches. O pool de nós JSON, o `TDextServices.DefaultProvider`, o timer do `CancelAfter` e o pool de threads da RTL são objetos de primeiro uso conhecidos; `TMemoryLeakMonitor.AddPoolCleaner` e `AddCacheRoot` acrescentam os seus pools e objetos guardados. O `[IgnoreMemoryLeaks]` também tira a camada de contagem naquele teste. Desligada numa execução em paralelo.
+  - `[Parallelizable]`, `[Parallelizable('Grupo')]`, `[NonParallelizable]` — Com `TTest.Configure.MaxParallelism(N)` (ou `-parallel:N`), até N fixtures `[Parallelizable]` são executadas ao mesmo tempo, cada uma numa thread de trabalho; os testes de uma fixture continuam um de cada vez. Fixtures do mesmo grupo nunca se sobrepõem. Fixtures sem o atributo são executadas sozinhas, antes, na thread que chamou. A saída de console de cada thread sai num bloco por fixture, as chamadas de listeners e eventos são serializadas, o `TThread.Synchronize` de um teste é atendido pela thread principal, e os relatórios mantêm a ordem de uma execução serial. O padrão é serial.
 
 ### 7.3 Fluent Assertions (`Dext.Assertions`)
 API fluente baseada no padrão `Should(Value)`.
@@ -940,7 +944,7 @@ O Dext é validado continuamente por uma infraestrutura de testes massiva para g
 - **Telemetry Bridge** (`Dext.Logging.Telemetry`) — Integração automática com `ILogger`, permitindo visualizar telemetria HTTP e SQL no console ou arquivos de log.
 - **SQL Capture** — Extração e formatação de instruções SQL nativas do ORM para auditoria em tempo real.
 - **HTTP Life-cycle** — Tracing de latência, códigos de status e rotas do framework web.
-- **Stack Trace Extraction** (`Dext.Core.Debug`) — Extração precisa e detalhada do stack trace no momento da exception. Fundamental para debugar um framework altamente integrado onde o fluxo de execução é dinâmico e o mesmo erro pode ter origens completamente diferentes dependendo do contexto.
+- **Stack Trace Extraction** (`Dext.Core.Debug`) — Extração precisa e detalhada do stack trace no momento da exception. Fundamental para debugar um framework altamente integrado onde o fluxo de execução é dinâmico e o mesmo erro pode ter origens completamente diferentes dependendo do contexto. No Windows, os frames são resolvidos pelo `.map`; no Linux64, a pilha é capturada com `backtrace()` e cada frame recebe nome (`Unit.Class.Method (Arquivo.pas:Linha)`) pelo `llvm-symbolizer` ou pelo `addr2line`, que leem a informação de depuração DWARF, ou sai como `módulo + $offset` quando nenhum dos dois está instalado (`DEXT_SYMBOLIZER` escolhe a ferramenta ou a desliga com `off`).
 
 O framework inclui uma suíte de observabilidade premium, de alta performance e assíncrona, para coleta, armazenamento e visualização de logs estruturados, spans distribuídos, métricas do sistema e profiling de chamadas de banco de dados e conexões de rede externas.
 

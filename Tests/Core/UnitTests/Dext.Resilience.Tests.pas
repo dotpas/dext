@@ -149,21 +149,35 @@ procedure TResilienceTests.TestResilienceTimeout;
 var
   Pipeline: TResiliencePipeline;
   TimeoutCaught: Boolean;
+  Finished: TEvent;
 begin
   Pipeline := TResiliencePipeline.Create.AddTimeout(50);
   TimeoutCaught := False;
+  Finished := TEvent.Create(nil, True, False, '');
   try
-    Pipeline.Execute(
-      procedure
-      begin
-        Sleep(200);
-      end
-    );
-  except
-    on E: ETimeoutException do
-      TimeoutCaught := True;
+    try
+      Pipeline.Execute(
+        procedure
+        begin
+          try
+            Sleep(200);
+          finally
+            Finished.SetEvent;
+          end;
+        end
+      );
+    except
+      on E: ETimeoutException do
+        TimeoutCaught := True;
+    end;
+    Should(TimeoutCaught).BeTrue;
+  finally
+    // The timeout does not stop the action: it keeps running on its task.
+    // Wait for it, so the test does not end with its work still alive.
+    Finished.WaitFor(5000);
+    Sleep(50);
+    Finished.Free;
   end;
-  Should(TimeoutCaught).BeTrue;
 end;
 
 procedure TResilienceTests.Concurrent_Callers_Do_Not_Serialize;

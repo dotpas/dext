@@ -70,6 +70,9 @@ type
   private
     FPort: Integer;
     FClient: THTTPClient;
+    procedure PostResult(const TestName, Status: string; DurationMs: Double;
+      const ErrorMessage, StackTrace: string);
+    procedure ReportFixtureStageFailures;
   public
     constructor Create(APort: Integer);
     destructor Destroy; override;
@@ -118,12 +121,81 @@ begin
   end;
 end;
 
+function JsonText(const S: string): string;
+begin
+  Result := S.Replace('\', '\\').Replace('"', '\"').Replace(#13, '\r').Replace(#10, '\n').Replace(#9, '\t');
+end;
+
+procedure TDextTestExplorerListener.PostResult(const TestName, Status: string; DurationMs: Double;
+  const ErrorMessage, StackTrace: string);
+var
+  LJSON: string;
+  LStream: TStringStream;
+  LHeaders: TNetHeaders;
+begin
+  LJSON := '{' +
+    '"testName":"' + JsonText(TestName) + '",' +
+    '"status":"' + Status + '",' +
+    '"durationMs":' + FormatFloat('0.####', DurationMs, TFormatSettings.Invariant);
+  if not SameText(Status, 'Passed') and not SameText(Status, 'Skipped') then
+    LJSON := LJSON + ',"error":{' +
+      '"message":"' + JsonText(ErrorMessage) + '",' +
+      '"stackTrace":{"raw":"' + JsonText(StackTrace) + '"}' +
+      '}';
+  LJSON := LJSON + '}';
+
+  LStream := TStringStream.Create(LJSON, TEncoding.UTF8);
+  try
+    try
+      SetLength(LHeaders, 1);
+      LHeaders[0] := TNetHeader.Create('Content-Type', 'application/json');
+      FClient.Post('http://localhost:' + FPort.ToString + '/', LStream, nil, LHeaders);
+    except
+      on E: Exception do
+        SafeWriteLn('TDextTestExplorerListener: POST failed: ' + E.ClassName + ': ' + E.Message);
+    end;
+  finally
+    LStream.Free;
+  end;
+end;
+
+procedure TDextTestExplorerListener.ReportFixtureStageFailures;
+var
+  Info: TTestInfo;
+  Entry: TTestListEntry;
+  Sent: TStringList;
+  Name: string;
+begin
+  // A constructor or [BeforeAll] that failed leaves the fixture's tests
+  // without a result: no test of it ran. The tree shows each of them with
+  // the error of the stage, so the red run has a node that says why.
+  Sent := TStringList.Create;
+  try
+    for Info in TTestRunner.TestResults do
+      if (Info.CodeAddress = nil) and (Info.Result = trError) and
+         (SameText(Info.TestName, 'Constructor') or SameText(Info.TestName, 'BeforeAll')) then
+        for Entry in TTestRunner.ListTests(TTestRunner.ActiveFilter) do
+          if (Entry.UnitName = Info.UnitName) and (Entry.ClassName = Info.ClassName) then
+          begin
+            Name := Entry.ClassName + '.' + Entry.TestName;
+            if Sent.IndexOf(Name) >= 0 then
+              Continue;
+            Sent.Add(Name);
+            PostResult(Name, 'Error', 0, Info.ErrorMessage, Info.StackTrace);
+          end;
+  finally
+    Sent.Free;
+  end;
+end;
+
 procedure TDextTestExplorerListener.OnRunComplete(const Summary: TTestSummary);
 var
   LJSON: string;
   LStream: TStringStream;
   LHeaders: TNetHeaders;
 begin
+  ReportFixtureStageFailures;
+
   LJSON := '{' +
     '"event":"RunComplete",' +
     '"passed":' + Summary.Passed.ToString + ',' +
@@ -255,6 +327,8 @@ var
   Cleaned: string;
   SelectedArr: TArray<string>;
   Idx: Integer;
+  IsListRun: Boolean;
+  RunError: string;
 
 begin
   ParentProcess := GetParentProcessName;
@@ -262,6 +336,7 @@ begin
   IsLogEnabled := False;
   LogFile := '';
   LPort := 0;
+  IsListRun := False;
   {$IFDEF MSWINDOWS}
   IsUI := False;
   {$ENDIF}
@@ -278,7 +353,10 @@ begin
     begin
       if (Index < ParamCount) and (not ParamStr(Index + 1).StartsWith('-')) then
         LPort := StrToIntDef(ParamStr(Index + 1), 0);
-    end;
+    end
+    else if SameText(P, '-list') or SameText(P, '/list') or
+      P.StartsWith('-list:', True) or P.StartsWith('/list:', True) then
+      IsListRun := True;
 
   end;
 
@@ -313,6 +391,9 @@ begin
       SafeWriteLn('CmdLine: ' +  CommandLine);
     end;
     
+    // A run that cannot finish (a hook or the runner raised) ends with 3
+    RunError := '';
+    try
     {$IFDEF MSWINDOWS}
     if IsUI then
     begin
@@ -326,7 +407,9 @@ begin
     else
     {$ENDIF}
     begin
-      SafeWriteLn('Dext Test Host - Console Mode');
+      // -list prints only test names, one per line, for scripts and agents
+      if not IsListRun then
+        SafeWriteLn('Dext Test Host - Console Mode');
       if LPort > 0 then
       begin
         TTestRunner.RegisterListener(TDextTestExplorerListener.Create(LPort));
@@ -384,12 +467,25 @@ begin
       end;
       Config.Run;
     end;
-    
-    // Set exit code based on failure
-    if not TTestRunner.Succeeded then
+    except
+      on E: Exception do
+      begin
+        RunError := E.ClassName + ': ' + E.Message;
+        SafeWriteLn;
+        SafeWriteLn('Test run aborted: ' + RunError);
+      end;
+    end;
+
+    // Exit code: 0 all passed, 1 a test failed, 2 no test ran (and
+    // -allow-empty was not given), 3 the run itself could not finish
+    if RunError <> '' then
+      ExitCode := 3
+    else if TTestRunner.Succeeded then
+      ExitCode := 0
+    else if TTestRunner.Summary.Failed > 0 then
       ExitCode := 1
     else
-      ExitCode := 0;
+      ExitCode := 2;
 
     if IsLogEnabled and (LogFile <> '') then
     begin
@@ -402,7 +498,7 @@ begin
     end;
   finally
     // Pause if not CI/No-Wait
-    if IsConsoleAvailable and not FindCmdLineSwitch('no-wait', ['-', '\'], True) then
+    if IsConsoleAvailable and not IsListRun and not FindCmdLineSwitch('no-wait', ['-', '\'], True) then
     begin
       ConsolePause;
     end;

@@ -36,7 +36,16 @@ type
 
   [TestFixture('Event bus: background dispatch')]
   TEventsBackgroundTests = class
+  private
+    FDefaultProvider: IServiceProvider;
   public
+    // TDextServices.BuildServiceProvider keeps the first provider of the
+    // process as TDextServices.DefaultProvider; the test puts back the one
+    // it found, so its container ends with it
+    [Setup]
+    procedure Setup;
+    [TearDown]
+    procedure TearDown;
     [Test('A failing background handler is reported and counted')]
     procedure Failure_Is_Reported_And_Counted;
 
@@ -75,6 +84,17 @@ end;
 
 { TEventsBackgroundTests }
 
+procedure TEventsBackgroundTests.Setup;
+begin
+  FDefaultProvider := TDextServices.DefaultProvider;
+end;
+
+procedure TEventsBackgroundTests.TearDown;
+begin
+  TDextServices.DefaultProvider := FDefaultProvider;
+  FDefaultProvider := nil;
+end;
+
 procedure TEventsBackgroundTests.Failure_Is_Reported_And_Counted;
 var
   Services: TDextServices;
@@ -104,6 +124,8 @@ begin
   Should(WaitUntil(function: Boolean begin Result := Bus.BackgroundFailureCount = 1; end, 5000)).BeTrue;
   Should(WaitUntil(function: Boolean begin Result := Reported = 1; end, 5000)).BeTrue;
   Should(Bus.LastBackgroundFailure).Contain('1 of 1 handler(s) failed');
+  // The dispatch reports the failure before it lets go of its scope
+  Should(Bus.WaitForBackground(5000)).BeTrue;
 end;
 
 procedure TEventsBackgroundTests.Other_Handlers_Still_Run;
@@ -128,6 +150,7 @@ begin
 
   Should(WaitUntil(function: Boolean begin Result := Bus.BackgroundFailureCount = 1; end, 5000)).BeTrue;
   Should(TBgOkHandler.Handled).Be(1);
+  Should(Bus.WaitForBackground(5000)).BeTrue;
 end;
 
 end.

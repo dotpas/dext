@@ -54,7 +54,20 @@ type
   /// <summary>
   ///   Exception raised when an assertion fails.
   /// </summary>
-  EAssertionFailed = class(Exception);
+  EAssertionFailed = class(Exception)
+  private
+    FExpected: string;
+    FActual: string;
+    FHasValues: Boolean;
+  public
+    /// <summary>A failure that compared two values: the runner reports them
+    /// as separate fields (expected, actual) besides the message.</summary>
+    constructor CreateValues(const Msg, AExpected, AActual: string);
+    property Expected: string read FExpected;
+    property Actual: string read FActual;
+    /// <summary>True when the failure carries Expected and Actual.</summary>
+    property HasValues: Boolean read FHasValues;
+  end;
 
   /// <summary>Static utilities for assertions and test failure control.</summary>
   Assert = record
@@ -69,7 +82,9 @@ type
     class procedure Fail(const Message: string); static;
 
     /// <summary>Internal use. Registers a failure respecting the Assert.Multiple context.</summary>
-    class procedure RegisterFailure(const Message, Reason: string); static;
+    class procedure RegisterFailure(const Message, Reason: string); overload; static;
+    /// <summary>Internal use. A failure that compared two values.</summary>
+    class procedure RegisterFailure(const Message, Reason, Expected, Actual: string); overload; static;
 
     /// <summary>Verifies if the execution of the procedure throws an exception of the specified class.</summary>
     class procedure WillRaise(const Action: TProc; ExceptionClass: ExceptClass = nil; const MessagePart: string = ''); static;
@@ -253,7 +268,9 @@ type
     function NotBe(Unexpected: Double): ShouldDouble;
     function BeApproximately(Expected, Tolerance: Double): ShouldDouble;
     function BeGreaterThan(Expected: Double): ShouldDouble;
+    function BeGreaterOrEqualTo(Expected: Double): ShouldDouble;
     function BeLessThan(Expected: Double): ShouldDouble;
+    function BeLessOrEqualTo(Expected: Double): ShouldDouble;
     function BeInRange(Min, Max: Double): ShouldDouble;
     function BePositive: ShouldDouble;
     function BeNegative: ShouldDouble;
@@ -278,7 +295,9 @@ type
     function Be(Expected: Int64): ShouldInt64;
     function NotBe(Unexpected: Int64): ShouldInt64;
     function BeGreaterThan(Expected: Int64): ShouldInt64;
+    function BeGreaterOrEqualTo(Expected: Int64): ShouldInt64;
     function BeLessThan(Expected: Int64): ShouldInt64;
+    function BeLessOrEqualTo(Expected: Int64): ShouldInt64;
     function BeInRange(Min, Max: Int64): ShouldInt64;
     function BePositive: ShouldInt64;
     function BeNegative: ShouldInt64;
@@ -420,6 +439,8 @@ type
       ExpectedValue: Integer): ShouldObject; overload; static;
     class function HaveValue<T>(const Subject: ShouldObject; const PropertyMetadata: T;
       ExpectedValue: T): ShouldObject; overload; static;
+    class function HaveValue<T>(const Subject: ShouldObject; const PropertyMetadata: Prop<T>;
+      const ExpectedValue: T): ShouldObject; overload; static;
   end;
 
   ShouldObjectHelper = record helper for ShouldObject
@@ -430,7 +451,11 @@ type
     // Strongly-typed methods for SmartTypes (separate name to avoid ambiguity with implicit operators)
     function HaveValue(const PropertyMetadata: StringType; const ExpectedValue: string): ShouldObject; overload;
     function HaveValue(const PropertyMetadata: IntType; ExpectedValue: Integer): ShouldObject; overload;
-    function HaveValue<T>(const PropertyMetadata: T; ExpectedValue: T): ShouldObject; overload;
+    /// <summary>
+    ///   Smart Property of any type (an enum, for instance) against a plain value:
+    ///   Should(Invoice).HaveValue(P.Status, isPaid).
+    /// </summary>
+    function HaveValue<T>(const PropertyMetadata: Prop<T>; const ExpectedValue: T): ShouldObject; overload;
   end;
 
   /// <summary>
@@ -519,6 +544,11 @@ type
     function List<T>(const Value: Dext.Collections.Base.IEnumerable<T>): ShouldList<T>; overload;
     function List<T>(const Value: TArray<T>): ShouldList<T>; overload;
     /// <summary>Assertions for an enumerated value: Should.Enum&lt;TStatus&gt;(Invoice.Status).Be(stPaid).</summary>
+    /// <remarks>
+    ///   For an enum Smart Property (Prop&lt;TStatus&gt;), pass the enum type
+    ///   explicitly: Should.Enum&lt;TStatus&gt;(Invoice.Status). Without it,
+    ///   the compiler infers T as the Prop record.
+    /// </remarks>
     function Enum<T>(const Value: T): ShouldEnum<T>;
   end;
 
@@ -602,6 +632,32 @@ uses
 threadvar
   GSoftAssertMode: Boolean;
   GSoftAssertErrors: IList<string>;
+
+{ EAssertionFailed }
+
+constructor EAssertionFailed.CreateValues(const Msg, AExpected, AActual: string);
+begin
+  inherited Create(Msg);
+  FExpected := AExpected;
+  FActual := AActual;
+  FHasValues := True;
+end;
+
+class procedure Assert.RegisterFailure(const Message, Reason, Expected, Actual: string);
+var
+  FullMsg: string;
+begin
+  if Reason <> '' then
+    FullMsg := Message + ' because ' + Reason
+  else
+    FullMsg := Message;
+
+  // In Assert.Multiple the failures are joined into one message
+  if GSoftAssertMode and (GSoftAssertErrors <> nil) then
+    GSoftAssertErrors.Add(FullMsg)
+  else
+    raise EAssertionFailed.CreateValues(FullMsg, Expected, Actual);
+end;
 
 class procedure Assert.RegisterFailure(const Message, Reason: string);
 var
@@ -933,7 +989,8 @@ end;
 function ShouldString.Be(const Expected: string): ShouldString;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected "%s" but was "%s"', [Expected, FValue]));
+    Assert.RegisterFailure(Format('Expected "%s" but was "%s"', [Expected, FValue]),
+      FReason, Expected, FValue);
   Result := Self;
 end;
 
@@ -1092,7 +1149,8 @@ end;
 function ShouldInteger.Be(Expected: Integer): ShouldInteger;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %d but was %d', [Expected, FValue]));
+    Assert.RegisterFailure(Format('Expected %d but was %d', [Expected, FValue]),
+      FReason, IntToStr(Expected), IntToStr(FValue));
   Result := Self;
 end;
 
@@ -1224,7 +1282,9 @@ end;
 function ShouldBoolean.Be(Expected: Boolean): ShouldBoolean;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %s but was %s', [BoolToStr(Expected, True), BoolToStr(FValue, True)]));
+    Assert.RegisterFailure(Format('Expected %s but was %s',
+      [BoolToStr(Expected, True), BoolToStr(FValue, True)]),
+      FReason, BoolToStr(Expected, True), BoolToStr(FValue, True));
   Result := Self;
 end;
 
@@ -1358,7 +1418,8 @@ end;
 function ShouldDouble.Be(Expected: Double): ShouldDouble;
 begin
   if Abs(FValue - Expected) > FPrecision then
-    Fail(Format('Expected %g but was %g', [Expected, FValue]));
+    Assert.RegisterFailure(Format('Expected %g but was %g', [Expected, FValue]),
+      FReason, Format('%g', [Expected]), Format('%g', [FValue]));
   Result := Self;
 end;
 
@@ -1376,10 +1437,24 @@ begin
   Result := Self;
 end;
 
+function ShouldDouble.BeGreaterOrEqualTo(Expected: Double): ShouldDouble;
+begin
+  if FValue < Expected then
+    Fail(Format('Expected %g to be greater than or equal to %g', [FValue, Expected]));
+  Result := Self;
+end;
+
 function ShouldDouble.BeLessThan(Expected: Double): ShouldDouble;
 begin
   if FValue >= Expected then
     Fail(Format('Expected %g to be less than %g', [FValue, Expected]));
+  Result := Self;
+end;
+
+function ShouldDouble.BeLessOrEqualTo(Expected: Double): ShouldDouble;
+begin
+  if FValue > Expected then
+    Fail(Format('Expected %g to be less than or equal to %g', [FValue, Expected]));
   Result := Self;
 end;
 
@@ -1563,7 +1638,7 @@ begin
   Result := ShouldObjectMembers.HaveValue(Self, PropertyMetadata, ExpectedValue);
 end;
 
-function ShouldObjectHelper.HaveValue<T>(const PropertyMetadata: T; ExpectedValue: T): ShouldObject;
+function ShouldObjectHelper.HaveValue<T>(const PropertyMetadata: Prop<T>; const ExpectedValue: T): ShouldObject;
 begin
   Result := ShouldObjectMembers.HaveValue<T>(Self, PropertyMetadata, ExpectedValue);
 end;
@@ -1735,6 +1810,19 @@ begin
   PropName := PropInfo.PropertyName;
   
   Result := HavePropertyValue(Subject, PropName, TValue.From<T>(ExpectedValue));
+end;
+
+class function ShouldObjectMembers.HaveValue<T>(const Subject: ShouldObject; const PropertyMetadata: Prop<T>;
+  const ExpectedValue: T): ShouldObject;
+begin
+  Result := Subject;
+  if not PropertyMetadata.IsQueryMode then
+  begin
+    Subject.Fail('HaveValue requires a Smart Property prototype (use Prototype.Entity<T> from Dext.Core.SmartTypes).');
+    Exit;
+  end;
+
+  Result := HavePropertyValue(Subject, PropertyMetadata.Name, TValue.From<T>(ExpectedValue));
 end;
 
 { ShouldProperty }
@@ -2198,7 +2286,9 @@ end;
 function ShouldDateTime.Be(Expected: TDateTime): ShouldDateTime;
 begin
   if not SameDateTime(FValue, Expected) then
-    Fail(Format('Expected %s but found %s', [DateTimeToStr(Expected), DateTimeToStr(FValue)]));
+    Assert.RegisterFailure(Format('Expected %s but found %s',
+      [DateTimeToStr(Expected), DateTimeToStr(FValue)]),
+      FReason, DateTimeToStr(Expected), DateTimeToStr(FValue));
   Result := Self;
 end;
 
@@ -2566,7 +2656,8 @@ end;
 function ShouldInt64.Be(Expected: Int64): ShouldInt64;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %d but was %d', [Expected, FValue]));
+    Assert.RegisterFailure(Format('Expected %d but was %d', [Expected, FValue]),
+      FReason, IntToStr(Expected), IntToStr(FValue));
   Result := Self;
 end;
 
@@ -2584,10 +2675,24 @@ begin
   Result := Self;
 end;
 
+function ShouldInt64.BeGreaterOrEqualTo(Expected: Int64): ShouldInt64;
+begin
+  if FValue < Expected then
+    Fail(Format('Expected %d to be greater than or equal to %d', [FValue, Expected]));
+  Result := Self;
+end;
+
 function ShouldInt64.BeLessThan(Expected: Int64): ShouldInt64;
 begin
   if FValue >= Expected then
     Fail(Format('Expected %d to be less than %d', [FValue, Expected]));
+  Result := Self;
+end;
+
+function ShouldInt64.BeLessOrEqualTo(Expected: Int64): ShouldInt64;
+begin
+  if FValue > Expected then
+    Fail(Format('Expected %d to be less than or equal to %d', [FValue, Expected]));
   Result := Self;
 end;
 
@@ -2670,7 +2775,9 @@ end;
 function ShouldGuid.Be(const Expected: TGUID): ShouldGuid;
 begin
   if not IsEqualGUID(FValue, Expected) then
-    Fail(Format('Expected %s but was %s', [GUIDToString(Expected), GUIDToString(FValue)]));
+    Assert.RegisterFailure(Format('Expected %s but was %s',
+      [GUIDToString(Expected), GUIDToString(FValue)]),
+      FReason, GUIDToString(Expected), GUIDToString(FValue));
   Result := Self;
 end;
 
@@ -2722,7 +2829,8 @@ end;
 function ShouldUUID.Be(const Expected: TUUID): ShouldUUID;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %s but was %s', [Expected.ToString, FValue.ToString]));
+    Assert.RegisterFailure(Format('Expected %s but was %s', [Expected.ToString, FValue.ToString]),
+      FReason, Expected.ToString, FValue.ToString);
   Result := Self;
 end;
 
@@ -2774,7 +2882,8 @@ end;
 function ShouldVariant.Be(const Expected: Variant): ShouldVariant;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %s but was %s', [VarToStr(Expected), VarToStr(FValue)]));
+    Assert.RegisterFailure(Format('Expected %s but was %s', [VarToStr(Expected), VarToStr(FValue)]),
+      FReason, VarToStr(Expected), VarToStr(FValue));
   Result := Self;
 end;
 
@@ -2925,9 +3034,24 @@ end;
 { ShouldEnum<T> }
 
 constructor ShouldEnum<T>.Create(const Value: T);
+var
+  Info: PTypeInfo;
+  TypeName: string;
 begin
   if not EnumValue.IsEnum<T> then
-    raise EArgumentException.Create('Should.Enum<T> requires an enumerated type with type info');
+  begin
+    Info := TypeInfo(T);
+    if Info <> nil then
+      TypeName := string(Info^.Name)
+    else
+      TypeName := '?';
+    if TypeName.StartsWith('Prop<') then
+      raise EArgumentException.CreateFmt(
+        'Should.Enum received the Smart Property %s. Pass the enum type explicitly: Should.Enum<TYourEnum>(Value)',
+        [TypeName]);
+    raise EArgumentException.CreateFmt(
+      'Should.Enum<T> requires an enumerated type with type info, but T is %s', [TypeName]);
+  end;
   FValue := Value;
   FReason := '';
 end;
@@ -2956,7 +3080,8 @@ end;
 function ShouldEnum<T>.Be(const Expected: T): ShouldEnum<T>;
 begin
   if not SameValue(FValue, Expected) then
-    Fail(Format('Expected %s but was %s', [NameOf(Expected), NameOf(FValue)]));
+    Assert.RegisterFailure(Format('Expected %s but was %s', [NameOf(Expected), NameOf(FValue)]),
+      FReason, NameOf(Expected), NameOf(FValue));
   Result := Self;
 end;
 

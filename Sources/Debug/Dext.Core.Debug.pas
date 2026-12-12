@@ -591,11 +591,288 @@ begin
 end;
 {$ENDIF}
 
+{$IFDEF LINUX}
+// Linux: backtrace() walks the stack through the unwind tables the compiler
+// emits, and an external symbolizer (llvm-symbolizer or addr2line) reads the
+// DWARF debug information of the executable to name each frame. Without a
+// symbolizer, a frame is shown as module + offset, which the same tools
+// resolve later. Build the tests with debug information (-V) and without
+// optimization ($O-): an optimized build folds small routines into their
+// callers, and their frames disappear.
+const
+  LibC = 'libc.so.6';
+
+type
+  TDlInfo = record
+    dli_fname: PAnsiChar;
+    dli_fbase: Pointer;
+    dli_sname: PAnsiChar;
+    dli_saddr: Pointer;
+  end;
+
+function backtrace(Buffer: PPointer; Size: Integer): Integer; cdecl; external LibC name 'backtrace';
+function dladdr(Addr: Pointer; var Info: TDlInfo): Integer; cdecl; external LibC name 'dladdr';
+function popen(Command, Mode: PAnsiChar): Pointer; cdecl; external LibC name 'popen';
+function pclose(Stream: Pointer): Integer; cdecl; external LibC name 'pclose';
+function fgets(S: PAnsiChar; Size: Integer; Stream: Pointer): PAnsiChar; cdecl; external LibC name 'fgets';
+
+type
+  TSymbolizerKind = (skUnknown, skNone, skLlvm, skAddr2Line);
+
+var
+  SymbolizerKind: TSymbolizerKind = skUnknown;
+  SymbolizerPath: string;
+
+procedure GetCallStackOS(var Stack: TDbgInfoStack; FramesToSkip: Integer);
+var
+  // On the stack, not the heap: the exception hook runs while an exception is
+  // being raised, and the memory leak monitor may be counting blocks
+  Raw: array[0..DBG_STACK_LENGTH + 15] of Pointer;
+  Count, I: Integer;
+begin
+  FillChar(Stack, SizeOf(Stack), 0);
+  Count := backtrace(@Raw[0], Length(Raw));
+  for I := 0 to EffectiveMaxFrames - 1 do
+    if I + FramesToSkip < Count then
+      Stack[I] := Raw[I + FramesToSkip];
+end;
+
+function RunCommand(const Command: string): TArray<string>;
+var
+  Pipe: Pointer;
+  Buffer: array[0..4095] of AnsiChar;
+  Lines: TStringList;
+begin
+  Result := nil;
+  Pipe := popen(PAnsiChar(UTF8String(Command)), 'r');
+  if Pipe = nil then
+    Exit;
+  Lines := TStringList.Create;
+  try
+    while fgets(@Buffer[0], SizeOf(Buffer), Pipe) <> nil do
+      Lines.Add(UTF8ToString(PAnsiChar(@Buffer[0])).TrimRight);
+    Result := Lines.ToStringArray;
+  finally
+    Lines.Free;
+    pclose(Pipe);
+  end;
+end;
+
+function ShellQuote(const S: string): string;
+begin
+  Result := '''' + S.Replace('''', '''\''''') + '''';
+end;
+
+/// <summary>
+///   DEXT_SYMBOLIZER names the tool (a path to llvm-symbolizer or addr2line),
+///   or turns symbolization off with "off". Without it, the first of
+///   llvm-symbolizer and addr2line found on the PATH is used.
+/// </summary>
+procedure FindSymbolizer;
+const
+  CANDIDATES: array[0..1] of string = ('llvm-symbolizer', 'addr2line');
+var
+  Env, Candidate: string;
+  Found: TArray<string>;
+begin
+  if SymbolizerKind <> skUnknown then
+    Exit;
+  SymbolizerKind := skNone;
+  Env := GetEnvironmentVariable('DEXT_SYMBOLIZER');
+  if SameText(Env, 'off') then
+    Exit;
+  if Env <> '' then
+  begin
+    SymbolizerPath := Env;
+    if ExtractFileName(Env).Contains('addr2line') then
+      SymbolizerKind := skAddr2Line
+    else
+      SymbolizerKind := skLlvm;
+    Exit;
+  end;
+  for Candidate in CANDIDATES do
+  begin
+    Found := RunCommand('command -v ' + Candidate + ' 2>/dev/null');
+    if (Length(Found) > 0) and (Found[0].Trim <> '') then
+    begin
+      SymbolizerPath := Found[0].Trim;
+      if Candidate = 'addr2line' then
+        SymbolizerKind := skAddr2Line
+      else
+        SymbolizerKind := skLlvm;
+      Exit;
+    end;
+  end;
+end;
+
+/// <summary>True when the ELF file is a position-independent object (a
+/// shared library or a PIE): its addresses are offsets from the load base.</summary>
+function IsRelocatableModule(const Path: string): Boolean;
+var
+  Stream: TFileStream;
+  ElfType: Word;
+begin
+  Result := True;
+  try
+    Stream := TFileStream.Create(Path, fmOpenRead or fmShareDenyNone);
+    try
+      Stream.Position := 16;
+      if Stream.Read(ElfType, SizeOf(ElfType)) = SizeOf(ElfType) then
+        Result := ElfType <> 2; // ET_EXEC: absolute addresses
+    finally
+      Stream.Free;
+    end;
+  except
+    Result := True;
+  end;
+end;
+
+/// <summary>"Unit::TClass::Method(int)" becomes "Unit.TClass.Method".</summary>
+function DelphiName(const Demangled: string): string;
+var
+  P: Integer;
+begin
+  Result := Demangled;
+  P := Result.IndexOf('(');
+  if P > 0 then
+    Result := Result.Substring(0, P);
+  Result := Result.Replace('::', '.').Trim;
+end;
+
+/// <summary>"C:\src/Unit.pas:41:1" or "/src/Unit.pas:41" becomes Unit.pas and 41.</summary>
+function ParseLocation(const Location: string; out FileName: string; out Line: Integer): Boolean;
+var
+  Parts: TArray<string>;
+  Path: string;
+  P: Integer;
+begin
+  FileName := '';
+  Line := 0;
+  Parts := Location.Split([':']);
+  // A trailing column (llvm-symbolizer) and a drive letter both add parts
+  while (Length(Parts) > 2) and (StrToIntDef(Parts[High(Parts)], -1) >= 0) and
+        (StrToIntDef(Parts[High(Parts) - 1], -1) >= 0) do
+    SetLength(Parts, Length(Parts) - 1);
+  if Length(Parts) < 2 then
+    Exit(False);
+  Line := StrToIntDef(Parts[High(Parts)], 0);
+  Path := string.Join(':', Copy(Parts, 0, Length(Parts) - 1));
+  P := Path.LastDelimiter('/\');
+  FileName := Path.Substring(P + 1);
+  Result := (Line > 0) and (FileName <> '') and (FileName <> '??');
+end;
+
+function CallStackToStrPosix(const Stack: TDbgInfoStack): string;
+var
+  Count, I, J, K: Integer;
+  Info: TDlInfo;
+  Modules, Names, Files: TArray<string>;
+  Bases, Lookups: TArray<NativeUInt>;
+  Lines: TArray<Integer>;
+  Module, Command: string;
+  Output, Kept: TArray<string>;
+  Pending: TArray<Integer>;
+  SB: TStringBuilder;
+begin
+  Count := 0;
+  while (Count < EffectiveMaxFrames) and (Stack[Count] <> nil) do
+    Inc(Count);
+  SetLength(Modules, Count);
+  SetLength(Bases, Count);
+  SetLength(Lookups, Count);
+  SetLength(Names, Count);
+  SetLength(Files, Count);
+  SetLength(Lines, Count);
+  for I := 0 to Count - 1 do
+  begin
+    FillChar(Info, SizeOf(Info), 0);
+    if (dladdr(Stack[I], Info) <> 0) and (Info.dli_fname <> nil) then
+    begin
+      Modules[I] := UTF8ToString(Info.dli_fname);
+      Bases[I] := NativeUInt(Info.dli_fbase);
+      if (Info.dli_sname <> nil) then
+        Names[I] := UTF8ToString(Info.dli_sname);
+    end;
+  end;
+
+  FindSymbolizer;
+  if SymbolizerKind in [skLlvm, skAddr2Line] then
+    for I := 0 to Count - 1 do
+    begin
+      Module := Modules[I];
+      if (Module = '') or (Files[I] <> '') then
+        Continue;
+      // One call per module, with every frame that lives in it
+      Pending := nil;
+      Command := '';
+      for J := I to Count - 1 do
+        if Modules[J] = Module then
+        begin
+          // A return address points past the call: step back into it
+          if IsRelocatableModule(Module) then
+            Lookups[J] := NativeUInt(Stack[J]) - Bases[J] - 1
+          else
+            Lookups[J] := NativeUInt(Stack[J]) - 1;
+          Pending := Pending + [J];
+          Command := Command + Format(' 0x%x', [Lookups[J]]);
+        end;
+      if SymbolizerKind = skLlvm then
+        Command := ShellQuote(SymbolizerPath) + ' --obj=' + ShellQuote(Module) +
+          ' --functions=linkage --demangle --inlining=false' + Command
+      else
+        Command := ShellQuote(SymbolizerPath) + ' -f -C -e ' + ShellQuote(Module) + Command;
+      Output := RunCommand(Command + ' 2>/dev/null');
+      Kept := nil;
+      for K := 0 to High(Output) do
+        if Output[K] <> '' then
+          Kept := Kept + [Output[K]];
+      for K := 0 to High(Pending) do
+      begin
+        J := Pending[K];
+        if 2 * K + 1 <= High(Kept) then
+        begin
+          if not Kept[2 * K].StartsWith('??') then
+            Names[J] := DelphiName(Kept[2 * K]);
+          if not ParseLocation(Kept[2 * K + 1], Files[J], Lines[J]) then
+            Files[J] := '';
+        end;
+        // Marks the frame as done for the outer loop
+        if Files[J] = '' then
+          Files[J] := #0;
+      end;
+    end;
+
+  SB := TStringBuilder.Create(Count * 80);
+  try
+    for I := 0 to Count - 1 do
+    begin
+      if I > 0 then
+        SB.AppendLine;
+      if (Files[I] <> '') and (Files[I] <> #0) and (Names[I] <> '') then
+        SB.AppendFormat('  [%2d] %s (%s:%d)', [I, Names[I], Files[I], Lines[I]])
+      else if Names[I] <> '' then
+        SB.AppendFormat('  [%2d] %s', [I, DelphiName(Names[I])])
+      else if Modules[I] <> '' then
+        SB.AppendFormat('  [%2d] %s + $%x', [I, ExtractFileName(Modules[I]),
+          NativeUInt(Stack[I]) - Bases[I]])
+      else
+        SB.AppendFormat('  [%2d] $%p', [I, Stack[I]]);
+    end;
+    Result := SB.ToString;
+  finally
+    SB.Free;
+  end;
+end;
+{$ENDIF}
+
 function CallStackToStr(const Stack: TDbgInfoStack): string;
 var
   SB: TStringBuilder;
   I, MaxFrames: Integer;
 begin
+  {$IFDEF LINUX}
+  Exit(CallStackToStrPosix(Stack));
+  {$ENDIF}
   EnsureMapLoaded;
   MaxFrames := EffectiveMaxFrames;
   SB := TStringBuilder.Create(MaxFrames * 80);
@@ -649,12 +926,12 @@ begin
 end;
 
 class function TStackTrace.Capture(FramesToSkip: Integer): string;
-{$IFDEF MSWINDOWS}
+{$IF DEFINED(MSWINDOWS) or DEFINED(LINUX)}
 var
   Stack: TDbgInfoStack;
 {$ENDIF}
 begin
-  {$IFDEF MSWINDOWS}
+  {$IF DEFINED(MSWINDOWS) or DEFINED(LINUX)}
   GetCallStackOS(Stack, FramesToSkip);
   Result := CallStackToStr(Stack);
   {$ELSE}
@@ -677,11 +954,18 @@ begin
   except
   end;
   {$ENDIF}
+  {$IFDEF LINUX}
+  try
+    // Skips GetCallStackOS and this hook
+    GetCallStackOS(StackPool[Slot], 2);
+  except
+  end;
+  {$ENDIF}
   Result := @StackPool[Slot];
 end;
 
 function GetStackInfoStringProc(Info: Pointer): string;
-{$IFDEF MSWINDOWS}
+{$IF DEFINED(MSWINDOWS) or DEFINED(LINUX)}
 var
   Stack: TDbgInfoStack;
 {$ENDIF}
@@ -695,7 +979,7 @@ begin
     end;
     Exit;
   end;
-  {$IFDEF MSWINDOWS}
+  {$IF DEFINED(MSWINDOWS) or DEFINED(LINUX)}
   try
     GetCallStackOS(Stack, 3);
     Result := CallStackToStr(Stack);

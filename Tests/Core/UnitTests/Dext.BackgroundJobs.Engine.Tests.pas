@@ -43,6 +43,8 @@ type
     procedure Boot(const AProvider: string);
     function RunServer(AWaitFor: TFunc<Boolean>; ATimeoutMs: Integer): Boolean;
   public
+    [BeforeAll]
+    procedure WarmUpSqlite;
     [Setup]
     procedure Setup;
     [TearDown]
@@ -118,6 +120,22 @@ end;
 
 { TJobEngineTests }
 
+procedure TJobEngineTests.WarmUpSqlite;
+var
+  LJob: TJobInfo;
+begin
+  // FireDAC loads the SQLite driver once per process, and keeps it. Loading
+  // it here, outside the tests, keeps that first use out of the leak check.
+  Setup;
+  try
+    FOptions := TBackgroundJobsOptions.Create;
+    Boot('SQLite');
+    FStorage.GetNextJob('default', LJob);
+  finally
+    TearDown;
+  end;
+end;
+
 procedure TJobEngineTests.Setup;
 var
   LServices: TDextServices;
@@ -137,6 +155,9 @@ end;
 
 procedure TJobEngineTests.TearDown;
 begin
+  // TDextJobs keeps the client of the last Boot (and, through it, the
+  // storage) in a class var: release it with the rest of the test
+  TDextJobs.Initialize(nil);
   FClient := nil;
   FStorage := nil;
   FProvider := nil;

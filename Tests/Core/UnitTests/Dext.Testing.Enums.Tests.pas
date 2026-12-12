@@ -9,16 +9,28 @@ interface
 uses
   System.SysUtils,
   Dext.Testing,
-  Dext.Core.Enums;
+  Dext.Core.Enums,
+  Dext.Core.SmartTypes;
 
 type
   TInvoiceStatus = (isIssued, isPaid, isCancelled);
+
+  TSmartInvoice = class
+  private
+    FStatus: Prop<TInvoiceStatus>;
+  public
+    property Status: Prop<TInvoiceStatus> read FStatus write FStatus;
+  end;
 
   [TestFixture]
   TShouldEnumTests = class
   private
     function FailureMessage(const Action: TProc): string;
   public
+    // Prototype.Entity<T> keeps one prototype per class for the whole run:
+    // creating it here keeps that first use out of the leak check (-leaks)
+    [BeforeAll]
+    procedure CreatePrototype;
     [Test]
     procedure Be_Passes_When_Values_Are_Equal;
     [Test]
@@ -39,6 +51,16 @@ type
     procedure Chained_Assertions_Pass;
     [Test]
     procedure Type_Argument_Is_Inferred_From_The_Value;
+    [Test]
+    procedure Smart_Property_With_The_Enum_Type;
+    [Test]
+    procedure Smart_Property_Fails_With_Value_Names;
+    [Test]
+    procedure Smart_Property_Without_The_Enum_Type_Explains_The_Fix;
+    [Test]
+    procedure HaveValue_Checks_An_Enum_Smart_Property_Through_The_Prototype;
+    [Test]
+    procedure HaveValue_On_An_Enum_Smart_Property_Fails_With_Value_Names;
     [Test]
     procedure Rejects_A_Type_That_Is_Not_An_Enum;
   end;
@@ -79,6 +101,11 @@ begin
     on E: EAssertionFailed do
       Result := E.Message;
   end;
+end;
+
+procedure TShouldEnumTests.CreatePrototype;
+begin
+  Prototype.Entity<TSmartInvoice>;
 end;
 
 procedure TShouldEnumTests.Be_Passes_When_Values_Are_Equal;
@@ -183,6 +210,93 @@ var
 begin
   Status := isPaid;
   Should.Enum(Status).Be(isPaid);
+end;
+
+procedure TShouldEnumTests.Smart_Property_With_The_Enum_Type;
+var
+  Invoice: TSmartInvoice;
+begin
+  Invoice := TSmartInvoice.Create;
+  try
+    Invoice.Status := isPaid;
+    Should.Enum<TInvoiceStatus>(Invoice.Status).Be(isPaid);
+    Should.Enum<TInvoiceStatus>(Invoice.Status).NotBe(isIssued);
+  finally
+    Invoice.Free;
+  end;
+end;
+
+procedure TShouldEnumTests.Smart_Property_Fails_With_Value_Names;
+var
+  Invoice: TSmartInvoice;
+  Msg: string;
+begin
+  Invoice := TSmartInvoice.Create;
+  try
+    Invoice.Status := isIssued;
+    Msg := FailureMessage(
+      procedure
+      begin
+        Should.Enum<TInvoiceStatus>(Invoice.Status).Be(isPaid);
+      end);
+    Should(Msg).Be('Expected isPaid but was isIssued');
+  finally
+    Invoice.Free;
+  end;
+end;
+
+procedure TShouldEnumTests.Smart_Property_Without_The_Enum_Type_Explains_The_Fix;
+var
+  Invoice: TSmartInvoice;
+  Msg: string;
+begin
+  Invoice := TSmartInvoice.Create;
+  try
+    Msg := '';
+    try
+      Should.Enum(Invoice.Status).Be(isPaid);
+    except
+      on E: EArgumentException do
+        Msg := E.Message;
+    end;
+    Should(Msg).Contain('Pass the enum type explicitly');
+  finally
+    Invoice.Free;
+  end;
+end;
+
+procedure TShouldEnumTests.HaveValue_Checks_An_Enum_Smart_Property_Through_The_Prototype;
+var
+  Invoice, P: TSmartInvoice;
+begin
+  P := Prototype.Entity<TSmartInvoice>;
+  Invoice := TSmartInvoice.Create;
+  try
+    Invoice.Status := isPaid;
+    Should(Invoice).HaveValue<TInvoiceStatus>(P.Status, isPaid);
+  finally
+    Invoice.Free;
+  end;
+end;
+
+procedure TShouldEnumTests.HaveValue_On_An_Enum_Smart_Property_Fails_With_Value_Names;
+var
+  Invoice, P: TSmartInvoice;
+  Msg: string;
+begin
+  P := Prototype.Entity<TSmartInvoice>;
+  Invoice := TSmartInvoice.Create;
+  try
+    Invoice.Status := isIssued;
+    Msg := FailureMessage(
+      procedure
+      begin
+        Should(Invoice).HaveValue<TInvoiceStatus>(P.Status, isPaid);
+      end);
+    Should(Msg).Be('Property "Status" expected value "isPaid" but was "isIssued"');
+  finally
+    Invoice.Free;
+  end;
 end;
 
 procedure TShouldEnumTests.Rejects_A_Type_That_Is_Not_An_Enum;

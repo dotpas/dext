@@ -21,6 +21,8 @@ Should(List).HaveCount(5);
 ```pascal
 Should(Id).Be(123);
 Should(Count).BeGreaterThan(0);
+Should(Count).BeGreaterOrEqualTo(1);
+Should(Total).BeLessOrEqualTo(Limit);
 Should(Price).BeInRange(10.0, 50.0);
 Should(Value).BePositive;
 Should(Value).BeZero;

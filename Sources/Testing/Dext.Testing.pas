@@ -27,6 +27,15 @@
 
 unit Dext.Testing;
 
+// On Linux the stack trace of a failure comes from the unwind tables and the
+// DWARF debug information. An optimized build folds small routines into their
+// callers, and their frames disappear from the trace.
+{$IF DEFINED(LINUX)}
+  {$IFOPT O+}
+    {$MESSAGE HINT 'Dext.Testing: optimization is on ($O+). On Linux the stack trace of a failing test loses the frames of small routines; build the test project with $O- (Debug).'}
+  {$ENDIF}
+{$IFEND}
+
 interface
 
 uses
@@ -155,10 +164,15 @@ type
   TraitAttribute = Dext.Testing.Attributes.TraitAttribute;
   DescriptionAttribute = Dext.Testing.Attributes.DescriptionAttribute;
   PriorityAttribute = Dext.Testing.Attributes.PriorityAttribute;
+  ParallelizableAttribute = Dext.Testing.Attributes.ParallelizableAttribute;
+  NonParallelizableAttribute = Dext.Testing.Attributes.NonParallelizableAttribute;
+  IgnoreMemoryLeaksAttribute = Dext.Testing.Attributes.IgnoreMemoryLeaksAttribute;
   PlatformAttribute = Dext.Testing.Attributes.PlatformAttribute;
   ValuesAttribute = Dext.Testing.Attributes.ValuesAttribute;
   RangeAttribute = Dext.Testing.Attributes.RangeAttribute;
   RandomAttribute = Dext.Testing.Attributes.RandomAttribute;
+  RandomTextAttribute = Dext.Testing.Attributes.RandomTextAttribute;
+  RandomDateAttribute = Dext.Testing.Attributes.RandomDateAttribute;
   CombinatorialAttribute = Dext.Testing.Attributes.CombinatorialAttribute;
 
   // Dext.Testing.Console
@@ -251,7 +265,11 @@ type
     function HavePropertyValue(const PropertyName: string; const ExpectedValue: TValue): ShouldObject;
     function HaveValue(const PropertyMetadata: StringType; const ExpectedValue: string): ShouldObject; overload;
     function HaveValue(const PropertyMetadata: IntType; ExpectedValue: Integer): ShouldObject; overload;
-    function HaveValue<T>(const PropertyMetadata: T; ExpectedValue: T): ShouldObject; overload;
+    /// <summary>
+    ///   Smart Property of any type (an enum, for instance) against a plain value:
+    ///   Should(Invoice).HaveValue(P.Status, isPaid).
+    /// </summary>
+    function HaveValue<T>(const PropertyMetadata: Prop<T>; const ExpectedValue: T): ShouldObject; overload;
   end;
 
 // Global helper functions for cleaner syntax
@@ -406,7 +424,7 @@ begin
   Result := ShouldObjectMembers.HaveValue(Self, PropertyMetadata, ExpectedValue);
 end;
 
-function ShouldObjectHelper.HaveValue<T>(const PropertyMetadata: T; ExpectedValue: T): ShouldObject;
+function ShouldObjectHelper.HaveValue<T>(const PropertyMetadata: Prop<T>; const ExpectedValue: T): ShouldObject;
 begin
   Result := ShouldObjectMembers.HaveValue<T>(Self, PropertyMetadata, ExpectedValue);
 end;

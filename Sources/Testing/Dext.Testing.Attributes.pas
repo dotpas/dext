@@ -354,6 +354,44 @@ type
   end;
 
   /// <summary>
+  ///   The fixture may run at the same time as other [Parallelizable]
+  ///   fixtures, on a worker thread, when the run allows more than one
+  ///   (TTest.Configure.MaxParallelism(N) or -parallel:N). Its own tests still
+  ///   run one at a time, on one thread. Fixtures that share a resource (a
+  ///   database, a port, a file) take the same group name: two fixtures of
+  ///   the same group never run at the same time.
+  /// </summary>
+  ParallelizableAttribute = class(TCustomAttribute)
+  private
+    FGroup: string;
+  public
+    constructor Create; overload;
+    constructor Create(const AGroup: string); overload;
+    property Group: string read FGroup;
+  end;
+
+  /// <summary>
+  ///   The fixture always runs alone, before the parallel ones. This is the
+  ///   default for a fixture without [Parallelizable]; the attribute makes it
+  ///   explicit and wins over [Parallelizable].
+  /// </summary>
+  NonParallelizableAttribute = class(TCustomAttribute);
+
+  /// <summary>
+  ///   On a test or a fixture: the memory leak check of the run
+  ///   (TTest.Configure.DetectMemoryLeaks or -leaks) does not apply. For code
+  ///   that keeps memory on purpose, such as a cache filled on first use.
+  ///   [IgnoreMemoryLeaks(False)] keeps the check, as in DUnitX.
+  /// </summary>
+  IgnoreMemoryLeaksAttribute = class(TCustomAttribute)
+  private
+    FIgnore: Boolean;
+  public
+    constructor Create(AIgnore: Boolean = True);
+    property Ignore: Boolean read FIgnore;
+  end;
+
+  /// <summary>
   ///   Limits test execution to specific platforms.
   /// </summary>
   PlatformAttribute = class(TCustomAttribute)
@@ -380,8 +418,13 @@ type
     constructor Create(V1, V2: Integer); overload;
     constructor Create(V1, V2, V3: Integer); overload;
     constructor Create(V1, V2, V3, V4: Integer); overload;
+    constructor Create(V1, V2, V3, V4, V5: Integer); overload;
     constructor Create(const V1, V2: string); overload;
     constructor Create(const V1, V2, V3: string); overload;
+    constructor Create(const V1, V2, V3, V4: string); overload;
+    constructor Create(V1, V2: Boolean); overload;
+    constructor Create(const V1, V2: Double); overload;
+    constructor Create(const V1, V2, V3: Double); overload;
     property Values: TArray<TValue> read FValues;
   end;
 
@@ -414,11 +457,55 @@ type
     property Min: Integer read FMin;
     property Max: Integer read FMax;
     property Count: Integer read FCount;
-    function GetValues: TArray<Integer>;
+    function GetValues: TArray<Integer>; overload;
+    /// <summary>
+    ///   The same seed gives the same values. The runner seeds with the test
+    ///   name, so the generated cases keep their names from run to run.
+    /// </summary>
+    function GetValues(ASeed: Cardinal): TArray<Integer>; overload;
   end;
 
   /// <summary>
-  ///   Marks a test as combinatorial (all parameter combinations).
+  ///   Generates Count strings with a length from MinLength to MaxLength, for
+  ///   a string parameter. The characters mix letters, digits, spaces,
+  ///   accented letters and punctuation that breaks naive code (quotes,
+  ///   separators). Seeded like [Random]: the same strings in every run.
+  /// </summary>
+  RandomTextAttribute = class(TCustomAttribute)
+  private
+    FMinLength: Integer;
+    FMaxLength: Integer;
+    FCount: Integer;
+  public
+    constructor Create(AMinLength, AMaxLength, ACount: Integer);
+    property MinLength: Integer read FMinLength;
+    property MaxLength: Integer read FMaxLength;
+    property Count: Integer read FCount;
+    function GetValues(ASeed: Cardinal): TArray<string>;
+  end;
+
+  /// <summary>
+  ///   Generates Count dates (no time of day) from MinDate to MaxDate, both
+  ///   in ISO format ('2026-01-31'), for a TDateTime or TDate parameter.
+  ///   Seeded like [Random]: the same dates in every run.
+  /// </summary>
+  RandomDateAttribute = class(TCustomAttribute)
+  private
+    FMinDate: TDateTime;
+    FMaxDate: TDateTime;
+    FCount: Integer;
+  public
+    constructor Create(const AMinDate, AMaxDate: string; ACount: Integer);
+    property MinDate: TDateTime read FMinDate;
+    property MaxDate: TDateTime read FMaxDate;
+    property Count: Integer read FCount;
+    function GetValues(ASeed: Cardinal): TArray<TDateTime>;
+  end;
+
+  /// <summary>
+  ///   Marks a test as combinatorial (all parameter combinations). Optional:
+  ///   [Values], [Range] or [Random] on the parameters already make the
+  ///   runner generate every combination.
   /// </summary>
   CombinatorialAttribute = class(TCustomAttribute);
 
@@ -720,6 +807,27 @@ begin
   Result := False;
 end;
 
+{ IgnoreMemoryLeaksAttribute }
+
+constructor IgnoreMemoryLeaksAttribute.Create(AIgnore: Boolean);
+begin
+  inherited Create;
+  FIgnore := AIgnore;
+end;
+
+{ ParallelizableAttribute }
+
+constructor ParallelizableAttribute.Create;
+begin
+  inherited Create;
+end;
+
+constructor ParallelizableAttribute.Create(const AGroup: string);
+begin
+  inherited Create;
+  FGroup := AGroup;
+end;
+
 { ValuesAttribute }
 
 constructor ValuesAttribute.Create(const AValues: array of const);
@@ -762,6 +870,11 @@ begin
   Create([V1, V2, V3, V4]);
 end;
 
+constructor ValuesAttribute.Create(V1, V2, V3, V4, V5: Integer);
+begin
+  Create([V1, V2, V3, V4, V5]);
+end;
+
 constructor ValuesAttribute.Create(const V1, V2: string);
 begin
   Create([V1, V2]);
@@ -770,6 +883,29 @@ end;
 constructor ValuesAttribute.Create(const V1, V2, V3: string);
 begin
   Create([V1, V2, V3]);
+end;
+
+constructor ValuesAttribute.Create(const V1, V2, V3, V4: string);
+begin
+  Create([V1, V2, V3, V4]);
+end;
+
+constructor ValuesAttribute.Create(V1, V2: Boolean);
+begin
+  inherited Create;
+  FValues := [TValue.From<Boolean>(V1), TValue.From<Boolean>(V2)];
+end;
+
+constructor ValuesAttribute.Create(const V1, V2: Double);
+begin
+  inherited Create;
+  FValues := [TValue.From<Double>(V1), TValue.From<Double>(V2)];
+end;
+
+constructor ValuesAttribute.Create(const V1, V2, V3: Double);
+begin
+  inherited Create;
+  FValues := [TValue.From<Double>(V1), TValue.From<Double>(V2), TValue.From<Double>(V3)];
 end;
 
 { RangeAttribute }
@@ -821,5 +957,105 @@ begin
   for I := 0 to FCount - 1 do
     Result[I] := FMin + Random(FMax - FMin + 1);
 end;
+
+{$IFOPT Q+}{$DEFINE DEXT_RND_Q}{$Q-}{$ENDIF}
+{$IFOPT R+}{$DEFINE DEXT_RND_R}{$R-}{$ENDIF}
+function RandomAttribute.GetValues(ASeed: Cardinal): TArray<Integer>;
+var
+  I: Integer;
+  State: UInt64;
+  Span: UInt64;
+begin
+  SetLength(Result, FCount);
+  if FMax < FMin then
+    Exit(nil);
+  Span := UInt64(Int64(FMax) - FMin + 1);
+  // SplitMix64: does not touch the global Randomize/Random state
+  State := ASeed;
+  for I := 0 to FCount - 1 do
+  begin
+    State := State + UInt64($9E3779B97F4A7C15);
+    Result[I] := FMin + Integer(((State xor (State shr 31)) * UInt64($BF58476D1CE4E5B9)) mod Span);
+  end;
+end;
+
+/// <summary>SplitMix64 step: the next pseudo-random number of the sequence.</summary>
+function NextRandom(var State: UInt64): UInt64;
+begin
+  State := State + UInt64($9E3779B97F4A7C15);
+  Result := State;
+  Result := (Result xor (Result shr 30)) * UInt64($BF58476D1CE4E5B9);
+  Result := (Result xor (Result shr 27)) * UInt64($94D049BB133111EB);
+  Result := Result xor (Result shr 31);
+end;
+
+{ RandomTextAttribute }
+
+constructor RandomTextAttribute.Create(AMinLength, AMaxLength, ACount: Integer);
+begin
+  inherited Create;
+  FMinLength := AMinLength;
+  FMaxLength := AMaxLength;
+  FCount := ACount;
+end;
+
+function RandomTextAttribute.GetValues(ASeed: Cardinal): TArray<string>;
+const
+  // Plain letters first, so most strings read normally; then what breaks code
+  CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' +
+    '   ' + #$00E1#$00E9#$00ED#$00F3#$00FA#$00E3#$00F5#$00E7#$00C7#$00C3 +
+    '''"' + ';,.-_/\<>&%';
+var
+  I, J, Len: Integer;
+  State: UInt64;
+  S: string;
+begin
+  Result := nil;
+  if (FMaxLength < FMinLength) or (FMinLength < 0) then
+    Exit;
+  SetLength(Result, FCount);
+  State := ASeed;
+  for I := 0 to FCount - 1 do
+  begin
+    Len := FMinLength + Integer(NextRandom(State) mod UInt64(FMaxLength - FMinLength + 1));
+    SetLength(S, Len);
+    for J := 1 to Len do
+      S[J] := CHARS[1 + Integer(NextRandom(State) mod UInt64(Length(CHARS)))];
+    Result[I] := S;
+  end;
+end;
+
+{ RandomDateAttribute }
+
+constructor RandomDateAttribute.Create(const AMinDate, AMaxDate: string; ACount: Integer);
+var
+  Fmt: TFormatSettings;
+begin
+  inherited Create;
+  Fmt := TFormatSettings.Invariant;
+  Fmt.DateSeparator := '-';
+  Fmt.ShortDateFormat := 'yyyy-mm-dd';
+  FMinDate := Trunc(StrToDate(AMinDate, Fmt));
+  FMaxDate := Trunc(StrToDate(AMaxDate, Fmt));
+  FCount := ACount;
+end;
+
+function RandomDateAttribute.GetValues(ASeed: Cardinal): TArray<TDateTime>;
+var
+  I: Integer;
+  State: UInt64;
+  Days: Int64;
+begin
+  Result := nil;
+  if FMaxDate < FMinDate then
+    Exit;
+  Days := Trunc(FMaxDate) - Trunc(FMinDate) + 1;
+  SetLength(Result, FCount);
+  State := ASeed;
+  for I := 0 to FCount - 1 do
+    Result[I] := Trunc(FMinDate) + Int64(NextRandom(State) mod UInt64(Days));
+end;
+{$IFDEF DEXT_RND_Q}{$Q+}{$UNDEF DEXT_RND_Q}{$ENDIF}
+{$IFDEF DEXT_RND_R}{$R+}{$UNDEF DEXT_RND_R}{$ENDIF}
 
 end.
