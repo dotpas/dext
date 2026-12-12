@@ -17,7 +17,7 @@ Run **native Delphi/Dext binaries** on AWS Lambda via OS-only runtime `provided.
 - Adapters: SQS batch + partial failures — done (`TSqsAdapter`)
 - Adapters: EventBridge — done (`TEventBridgeAdapter`)
 - Sample Hello + package/deploy/RIE scripts — done (`Samples/Cloud/Lambda.Hello`, `Scripts/lambda/*`)
-- `dext new lambda` / `dext publish lambda` — deferred (scripts cover the path today)
+- `dext new lambda` / `dext publish lambda` — local MVP (`--dry-run` packages zip; live AWS still operator-gated)
 - Azure Functions custom handler — deferred (phase 2)
 
 ## Non-goals

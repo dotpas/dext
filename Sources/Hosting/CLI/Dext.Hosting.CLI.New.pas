@@ -41,6 +41,10 @@ type
       ATemplatesRoot: string; const AProviderString: string = 'ollama:llama3.2'); static;
     class procedure GenerateCloud(const AProjectName, AOutputDir,
       ATemplatesRoot: string; const AProfile: string = 'memory'); static;
+    class procedure GenerateLambda(const AProjectName, AOutputDir,
+      ATemplatesRoot: string); static;
+    class procedure GenerateMongoApi(const AProjectName, AOutputDir,
+      ATemplatesRoot: string; const AConnectionString: string = 'mongodb://localhost:27017/app'); static;
   end;
 
 implementation
@@ -226,6 +230,30 @@ begin
   try
     Vars.Add('CloudProfile', Profile);
     Generate('cloud', AProjectName, AOutputDir, ATemplatesRoot, Vars);
+  finally
+    Vars.Free;
+  end;
+end;
+
+class procedure TDextNewProjectGenerator.GenerateLambda(const AProjectName,
+  AOutputDir, ATemplatesRoot: string);
+begin
+  Generate('lambda', AProjectName, AOutputDir, ATemplatesRoot);
+end;
+
+class procedure TDextNewProjectGenerator.GenerateMongoApi(const AProjectName,
+  AOutputDir, ATemplatesRoot, AConnectionString: string);
+var
+  Vars: TDictionary<string, string>;
+  Conn: string;
+begin
+  Conn := AConnectionString;
+  if Conn = '' then
+    Conn := 'mongodb://localhost:27017/app';
+  Vars := TDictionary<string, string>.Create;
+  try
+    Vars.Add('MongoConnectionString', Conn);
+    Generate('mongo-api', AProjectName, AOutputDir, ATemplatesRoot, Vars);
   finally
     Vars.Free;
   end;
