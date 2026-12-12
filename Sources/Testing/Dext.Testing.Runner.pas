@@ -2464,7 +2464,9 @@ begin
           Info.Result := trFailed;
           Info.ExceptionName := E.ClassName;
           Info.ErrorMessage := E.Message;
-          Info.StackTrace := FilterStackTrace(TDextStackTrace.GetProvider.GetStackTrace(E));
+          // The stack of a leak is the runner's own: the message says it all
+          if not (E is ETestMemoryLeak) then
+            Info.StackTrace := FilterStackTrace(TDextStackTrace.GetProvider.GetStackTrace(E));
           TInterlocked.Increment(FSummary.Failed);
         end;
       end;

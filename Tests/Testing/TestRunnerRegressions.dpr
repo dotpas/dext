@@ -25,7 +25,8 @@ uses
   Dext.Testing.Fluent,
   Dext.Testing.Integration,
   Dext.Testing.Report,
-  Dext.Testing.Runner;
+  Dext.Testing.Runner,
+  Dext.Testing.StackTrace;
 
 type
   [TestFixture('Liquidação')]
@@ -934,6 +935,31 @@ begin
   end;
 end;
 
+procedure CheckLinuxFrames;
+const
+  // A stack as Dext.Core.Debug writes it on Linux, with the symbolizer
+  LINUX_STACK =
+    '  [ 0] System.Sysutils.Exception.RaisingException' + sLineBreak +
+    '  [ 1] System._InternalRaiseAtExcept' + sLineBreak +
+    '  [ 2] System._RaiseExcept' + sLineBreak +
+    '  [ 3] Linuxtests.TFatura.Liquidar (LinuxTests.dpr:28)' + sLineBreak +
+    '  [ 4] Linuxtests.TFaturaTests.Liquidacao_Acima_Do_Saldo_Falha (LinuxTests.dpr:53)' + sLineBreak +
+    '  [ 5] load_frame';
+var
+  Filtrada: string;
+  Frames: TArray<TDextStackFrame>;
+begin
+  Filtrada := FilterStackTrace(LINUX_STACK);
+  Check(not Filtrada.Contains('RaiseExcept') and not Filtrada.Contains('load_frame') and
+    Filtrada.Contains('TFatura.Liquidar'),
+    'FilterStackTrace drops the RTL raise routines and the RTTI invoke stub of a Linux stack', Filtrada);
+  Frames := ParseStackFrames(Filtrada);
+  Check((Length(Frames) = 2) and Frames[0].Resolved and (Frames[0].FileName = 'LinuxTests.dpr') and
+    (Frames[0].Line = 28),
+    'a Linux frame "Unit.Class.Method (File.pas:Line)" opens at its source line',
+    Format('frames=%d', [Length(Frames)]));
+end;
+
 function LerLinhas(const Arquivo: string): TArray<string>;
 var
   Linha: string;
@@ -1161,6 +1187,7 @@ begin
   CheckParallel;
   CheckAgentOutput;
   CheckLeaks;
+  CheckLinuxFrames;
 
   WriteLn;
   WriteLn(Format('%d failures', [Failures]));
