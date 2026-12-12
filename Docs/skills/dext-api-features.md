@@ -117,6 +117,14 @@ App.Builder.UseRateLimiting(
 Exceeded requests return `429 Too Many Requests` with headers:
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
 
+## HybridCache (L1 + L2)
+
+```pascal
+Services.AddHybridCache;
+Services.AddHybridCache(TRedisCacheStore.Create('127.0.0.1', 6379));
+Cache.GetOrCreate('k', function: string begin Result := Load; end, 60);
+```
+
 ## Response Caching
 
 ### Middleware Configuration (Memory Cache)
@@ -181,6 +189,16 @@ public
   [ValidateModel]
   procedure ValidateEndpoint(Ctx: IHttpContext);
 end;
+```
+
+## Deep Health
+
+```pascal
+Services.AddHealthChecks
+  .AddCheck<TProcessHealthCheck>
+  .AddCheck<TCacheHealthCheck>
+  .Build;
+// THealthCheckResult.Degraded('soft failure')
 ```
 
 ## Health Checks
