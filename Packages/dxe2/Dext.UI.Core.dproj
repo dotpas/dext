@@ -43,6 +43,7 @@
         <DCC_ImageBase>00400000</DCC_ImageBase>
         <DCC_Namespace>Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;System;Xml;Data;Datasnap;Web;Soap;DUnitX.Loggers.GUI;$(DCC_Namespace)</DCC_Namespace>
         <DCC_UnitSearchPath>..\..\Sources\Common;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_Define>DEXT_UI_VCL;$(DCC_Define)</DCC_Define>
         <DllSuffix>160</DllSuffix>
         <GenDll>true</GenDll>
         <GenPackage>true</GenPackage>

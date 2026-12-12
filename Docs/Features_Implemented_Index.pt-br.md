@@ -861,6 +861,12 @@ O Dext é validado continuamente por uma infraestrutura de testes massiva para g
 
 ## 12. Desktop UI & Design-Time
 
+### 12.0 UI DSL multi-renderer (S86)
+- **Árvore de widgets** — `TUiWidget` Column/Row/Text/Button/TextField/List com `FindByClickId` / `FindByKey`.
+- **Renderers** — `TMemoryUiRenderer` (headless/testes) + `TVclUiRenderer` com `DEXT_UI_VCL` (`Dext.UI.Core`).
+- **DI** — `TDextUiServiceExtensions.AddDextUI` com `UseMemory` / `UseVcl`.
+- **Limite** — FMX/Skia/Web não entram em `Dext.UI.Core`; adiados.
+
 ### 12.1 Navigator Framework (Flutter-style)
 - **ISimpleNavigator** — Navegação Push/Pop/Replace/PopUntil com passagem de dados via `TValue`.
 - **3 Adapters** — `TCustomContainerAdapter` (embutir frames em painel), `TPageControlAdapter` (tabs), `TMDIAdapter` (janelas filhas).

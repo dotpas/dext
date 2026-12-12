@@ -108,6 +108,7 @@
 - [Navigator Framework](11-desktop-ui/navigator.md) - Navegação Push/Pop com middlewares
 - [Magic Binding](11-desktop-ui/magic-binding.md) - Binding declarativo de UI
 - [Padrões MVVM](11-desktop-ui/mvvm-patterns.md) - Guia de arquitetura
+- [UI DSL multi-renderer](11-desktop-ui/ui-dsl.md) - Árvores de widgets (memory + VCL)
 
 #### [12. Networking (Dext.Net)](12-networking/rest-client.md) ⭐ NOVO
 
