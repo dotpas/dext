@@ -50,6 +50,8 @@ uses
   Dext.UI.Navigator.Middlewares,
   Dext.UI.Widgets,
   Dext.UI.Renderer,
+  Dext.UI.Renderer.Fmx,
+  Dext.UI.Navigator.Dsl,
   Dext.UI.Extensions
 {$IFDEF DEXT_UI_VCL}
   , Dext.UI.Renderer.Vcl
@@ -141,6 +143,9 @@ type
   TDextUiBackend = Dext.UI.Renderer.TDextUiBackend;
   IDextUiRenderer = Dext.UI.Renderer.IDextUiRenderer;
   TMemoryUiRenderer = Dext.UI.Renderer.TMemoryUiRenderer;
+  TFmxUiRenderer = Dext.UI.Renderer.Fmx.TFmxUiRenderer;
+  TUiScreenFactory = Dext.UI.Navigator.Dsl.TUiScreenFactory;
+  TDextUiNavDsl = Dext.UI.Navigator.Dsl.TDextUiNavDsl;
   TDextUiOptions = Dext.UI.Extensions.TDextUiOptions;
   TDextUiServiceExtensions = Dext.UI.Extensions.TDextUiServiceExtensions;
 {$IFDEF DEXT_UI_VCL}

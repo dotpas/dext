@@ -35,7 +35,8 @@ uses
   System.TypInfo,
   Dext.DI.Interfaces,
   Dext.DI.Core,
-  Dext.UI.Renderer
+  Dext.UI.Renderer,
+  Dext.UI.Renderer.Fmx
 {$IFDEF DEXT_UI_VCL}
   , Dext.UI.Renderer.Vcl
 {$ENDIF}
@@ -49,6 +50,7 @@ type
     class function Default: TDextUiOptions; static;
     function UseMemory: TDextUiOptions;
     function UseVcl: TDextUiOptions;
+    function UseFmx: TDextUiOptions;
   end;
 
   /// <summary>Service collection helpers for the multi-renderer UI DSL.</summary>
@@ -89,6 +91,12 @@ begin
   Result.Backend := ubVcl;
 end;
 
+function TDextUiOptions.UseFmx: TDextUiOptions;
+begin
+  Result := Self;
+  Result.Backend := ubFmx;
+end;
+
 { TDextUiServiceExtensions }
 
 class function TDextUiServiceExtensions.AddDextUI(const AServices: IServiceCollection;
@@ -113,6 +121,10 @@ begin
           'ubVcl requires DEXT_UI_VCL — link Dext.UI.Core (VCL) or UseMemory');
 {$ENDIF}
       end;
+    ubFmx:
+      AServices.AddSingleton(
+        TServiceType.FromInterface(TypeInfo(IDextUiRenderer)),
+        TFmxUiRenderer);
   else
     AServices.AddSingleton(
       TServiceType.FromInterface(TypeInfo(IDextUiRenderer)),

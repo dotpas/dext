@@ -61,6 +61,7 @@ contains
   Dext.Caching.Hybrid in '..\..\Sources\Web\Dext.Caching.Hybrid.pas',
   Dext.HealthChecks.BuiltIn in '..\..\Sources\Web\Dext.HealthChecks.BuiltIn.pas',
   Dext.DI.Middleware in '..\..\Sources\Web\Dext.DI.Middleware.pas',
+  Dext.Web.ServiceScope in '..\..\Sources\Web\Dext.Web.ServiceScope.pas',
   Dext.Filters.BuiltIn in '..\..\Sources\Web\Dext.Filters.BuiltIn.pas',
   Dext.Filters in '..\..\Sources\Web\Dext.Filters.pas',
   Dext.HealthChecks in '..\..\Sources\Web\Dext.HealthChecks.pas',

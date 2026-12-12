@@ -38,6 +38,8 @@ uses
   Dext.UI.Widgets,
   Dext.UI.Renderer,
   Dext.UI.Renderer.Vcl,
+  Dext.UI.Renderer.Fmx,
+  Dext.UI.Navigator.Dsl,
   Dext.UI.Extensions;
 
 type
@@ -58,6 +60,10 @@ type
     procedure Vcl_MountsHelloListIntoForm;
     [Test]
     procedure Vcl_MountsRowAndNamedControls;
+    [Test]
+    procedure Fmx_BackendName_IsFmx;
+    [Test]
+    procedure NavDsl_Navigate_MountsMappedRoute;
   end;
 
 implementation
@@ -257,6 +263,48 @@ begin
   finally
     Host.Free;
     Root.Free;
+  end;
+end;
+
+procedure TDextUiDslTests.Fmx_BackendName_IsFmx;
+var
+  Renderer: IDextUiRenderer;
+  Opts: TDextUiOptions;
+  Services: IServiceCollection;
+  Provider: IServiceProvider;
+begin
+  Renderer := TFmxUiRenderer.Create;
+  Dext.Assertions.Should(Renderer.BackendName).Be('fmx');
+  Services := TDextServiceCollection.Create;
+  Opts := TDextUiOptions.Default.UseFmx;
+  TDextUiServiceExtensions.AddDextUI(Services, Opts);
+  Provider := Services.BuildServiceProvider;
+  Renderer := Provider.GetServiceAsInterface(
+    TServiceType.FromInterface(TypeInfo(IDextUiRenderer))) as IDextUiRenderer;
+  Dext.Assertions.Should(Renderer <> nil).BeTrue;
+  Dext.Assertions.Should(Renderer.BackendName).Be('fmx');
+end;
+
+procedure TDextUiDslTests.NavDsl_Navigate_MountsMappedRoute;
+var
+  Nav: TDextUiNavDsl;
+  Renderer: IDextUiRenderer;
+begin
+  Renderer := TMemoryUiRenderer.Create;
+  Nav := TDextUiNavDsl.Create(Renderer);
+  try
+    Nav.Map('/home',
+      function: TUiWidget
+      begin
+        Result := TUiWidget.Text('HomeScreen');
+      end);
+    Dext.Assertions.Should(Nav.HasRoute('/home')).BeTrue;
+    Dext.Assertions.Should(Nav.Navigate('/home')).BeTrue;
+    Dext.Assertions.Should(Nav.LastRoute).Be('/home');
+    Dext.Assertions.Should(Renderer.Describe.Contains('HomeScreen')).BeTrue;
+    Dext.Assertions.Should(Nav.Navigate('/missing')).BeFalse;
+  finally
+    Nav.Free;
   end;
 end;
 

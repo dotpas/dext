@@ -207,8 +207,6 @@ type
     function GetHeader(const AName: string): string;
     function GetQueryParam(const AName: string): string;
     function GetCookies: IStringDictionary;
-    // TODO : Implement service scope
-    // function GetServiceScope: IServiceScope; // Optional: Scope management
     function GetFiles: IFormFileCollection;
     
     /// <summary>HTTP Verb (GET, POST, etc.).</summary>
@@ -439,7 +437,11 @@ type
     property Services: IServiceProvider read GetServices write SetServices;
     /// <summary>Representation of the authenticated user (ClaimsPrincipal).</summary>
     property User: IClaimsPrincipal read GetUser write SetUser;
-    /// <summary>Dictionary of useful items to share state between middlewares.</summary>
+    /// <summary>
+    ///   Dictionary of useful items to share state between middlewares.
+    ///   Per-request DI scope: <c>UseServiceScope</c> + <c>THttpContextServiceScope</c>
+    ///   (Items key <c>dext.serviceScope</c>).
+    /// </summary>
     property Items: IDictionary<string, TValue> read GetItems;
     /// <summary>Resolved streamable session (if enabled and matching Dext-Session-Id).</summary>
     property Session: IStreamableSession read GetSession;
