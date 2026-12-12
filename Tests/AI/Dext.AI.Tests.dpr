@@ -6,20 +6,22 @@ uses
   System.SysUtils,
   Dext.Utils,
   Dext.Testing,
-  DextAITests in 'DextAITests.pas';
+  DextAITests in 'DextAITests.pas',
+  DextRagTests in 'DextRagTests.pas';
 
 begin
   SetConsoleCharSet();
   try
     SafeWriteLn;
-    SafeWriteLn('Dext AI AddDextAI / Streaming / New Unit Tests');
+    SafeWriteLn('Dext AI AddDextAI / Streaming / RAG Unit Tests');
     SafeWriteLn('==============================================');
     SafeWriteLn;
     RunTests(TTest
       .Configure
       .Verbose
       .RegisterFixtures([
-        TDextAITests
+        TDextAITests,
+        TDextRagTests
       ]));
   except
     on E: Exception do

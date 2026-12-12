@@ -24,7 +24,7 @@
         <DCC_DcuOutput>..\Output\$(ProductVersion)\$(Platform)\$(Config)</DCC_DcuOutput>
         <DCC_ExeOutput>..\Output</DCC_ExeOutput>
         <DCC_Namespace>System;Xml;Data;Datasnap;Web;Soap;$(DCC_Namespace)</DCC_Namespace>
-        <DCC_UnitSearchPath>..\..\Output\$(ProductVersion)\$(Platform)\$(Config);..\..\Sources\AI;..\..\Sources\AI\Agent;..\..\Sources\AI\Agent\Providers;..\..\Sources\AI\MCP;..\..\Sources\AI\Graph;..\..\Sources\AI\Graph\Nodes;..\..\Sources\Common;..\..\Sources\Testing;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>..\..\Output\$(ProductVersion)\$(Platform)\$(Config);..\..\Sources\AI;..\..\Sources\AI\Agent;..\..\Sources\AI\Agent\Providers;..\..\Sources\AI\MCP;..\..\Sources\AI\Graph;..\..\Sources\AI\Graph\Nodes;..\..\Sources\Search;..\..\Sources\Common;..\..\Sources\Core;..\..\Sources\Testing;$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Win32)'!=''">
         <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
@@ -34,9 +34,14 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="DextAITests.pas"/>
+        <DCCReference Include="DextRagTests.pas"/>
         <DCCReference Include="..\..\Sources\AI\Dext.AI.Chat.pas"/>
         <DCCReference Include="..\..\Sources\AI\Dext.AI.Streaming.pas"/>
         <DCCReference Include="..\..\Sources\AI\Dext.AI.Extensions.pas"/>
+        <DCCReference Include="..\..\Sources\AI\Dext.AI.Embeddings.pas"/>
+        <DCCReference Include="..\..\Sources\AI\Dext.AI.Rag.pas"/>
+        <DCCReference Include="..\..\Sources\Search\Dext.Search.Vector.pas"/>
+        <DCCReference Include="..\..\Sources\Search\Dext.Search.Core.pas"/>
         <DCCReference Include="..\..\Sources\AI\Agent\Dext.AI.Agent.Contracts.pas"/>
         <DCCReference Include="..\..\Sources\AI\Agent\Dext.AI.Agent.Factory.pas"/>
         <DCCReference Include="..\..\Sources\AI\Agent\Dext.AI.Agent.Runner.pas"/>
