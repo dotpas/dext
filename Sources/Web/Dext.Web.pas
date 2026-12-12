@@ -929,6 +929,11 @@ type
     function MapPut(const Path: string; Handler: TStaticHandler): TAppBuilder; overload;
 
     /// <summary>
+    ///   Maps a PATCH request to a static handler.
+    /// </summary>
+    function MapPatch(const Path: string; Handler: TStaticHandler): TAppBuilder; overload;
+
+    /// <summary>
     ///   Maps a DELETE request to a static handler.
     /// </summary>
     function MapDelete(const Path: string; Handler: TStaticHandler): TAppBuilder; overload;
@@ -1104,6 +1109,23 @@ type
     function MapPutResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): TAppBuilder; overload;
     function MapPutResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): TAppBuilder; overload;
     function MapPutResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): TAppBuilder; overload;
+
+    // -------------------------------------------------------------------------
+    // Routing - PATCH
+    // -------------------------------------------------------------------------
+    function MapPatch<T>(const Path: string; Handler: THandlerProc<T>): TAppBuilder; overload;
+    function MapPatch<T1, T2>(const Path: string; Handler: THandlerProc<T1, T2>): TAppBuilder; overload;
+    function MapPatch<T1, T2, T3>(const Path: string; Handler: THandlerProc<T1, T2, T3>): TAppBuilder; overload;
+
+    function MapPatch<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): TAppBuilder; overload;
+    function MapPatch<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): TAppBuilder; overload;
+    function MapPatch<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): TAppBuilder; overload;
+    function MapPatch<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): TAppBuilder; overload;
+
+    function MapPatchResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): TAppBuilder; overload;
+    function MapPatchResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): TAppBuilder; overload;
+    function MapPatchResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): TAppBuilder; overload;
+    function MapPatchResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): TAppBuilder; overload;
 
     // -------------------------------------------------------------------------
     // 🗑️ Routing - DELETE
@@ -1572,6 +1594,12 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch(const Path: string; Handler: TStaticHandler): TAppBuilder;
+begin
+  Self.Unwrap.MapPatch(Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapDelete(const Path: string; Handler: TStaticHandler): TAppBuilder;
 begin
   Self.Unwrap.MapDelete(Path, Handler);
@@ -1854,9 +1882,21 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch<T>(const Path: string; Handler: THandlerProc<T>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatch<T>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPut<T1, T2>(const Path: string; Handler: THandlerProc<T1, T2>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPut<T1, T2>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatch<T1, T2>(const Path: string; Handler: THandlerProc<T1, T2>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatch<T1, T2>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -1866,9 +1906,21 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch<T1, T2, T3>(const Path: string; Handler: THandlerProc<T1, T2, T3>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatch<T1, T2, T3>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPut<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatch<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -1878,9 +1930,21 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPut<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatch<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -1890,9 +1954,21 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPutResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatchResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -1902,15 +1978,33 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatchResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPutResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatchResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPutResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatchResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 

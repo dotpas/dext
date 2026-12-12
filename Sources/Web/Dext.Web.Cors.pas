@@ -257,7 +257,7 @@ end;
 class function TCorsOptions.Create: TCorsOptions;
 begin
   Result.AllowedOrigins := [];
-  Result.AllowedMethods := ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'];
+  Result.AllowedMethods := ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
   Result.AllowedHeaders := ['Content-Type', 'Authorization'];
   Result.ExposedHeaders := [];
   Result.AllowCredentials := False;

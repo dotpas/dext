@@ -52,7 +52,8 @@ uses
   Dext.Web.S68.Tests in 'Dext.Web.S68.Tests.pas',
   Dext.Web.NewFeatures.Tests in 'Dext.Web.NewFeatures.Tests.pas',
   Dext.Web.Idempotency.Tests in 'Dext.Web.Idempotency.Tests.pas',
-  Dext.RateLimiting.Tests in 'Dext.RateLimiting.Tests.pas';
+  Dext.RateLimiting.Tests in 'Dext.RateLimiting.Tests.pas',
+  Dext.Web.MapPatch.Tests in 'Dext.Web.MapPatch.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -100,6 +101,7 @@ begin
         TWebApplicationFactoryTests,
         TWebValidationTests,
         TS68FrameworkGapTests,
+        TMapPatchTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,
