@@ -45,6 +45,10 @@ type
       ATemplatesRoot: string); static;
     class procedure GenerateMongoApi(const AProjectName, AOutputDir,
       ATemplatesRoot: string; const AConnectionString: string = 'mongodb://localhost:27017/app'); static;
+    class procedure GenerateAzureFunction(const AProjectName, AOutputDir,
+      ATemplatesRoot: string); static;
+    class procedure GenerateAppHost(const AProjectName, AOutputDir,
+      ATemplatesRoot: string); static;
   end;
 
 implementation
@@ -257,6 +261,18 @@ begin
   finally
     Vars.Free;
   end;
+end;
+
+class procedure TDextNewProjectGenerator.GenerateAzureFunction(const AProjectName,
+  AOutputDir, ATemplatesRoot: string);
+begin
+  Generate('azure-function', AProjectName, AOutputDir, ATemplatesRoot);
+end;
+
+class procedure TDextNewProjectGenerator.GenerateAppHost(const AProjectName,
+  AOutputDir, ATemplatesRoot: string);
+begin
+  Generate('apphost', AProjectName, AOutputDir, ATemplatesRoot);
 end;
 
 end.
