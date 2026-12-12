@@ -75,6 +75,7 @@ ID | Title | Status | Goal
 **S75** | [C++Builder Test Explorer](S75-CppBuilder-Test-Explorer.md) | 🟡 In review | Win64x line coverage via llvm-cov, coverage UI hidden on other `.cbproj` platforms, manual expert install. GetIt and a signed DLL are still open. Full C++ support is not announced.
 **S77** | [Async Logging Pipeline & Test Runner Hot Path](S77-Async-Logging-Pipeline.md) | ✅ Finalized | Sidecar off by default, Vyukov MPSC queue with event-based consumer, honoured minimum level, drop reporting, and cached test attributes in the runner.
 **S89** | [Keyed DI](S89-Keyed-DI.md) | 🟡 Implementing | Keyed singleton/transient registration and resolution (scoped/attributes deferred).
+**S90** | [Migrations Composite FK](S90-Migrations-Composite-FK.md) | 🟡 Implementing | Multi-column foreign keys in Builder + migration codegen.
 
 ## 🌱 Evolution Drafts (2026+)
 
