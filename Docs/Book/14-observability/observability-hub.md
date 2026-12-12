@@ -31,11 +31,12 @@ Open `http://localhost:<port>/_dext/dashboard`.
 
 | Surface | Path | Role |
 | :--- | :--- | :--- |
-| Hub UI | `GET /_dext/dashboard` | Live stream, trace bars, inspector |
+| Hub UI | `GET /_dext/dashboard` | Live stream, time-relative Trace Gantt, Object Inspector |
+| Shared assets | `GET /_dext/assets/observability-hub.css` / `.js` | Sidecar-aligned UI (embedded from `Sources/Dashboard/shared/`) |
 | Events API | `GET /_dext/api/events?since=N` | JSON poll (`lastSequence` + `events`) |
 | Clear | `POST /_dext/api/clear` | Reset the in-process ring |
 
-The UI shows Copy as cURL (HTTP) and Copy as SQL when the payload carries those fields.
+The Object Inspector shows HTTP / SQL / Error / Attributes panels with **Copy as cURL**, **Copy SQL**, and **Copy JSON**. Field aliases match the Sidecar drawer (`sql` / `db.statement`, `http.url` / `Path`, stack keys, etc.). Pascal helpers live in `TObservabilityCopy` for the same rules.
 
 ## Cost model
 

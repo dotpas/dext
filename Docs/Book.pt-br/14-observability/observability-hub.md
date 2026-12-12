@@ -31,11 +31,12 @@ Abra `http://localhost:<porta>/_dext/dashboard`.
 
 | Superfície | Path | Função |
 | :--- | :--- | :--- |
-| UI do Hub | `GET /_dext/dashboard` | Live stream, barras de trace, inspector |
+| UI do Hub | `GET /_dext/dashboard` | Live stream, Trace Gantt relativo ao tempo, Object Inspector |
+| Assets compartilhados | `GET /_dext/assets/observability-hub.css` / `.js` | UI alinhada ao Sidecar (embutida de `Sources/Dashboard/shared/`) |
 | API de eventos | `GET /_dext/api/events?since=N` | Poll JSON (`lastSequence` + `events`) |
 | Limpar | `POST /_dext/api/clear` | Zera o ring in-process |
 
-A UI oferece Copy as cURL (HTTP) e Copy as SQL quando o payload traz esses campos.
+O Object Inspector mostra painéis HTTP / SQL / Error / Attributes com **Copy as cURL**, **Copy SQL** e **Copy JSON**. Os aliases de campo batem com o drawer do Sidecar. Os helpers Pascal ficam em `TObservabilityCopy`.
 
 ## Custo
 

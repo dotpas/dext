@@ -315,6 +315,7 @@ type
   TInProcessTelemetryBuffer = Dext.Web.Observability.TInProcessTelemetryBuffer;
   TObservabilityMiddleware = Dext.Web.Observability.TObservabilityMiddleware;
   TObservabilityExtensions = Dext.Web.Observability.TObservabilityExtensions;
+  TObservabilityCopy = Dext.Web.Observability.TObservabilityCopy;
   // Dext.Web.Middleware.Idempotency (S85)
   TIdempotencyOptions = Dext.Web.Middleware.Idempotency.TIdempotencyOptions;
   TIdempotencyBuilder = Dext.Web.Middleware.Idempotency.TIdempotencyBuilder;

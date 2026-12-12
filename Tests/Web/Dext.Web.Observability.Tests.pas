@@ -34,7 +34,9 @@ uses
   Dext.Testing,
   Dext.Testing.Attributes,
   Dext.Logging.Telemetry,
-  Dext.Logging.Observability.Hub;
+  Dext.Logging.Observability.Hub,
+  Dext.Web.Observability.Copy,
+  Dext.Web.Observability.HubAssets;
 
 type
   [TestFixture('Dext Observability Hub')]
@@ -52,6 +54,18 @@ type
     procedure Options_Default_ShouldUseHubPath;
     [Test]
     procedure DiagnosticSource_WithBuffer_ShouldActivate;
+    [Test]
+    procedure Copy_ExtractSql_ShouldPreferDbStatementAlias;
+    [Test]
+    procedure Copy_BuildCurl_ShouldPrefixRelativePath;
+    [Test]
+    procedure Copy_BuildCurl_ShouldKeepAbsoluteUrl;
+    [Test]
+    procedure Copy_ExtractStack_ShouldReadExceptionStack;
+    [Test]
+    procedure HubAssets_ShouldEmbedCssAndJs;
+    [Test]
+    procedure HubAssets_Html_ShouldReferenceAssetRoutes;
   end;
 
 implementation
@@ -202,6 +216,91 @@ begin
   finally
     TDiagnosticSource.Instance.Unsubscribe(Observer);
   end;
+end;
+
+procedure TDextObservabilityHubTests.Copy_ExtractSql_ShouldPreferDbStatementAlias;
+var
+  Data: TJSONObject;
+begin
+  Data := TJSONObject.Create;
+  try
+    Data.AddPair('db.statement', 'select id from orders');
+    Should(TObservabilityCopy.ExtractSql(Data)).Be('select id from orders');
+    Data.AddPair('sql', 'select 1');
+    // Sidecar-compatible: plain sql wins when both are present
+    Should(TObservabilityCopy.ExtractSql(Data)).Be('select 1');
+  finally
+    Data.Free;
+  end;
+end;
+
+procedure TDextObservabilityHubTests.Copy_BuildCurl_ShouldPrefixRelativePath;
+var
+  Data: TJSONObject;
+  Curl: string;
+begin
+  Data := TJSONObject.Create;
+  try
+    Data.AddPair('Method', 'POST');
+    Data.AddPair('Path', '/api/orders');
+    Curl := TObservabilityCopy.BuildCurl(Data);
+    Should(Curl.Contains('curl -X POST')).BeTrue;
+    Should(Curl.Contains('"http://localhost/api/orders"')).BeTrue;
+  finally
+    Data.Free;
+  end;
+end;
+
+procedure TDextObservabilityHubTests.Copy_BuildCurl_ShouldKeepAbsoluteUrl;
+var
+  Data: TJSONObject;
+  Curl: string;
+begin
+  Data := TJSONObject.Create;
+  try
+    Data.AddPair('http.method', 'GET');
+    Data.AddPair('http.url', 'https://example.com/v1/ping');
+    Curl := TObservabilityCopy.BuildCurl(Data);
+    Should(Curl).Be('curl -X GET "https://example.com/v1/ping"');
+  finally
+    Data.Free;
+  end;
+end;
+
+procedure TDextObservabilityHubTests.Copy_ExtractStack_ShouldReadExceptionStack;
+var
+  Data: TJSONObject;
+begin
+  Data := TJSONObject.Create;
+  try
+    Data.AddPair('exceptionStack', 'at TOrderService.Place');
+    Should(TObservabilityCopy.ExtractStack(Data)).Be('at TOrderService.Place');
+  finally
+    Data.Free;
+  end;
+end;
+
+procedure TDextObservabilityHubTests.HubAssets_ShouldEmbedCssAndJs;
+begin
+  Should(GetObservabilityHubCss.Contains('--accent')).BeTrue;
+  Should(GetObservabilityHubJs.Contains('DextObservabilityHub')).BeTrue;
+  Should(GetObservabilityHubJs.Contains('buildCurl')).BeTrue;
+  Should(GetObservabilityHubJs.Contains('ganttLayout')).BeTrue;
+end;
+
+procedure TDextObservabilityHubTests.HubAssets_Html_ShouldReferenceAssetRoutes;
+var
+  Html: string;
+begin
+  Html := BuildObservabilityHubHtml(
+    '/_dext/assets/observability-hub.css',
+    '/_dext/assets/observability-hub.js',
+    '/_dext/api/events',
+    '/_dext/api/clear');
+  Should(Html.Contains('/_dext/assets/observability-hub.css')).BeTrue;
+  Should(Html.Contains('/_dext/assets/observability-hub.js')).BeTrue;
+  Should(Html.Contains('/_dext/api/events')).BeTrue;
+  Should(Html.Contains('Trace Gantt')).BeTrue;
 end;
 
 end.
