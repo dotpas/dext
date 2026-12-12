@@ -34,6 +34,7 @@ uses
   Dext.OpenAPI.Extensions,
   Dext.Web.DataApi.Resolver,
   Dext.Web.DataApi.Utils,
+  Dext.Web.DataApi.OData,
   Dext.Web.ModelBinding,
   Dext.Core.Reflection,
   Dext.Specifications.Base,
@@ -209,7 +210,8 @@ type
     procedure RegisterRoutes(const ABuilder: IApplicationBuilder);
     function CheckAuthorization(const Context: IHttpContext; AIsWrite: Boolean): IResult;
     function GetJsonSettings: TJsonSettings;
-    procedure ApplyQueryParameters(const Context: IHttpContext; const ASpec: ISpecification);
+    procedure ApplyQueryParameters(const Context: IHttpContext; const ASpec: ISpecification;
+      var AWantCount: Boolean);
     function ResolvePropertyName(const ASnakeName: string): string;
     function GetDbContext(const Context: IHttpContext): TDbContext;
     function ValueToJson(const AValue: TValue): string;
@@ -259,7 +261,10 @@ uses
   Dext.Auth.Identity,
   Dext.Collections.Base,
   System.JSON,
-  Dext.Logging.Telemetry;
+  Dext.Logging.Telemetry,
+  Dext.DI.Core,
+  Dext.Search.Core,
+  Dext.Web.DataApi.Search;
 
 function ReadRequestBodyUtf8(const AStream: TStream): string;
 var
@@ -799,7 +804,8 @@ begin
     Result.EnumStyle := FOptions.EnumStyle;
 end;
 
-procedure TDataApiHandler.ApplyQueryParameters(const Context: IHttpContext; const ASpec: ISpecification);
+procedure TDataApiHandler.ApplyQueryParameters(const Context: IHttpContext;
+  const ASpec: ISpecification; var AWantCount: Boolean);
 var
   PropName, BinaryOp, ValStr: string;
   Param: TPair<string, string>;
@@ -808,8 +814,17 @@ var
   LimitValue: Integer;
   MaxLimit: Integer;
 begin
+  AWantCount := False;
   for Param in Context.Request.Query.ToArray do
   begin
+    // OData ($top, $skip, $filter, $orderby, $select, $expand, $count) — S84
+    if TOdataQuery.TryApplyParam(Param.Key, Param.Value, ASpec,
+      function(const AName: string): string
+      begin
+        Result := ResolvePropertyName(AName);
+      end, FOptions.MaxPageSizeValue, AWantCount) then
+      Continue;
+
     // Reservas de paginação
     if Param.Key = '_limit' then
     begin
@@ -854,6 +869,8 @@ begin
   Result := '';
   Meta := TReflection.GetMetadata(FEntityClass.ClassInfo);
   Handler := Meta.GetHandlerBySnakeCase(ASnakeName);
+  if Handler = nil then
+    Handler := Meta.GetHandler(ASnakeName);
   if Handler <> nil then
     Result := Handler.Name;
 end;
@@ -918,20 +935,46 @@ var
   List: IList<TObject>;
   Spec: ISpecification;
   Auth: IResult;
+  WantCount: Boolean;
+  Total: Integer;
+  ValueJson: string;
+  Q: string;
+  Search: IDextSearch;
+  SearchResult: TSearchResult;
 begin
   Log.Debug('DataApi: Listing {0}', [FEntityClass.ClassName]);
   try
     Auth := CheckAuthorization(Context, False);
     if Auth <> nil then Exit(Auth);
 
+    // S82 — when IDextSearch is registered, ?q= returns ranked search hits for the entity collection.
+    if Context.Request.Query.TryGetValue('q', Q) and (Trim(Q) <> '') then
+    begin
+      Search := TDextServices.GetService<IDextSearch>(Context.Services);
+      if Search <> nil then
+      begin
+        SearchResult := Search.Search(
+          TDataApiQuerySearch.CollectionForEntity(FEntityClass), Q);
+        Exit(Results.Json(TDataApiQuerySearch.HitsToJson(SearchResult)));
+      end;
+    end;
+
     DbCtx := GetDbContext(Context);
     SetObj := DbCtx.DataSet(FEntityClass.ClassInfo);
 
     Spec := TSpecification<TObject>.Create;
-    ApplyQueryParameters(Context, Spec);
+    WantCount := False;
+    ApplyQueryParameters(Context, Spec, WantCount);
 
     List := SetObj.ListObjects(Spec);
-    Result := Results.Json(ValueToJson(TValue.From<IObjectList>(List as IObjectList)));
+    ValueJson := ValueToJson(TValue.From<IObjectList>(List as IObjectList));
+    if WantCount then
+    begin
+      Total := SetObj.CountObjects(Spec);
+      Result := Results.Json(TOdataQuery.WrapCountPayload(Total, ValueJson));
+    end
+    else
+      Result := Results.Json(ValueJson);
   except
     on E: Exception do
     begin

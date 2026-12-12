@@ -110,7 +110,10 @@ type
     class var FLock: TMREWSync;
     class constructor Create;
     class destructor Destroy;
-    class function TryResolveService(AProvider: IServiceProvider; AParamType: TRttiType; out AResolvedService: TValue): Boolean;
+    class function TryResolveService(AProvider: IServiceProvider; AParamType: TRttiType;
+      out AResolvedService: TValue; const AServiceKey: string = ''): Boolean;
+    class function KeyedServiceKeyOf(AParam: TRttiParameter): string;
+    class function ParamsHaveKeyedServices(const AParams: TArray<TRttiParameter>): Boolean;
     class procedure InjectFields(AProvider: IServiceProvider; AInstance: TObject; ATypeObj: TRttiType);
   end;
 
@@ -297,7 +300,30 @@ begin
     Result := AClass;
 end;
 
-class function TActivator.TryResolveService(AProvider: IServiceProvider; AParamType: TRttiType; out AResolvedService: TValue): Boolean;
+class function TActivator.KeyedServiceKeyOf(AParam: TRttiParameter): string;
+var
+  Attr: TCustomAttribute;
+begin
+  Result := '';
+  if AParam = nil then
+    Exit;
+  for Attr in AParam.GetAttributes do
+    if Attr is FromKeyedServicesAttribute then
+      Exit(FromKeyedServicesAttribute(Attr).ServiceKey);
+end;
+
+class function TActivator.ParamsHaveKeyedServices(const AParams: TArray<TRttiParameter>): Boolean;
+var
+  Param: TRttiParameter;
+begin
+  for Param in AParams do
+    if KeyedServiceKeyOf(Param) <> '' then
+      Exit(True);
+  Result := False;
+end;
+
+class function TActivator.TryResolveService(AProvider: IServiceProvider; AParamType: TRttiType;
+  out AResolvedService: TValue; const AServiceKey: string): Boolean;
 var
   LServiceType: TServiceType;
   LGuid: TGUID;
@@ -317,7 +343,10 @@ begin
     if (AParamType.Handle <> nil) or (not LGuid.IsEmpty) then
     begin
       LServiceType := TServiceType.FromInterface(AParamType.Handle);
-      LIntf := AProvider.GetServiceAsInterface(LServiceType);
+      if AServiceKey <> '' then
+        LIntf := AProvider.GetKeyedServiceAsInterface(LServiceType, AServiceKey)
+      else
+        LIntf := AProvider.GetServiceAsInterface(LServiceType);
       if LIntf <> nil then
       begin
         AResolvedService := MakeTypedInterfaceValue(LIntf, AParamType.Handle);
@@ -329,7 +358,10 @@ begin
   begin
     LCls := TRttiInstanceType(AParamType).MetaclassType;
     LServiceType := TServiceType.FromClass(LCls);
-    LObj := AProvider.GetService(LServiceType);
+    if AServiceKey <> '' then
+      LObj := AProvider.GetKeyedService(LServiceType, AServiceKey)
+    else
+      LObj := AProvider.GetService(LServiceType);
     if LObj <> nil then
     begin
       AResolvedService := TValue.From(LObj);
@@ -621,7 +653,8 @@ begin
 
           for I := 0 to High(Params) do
           begin
-            if not TryResolveService(AProvider, Params[I].ParamType, ResolvedService) then
+            if not TryResolveService(AProvider, Params[I].ParamType, ResolvedService,
+              KeyedServiceKeyOf(Params[I])) then
             begin
               Matched := False;
               Break;
@@ -631,16 +664,19 @@ begin
 
           if Matched then
           begin
-            // Cache the result for next time
-            Entry.Method := Method;
-            SetLength(Entry.ParamTypes, Length(Params));
-            for I := 0 to High(Params) do
-              Entry.ParamTypes[I] := Params[I].ParamType.Handle;
-            FLock.BeginWrite;
-            try
-              FConstructorCache.AddOrSetValue(TargetClass, Entry);
-            finally
-              FLock.EndWrite;
+            // Cache only when no [FromKeyedServices] — cache stores types, not keys.
+            if not ParamsHaveKeyedServices(Params) then
+            begin
+              Entry.Method := Method;
+              SetLength(Entry.ParamTypes, Length(Params));
+              for I := 0 to High(Params) do
+                Entry.ParamTypes[I] := Params[I].ParamType.Handle;
+              FLock.BeginWrite;
+              try
+                FConstructorCache.AddOrSetValue(TargetClass, Entry);
+              finally
+                FLock.EndWrite;
+              end;
             end;
 
             // Use this constructor
@@ -662,7 +698,8 @@ begin
         Matched := True;
         for I := 0 to High(Params) do
         begin
-          if not TryResolveService(AProvider, Params[I].ParamType, ResolvedService) then
+          if not TryResolveService(AProvider, Params[I].ParamType, ResolvedService,
+            KeyedServiceKeyOf(Params[I])) then
           begin
             Matched := False;
             Break;
@@ -687,17 +724,20 @@ begin
 
     if BestMethod <> nil then
     begin
-      // Cache the winner
-      Entry.Method := BestMethod;
+      // Cache the winner unless any param uses [FromKeyedServices]
       WinnerParams := BestMethod.GetParameters;
-      SetLength(Entry.ParamTypes, Length(WinnerParams));
-      for I := 0 to High(WinnerParams) do
-        Entry.ParamTypes[I] := WinnerParams[I].ParamType.Handle;
-      FLock.BeginWrite;
-      try
-        FConstructorCache.AddOrSetValue(TargetClass, Entry);
-      finally
-        FLock.EndWrite;
+      if not ParamsHaveKeyedServices(WinnerParams) then
+      begin
+        Entry.Method := BestMethod;
+        SetLength(Entry.ParamTypes, Length(WinnerParams));
+        for I := 0 to High(WinnerParams) do
+          Entry.ParamTypes[I] := WinnerParams[I].ParamType.Handle;
+        FLock.BeginWrite;
+        try
+          FConstructorCache.AddOrSetValue(TargetClass, Entry);
+        finally
+          FLock.EndWrite;
+        end;
       end;
 
       Result := BestMethod.Invoke(AClass, BestArgs).AsObject;
@@ -798,7 +838,8 @@ begin
         end;
 
         // 2. Resolve remaining from DI
-        if not TryResolveService(AProvider, Params[I].ParamType, ResolvedService) then
+        if not TryResolveService(AProvider, Params[I].ParamType, ResolvedService,
+          KeyedServiceKeyOf(Params[I])) then
         begin
           Matched := False;
           Break;
@@ -808,17 +849,20 @@ begin
 
       if Matched then
       begin
-        // Cache the found constructor for this Hybrid configuration
-        Entry.Method := Method;
-        SetLength(Entry.ParamTypes, Length(Params));
-        for I := 0 to High(Params) do
-          Entry.ParamTypes[I] := Params[I].ParamType.Handle;
+        // Cache only when no [FromKeyedServices] on remaining DI params
+        if not ParamsHaveKeyedServices(Params) then
+        begin
+          Entry.Method := Method;
+          SetLength(Entry.ParamTypes, Length(Params));
+          for I := 0 to High(Params) do
+            Entry.ParamTypes[I] := Params[I].ParamType.Handle;
 
-        FLock.BeginWrite;
-        try
-          FHybridConstructorCache.AddOrSetValue(CacheKey, Entry);
-        finally
-          FLock.EndWrite;
+          FLock.BeginWrite;
+          try
+            FHybridConstructorCache.AddOrSetValue(CacheKey, Entry);
+          finally
+            FLock.EndWrite;
+          end;
         end;
 
         Result := Method.Invoke(TargetClass, Args).AsObject;

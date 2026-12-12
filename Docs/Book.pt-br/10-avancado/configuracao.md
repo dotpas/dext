@@ -236,7 +236,7 @@ Formatos suportados:
 
 ## User Secrets
 
-Mantenha credenciais e chaves de desenvolvimento isoladas fora da árvore do repositório Git.
+Mantenha credenciais e chaves de desenvolvimento isoladas fora da árvore do repositório Git (arquivo JSON no perfil do usuário).
 
 ```pascal
 uses
@@ -251,14 +251,56 @@ Localização nos sistemas:
 - **Windows**: `%APPDATA%\Dext\UserSecrets\<UserSecretsId>\secrets.json`
 - **Linux/macOS**: `~/.dext/usersecrets/<UserSecretsId>/secrets.json`
 
+## Windows Credential Manager (`IDextSecretStore`)
+
+Prefira o **Credential Manager** para segredos locais de projetos da empresa, evitando arquivos JSON que possam ser commitados. Spec [S95](../../Specs/S95-SecretStore-Windows-Credential-Manager.md).
+
+```pascal
+uses
+  Dext.Secrets,
+  Dext.Secrets.Windows.CredentialManager,
+  Dext.Configuration.SecretStore;
+
+// Gravar / atualizar (uma vez, p.ex. em uma ferramenta de setup)
+var Store: IDextSecretStore := TWindowsCredentialSecretStore.Create('meu-app-secrets-guid');
+Store.SetValue('Database:Password', 'senha-local-dev');
+
+// Carregar na configuração (também ligado automaticamente pelo TWebApplication
+// em Development quando DEXT_USERSECRETS_ID está definido — CredMan ganha do JSON)
+Config := TConfigurationBuilder.Create
+  .AddWindowsCredentialSecrets('meu-app-secrets-guid')
+  .Build;
+
+// Ou via DI
+Services.AddWindowsCredentialSecretStore('meu-app-secrets-guid');
+```
+
+Nomes de target no Credential Manager:
+
+| Tipo | Padrão |
+|------|--------|
+| App | `DextSecret/<ScopeId>/<Key>` |
+| Somente testes | `DextTestSecret/<ScopeId>/<Key>` |
+
+Helper opcional DPAPI (`TDextDpapi.ProtectString` / `UnprotectString`) para criptografar blobs sob o usuário Windows atual quando CredMan não for o formato adequado.
+
+### Pelo Delphi IDE
+
+Com o pacote `Dext.EF.Design` carregado:
+
+- Project Manager → botão direito no projeto → **Dext Secrets (Credential Manager)...**
+- Ou **Tools → Dext → Secrets (Credential Manager)...**
+
+Defina o Scope Id uma vez (**Apply & Save Scope** grava `user_secrets_id` em `{ProjectName}.dext` — só o id, nunca o valor). Use Set/Get/Delete para chaves como `Database:Password`. No app em execução, use `DEXT_ENVIRONMENT=Development` e `DEXT_USERSECRETS_ID` com o mesmo scope.
+
 ## Boas Práticas
 
 > [!CAUTION]
-> **Nunca commite segredos no controle de versão!** Use User Secrets em desenvolvimento e variáveis de ambiente ou gerenciadores de segredos em produção.
+> **Nunca commite segredos no controle de versão!** Prefira Windows Credential Manager (ou DPAPI) no desenvolvimento local da empresa; use variáveis de ambiente ou gerenciadores de nuvem em produção.
 
 1. **Use `IOptions<T>`** - Fornece segurança de tipos em tempo de compilação e IntelliSense
-2. **Configure em camadas** - Arquivo base → Arquivo de ambiente → User Secrets → Variáveis de ambiente → Argumentos CLI
-3. **Mantenha segredos fora do código** - Use User Secrets localmente e variáveis de ambiente em produção
+2. **Configure em camadas** - Arquivo base → Arquivo de ambiente → User Secrets JSON → Credential Manager → Variáveis de ambiente → Argumentos CLI
+3. **Mantenha segredos fora do código** - Prefira CredMan no Windows local; env / cloud em produção
 4. **Use flag Optional** - Marque arquivos específicos de ambiente como `Optional := True`
 5. **Valide a configuração** - Verifique valores obrigatórios na inicialização
 

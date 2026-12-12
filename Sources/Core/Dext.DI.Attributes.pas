@@ -59,7 +59,24 @@ type
 
   ImplementedByAttribute = InjectAttribute;
 
+  /// <summary>
+  ///   S89: resolve this constructor parameter from a keyed registration
+  ///   (<c>GetKeyedService</c> / <c>GetKeyedServiceAsInterface</c>).
+  /// </summary>
+  FromKeyedServicesAttribute = class(TCustomAttribute)
+  private
+    FServiceKey: string;
+  public
+    constructor Create(const AServiceKey: string); overload;
+    /// <summary>S89: non-string Integer key encoded as <c>i:N</c>.</summary>
+    constructor Create(AServiceKey: Integer); overload;
+    property ServiceKey: string read FServiceKey;
+  end;
+
 implementation
+
+uses
+  System.SysUtils;
 
 { InjectAttribute }
 
@@ -73,6 +90,20 @@ constructor InjectAttribute.Create(ATargetTypeInfo: Pointer);
 begin
   inherited Create;
   FTargetTypeInfo := ATargetTypeInfo;
+end;
+
+{ FromKeyedServicesAttribute }
+
+constructor FromKeyedServicesAttribute.Create(const AServiceKey: string);
+begin
+  inherited Create;
+  FServiceKey := AServiceKey;
+end;
+
+constructor FromKeyedServicesAttribute.Create(AServiceKey: Integer);
+begin
+  inherited Create;
+  FServiceKey := 'i:' + IntToStr(AServiceKey);
 end;
 
 end.

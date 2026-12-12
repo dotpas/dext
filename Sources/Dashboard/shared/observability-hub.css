@@ -1,0 +1,51 @@
+/* S78 Observability Hub — shared with Sidecar inspector semantics */
+:root{
+  --bg:#0f1419;--panel:#1a2332;--line:#2a3548;--text:#e7ecf3;--muted:#8b9bb4;
+  --accent:#3d8bfd;--err:#f07178;--ok:#7fd962;--sql:#c3a6ff;--http:#5ccfe6;--sys:#8b9bb4
+}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--text);
+  display:grid;grid-template-rows:auto 1fr;height:100vh}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:15px;margin:0;font-weight:600}
+header .meta{color:var(--muted);margin-left:auto}
+button, .btn{background:#243044;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover,.btn:hover{border-color:var(--accent)}
+.btn-copy{font-size:11px;padding:4px 8px}
+.layout{display:grid;grid-template-columns:1.15fr 1.1fr;min-height:0}
+@media(max-width:1100px){.layout{grid-template-columns:1fr}}
+section{min-height:0;display:flex;flex-direction:column;border-right:1px solid var(--line)}
+section h2{margin:0;padding:10px 14px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border-bottom:1px solid var(--line)}
+.list{overflow:auto;flex:1}
+.row{padding:8px 14px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:hover,.row.active{background:#222c3d}
+.row .top{display:flex;gap:8px;align-items:baseline}
+.cat{font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:#243044}
+.cat.SQL{color:var(--sql)}.cat.HTTP{color:var(--http)}.cat.SYS{color:var(--sys)}
+.name{font-weight:600}.dur{margin-left:auto;color:var(--muted)}.err{color:var(--err)}
+.right{display:flex;flex-direction:column;min-height:0;border-right:none}
+.gantt-wrap{border-bottom:1px solid var(--line);max-height:42%;overflow:auto}
+.gantt-axis{display:flex;justify-content:space-between;padding:6px 14px;font-size:10px;color:var(--muted)}
+.gantt{padding:4px 14px 10px}
+.bar{position:relative;height:24px;margin:3px 0;background:#1e2838;border-radius:4px;overflow:hidden}
+.bar>i{position:absolute;top:0;bottom:0;border-radius:3px;opacity:.9}
+.bar.HTTP>i{background:linear-gradient(90deg,#2a7ab8,var(--http))}
+.bar.SQL>i{background:linear-gradient(90deg,#6b4ea3,var(--sql))}
+.bar.SYS>i,.bar>i{background:linear-gradient(90deg,var(--accent),#6ea8fe)}
+.bar.Error>i{background:linear-gradient(90deg,#a33,#f07178)}
+.bar span{position:absolute;left:8px;top:3px;font-size:11px;white-space:nowrap;text-shadow:0 0 4px #000}
+.inspector{overflow:auto;flex:1;padding:12px 14px;background:#121821}
+.insp-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.insp-label{font-size:10px;text-transform:uppercase;color:var(--muted);letter-spacing:.04em}
+.insp-val{font-weight:600;word-break:break-word}
+.insp-section{margin-top:14px}
+.insp-section h3{margin:0 0 8px;font-size:11px;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+.insp-section pre,.insp-code{margin:0;padding:10px;background:#0c1017;border:1px solid var(--line);border-radius:6px;
+  white-space:pre-wrap;word-break:break-word;font:12px/1.4 ui-monospace,Consolas,monospace;color:#d7dee9}
+.tag-row{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:11px;padding:3px 8px;border-radius:999px;background:#243044;border:1px solid var(--line)}
+.tag strong{color:var(--muted);margin-right:4px}
+.toast{position:fixed;bottom:16px;right:16px;background:#243044;border:1px solid var(--accent);
+  padding:8px 12px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.empty{color:var(--muted);padding:8px}

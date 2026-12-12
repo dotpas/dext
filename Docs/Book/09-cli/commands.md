@@ -13,6 +13,12 @@ Overview of all `dext` CLI commands.
 | `migrate:generate` | Generate new migration |
 | `test` | Run test suite |
 | `scaffold` | Generate entities from DB |
+| `generate client` | OpenAPI JSON → Delphi REST client |
+| `doc` | HTML docs; optional `--markdown` / `--openapi` |
+| `new cloud` / `new lambda` / `new mongo-api` | Evolution scaffolds (cloud DI, Lambda bootstrap, Mongo API) |
+| `new azure-function` / `new apphost` / `new ai-agent` | Azure Functions, Aspire AppHost, AI chat host |
+| `publish lambda` | Package Lambda (`--dry-run` supported) |
+| `add mcp-tools` | Scaffold MCP tool stubs into a project |
 | `ui` | Start web dashboard |
 | `config:init` | Initialize configuration |
 | `env:scan` | Scan for Delphi environments |
@@ -102,6 +108,23 @@ Options:
 - `-o, --output` - Output file
 - `--fluent` - Use fluent mapping
 - `-t, --tables` - Specific tables (comma-separated)
+
+## Generate Client (`generate client`)
+
+OpenAPI 3.x JSON → Delphi REST client skeleton on `Dext.Net.RestClient` (MVP).
+
+```bash
+dext generate client -i petstore.openapi.json -o PetstoreClient.pas -u PetstoreClient
+```
+
+Options:
+- `-i, --input` - OpenAPI JSON file (required)
+- `-o, --output` - Output `.pas` (default: `GeneratedApiClient.pas`)
+- `-u, --unit` - Unit name (default: from output file)
+- `-c, --class` - Client record name (default: `T` + unit name)
+- `--base-url` - Override `servers[0].url`
+
+Emits operation methods (path/query/header params, optional JSON body) and simple `components/schemas` as records. Typed response DTOs, auth schemes, and YAML input are follow-ups. Sample: `Tests/Samples/OpenApi.GenerateClient/`.
 
 ## Facade Command
  

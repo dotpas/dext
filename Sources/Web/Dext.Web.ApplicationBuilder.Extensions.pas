@@ -78,6 +78,18 @@ type
       Handler: THandlerProc<T1, T2, T3>): IApplicationBuilder; overload;
 
     /// <summary>
+    ///   Maps a PATCH request to a handler with 1 argument.
+    /// </summary>
+    class function MapPatch<T>(App: IApplicationBuilder; const Path: string; 
+      Handler: THandlerProc<T>): IApplicationBuilder; overload;
+      
+    class function MapPatch<T1, T2>(App: IApplicationBuilder; const Path: string; 
+      Handler: THandlerProc<T1, T2>): IApplicationBuilder; overload;
+
+    class function MapPatch<T1, T2, T3>(App: IApplicationBuilder; const Path: string; 
+      Handler: THandlerProc<T1, T2, T3>): IApplicationBuilder; overload;
+
+    /// <summary>
     ///   Maps a DELETE request to a handler with 1 argument.
     /// </summary>
     class function MapDelete<T>(App: IApplicationBuilder; const Path: string; 
@@ -117,6 +129,15 @@ type
     class function MapPut<T1, T2, T3, TResult>(App: IApplicationBuilder; const Path: string;
       Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder; overload; 
 
+    class function MapPatch<TResult>(App: IApplicationBuilder; const Path: string;
+      Handler: THandlerResultFunc<TResult>): IApplicationBuilder; overload;
+    class function MapPatch<T, TResult>(App: IApplicationBuilder; const Path: string;
+      Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder; overload;
+    class function MapPatch<T1, T2, TResult>(App: IApplicationBuilder; const Path: string;
+      Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder; overload;
+    class function MapPatch<T1, T2, T3, TResult>(App: IApplicationBuilder; const Path: string;
+      Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder; overload; 
+
     class function MapDelete<TResult>(App: IApplicationBuilder; const Path: string;
       Handler: THandlerResultFunc<TResult>): IApplicationBuilder; overload;
     class function MapDelete<T, TResult>(App: IApplicationBuilder; const Path: string;
@@ -151,6 +172,15 @@ type
     class function MapPutResult<T1, T2, TResult>(App: IApplicationBuilder; const Path: string;
       Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder; overload;
     class function MapPutResult<T1, T2, T3, TResult>(App: IApplicationBuilder; const Path: string;
+      Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder; overload; 
+
+    class function MapPatchResult<TResult>(App: IApplicationBuilder; const Path: string;
+      Handler: THandlerResultFunc<TResult>): IApplicationBuilder; overload;
+    class function MapPatchResult<T, TResult>(App: IApplicationBuilder; const Path: string;
+      Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder; overload;
+    class function MapPatchResult<T1, T2, TResult>(App: IApplicationBuilder; const Path: string;
+      Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder; overload;
+    class function MapPatchResult<T1, T2, T3, TResult>(App: IApplicationBuilder; const Path: string;
       Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder; overload; 
 
     class function MapDeleteResult<TResult>(App: IApplicationBuilder; const Path: string;
@@ -221,6 +251,7 @@ type
     function MapGet<T>(const Path: string; Handler: THandlerProc<T>): IApplicationBuilder; overload;
     function MapPost<T>(const Path: string; Handler: THandlerProc<T>): IApplicationBuilder; overload;
     function MapPut<T>(const Path: string; Handler: THandlerProc<T>): IApplicationBuilder; overload;
+    function MapPatch<T>(const Path: string; Handler: THandlerProc<T>): IApplicationBuilder; overload;
     function MapDelete<T>(const Path: string; Handler: THandlerProc<T>): IApplicationBuilder; overload;
 
     // handlers returning IResult explicitly
@@ -238,6 +269,11 @@ type
     function MapPut<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder; overload;
     function MapPut<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder; overload;
     function MapPut<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder; overload;
+
+    function MapPatch<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder; overload;
+    function MapPatch<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder; overload;
+    function MapPatch<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder; overload;
+    function MapPatch<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder; overload;
 
     function MapDelete<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder; overload;
     function MapDelete<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder; overload;
@@ -267,6 +303,11 @@ type
     function MapPutResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder; overload;
     function MapPutResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder; overload;
     function MapPutResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder; overload;
+
+    function MapPatchResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder; overload;
+    function MapPatchResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder; overload;
+    function MapPatchResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder; overload;
+    function MapPatchResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder; overload;
 
     function MapDeleteResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder; overload;
     function MapDeleteResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder; overload;
@@ -308,6 +349,9 @@ type
 
 
 procedure UpdateRouteMetadata(App: IApplicationBuilder; RequestType: PTypeInfo; ResponseType: PTypeInfo);
+// Used by the generic Map* methods, so they live in the interface section (E2506).
+function BodyTypeOf(const ATypes: array of PTypeInfo): PTypeInfo;
+function ResponseTypeOf(AType: PTypeInfo): PTypeInfo;
 
 implementation
 
@@ -331,6 +375,11 @@ end;
 function TDextAppBuilderHelper.MapPut<T>(const Path: string; Handler: THandlerProc<T>): IApplicationBuilder;
 begin
   Result := TApplicationBuilderExtensions.MapPut<T>(Self.Unwrap, Path, Handler);
+end;
+
+function TDextAppBuilderHelper.MapPatch<T>(const Path: string; Handler: THandlerProc<T>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatch<T>(Self.Unwrap, Path, Handler);
 end;
 
 function TDextAppBuilderHelper.MapDelete<T>(const Path: string; Handler: THandlerProc<T>): IApplicationBuilder;
@@ -383,9 +432,19 @@ begin
   Result := TApplicationBuilderExtensions.MapPutResult<TResult>(Self.Unwrap, Path, Handler);
 end;
 
+function TDextAppBuilderHelper.MapPatch<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatchResult<TResult>(Self.Unwrap, Path, Handler);
+end;
+
 function TDextAppBuilderHelper.MapPut<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder;
 begin
   Result := TApplicationBuilderExtensions.MapPutResult<T, TResult>(Self.Unwrap, Path, Handler);
+end;
+
+function TDextAppBuilderHelper.MapPatch<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatchResult<T, TResult>(Self.Unwrap, Path, Handler);
 end;
 
 function TDextAppBuilderHelper.MapPut<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder;
@@ -393,9 +452,19 @@ begin
   Result := TApplicationBuilderExtensions.MapPutResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
 end;
 
+function TDextAppBuilderHelper.MapPatch<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatchResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
+end;
+
 function TDextAppBuilderHelper.MapPut<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder;
 begin
   Result := TApplicationBuilderExtensions.MapPutResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
+end;
+
+function TDextAppBuilderHelper.MapPatch<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatchResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
 end;
 
 function TDextAppBuilderHelper.MapDelete<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder;
@@ -463,9 +532,19 @@ begin
   Result := TApplicationBuilderExtensions.MapPutResult<TResult>(Self.Unwrap, Path, Handler);
 end;
 
+function TDextAppBuilderHelper.MapPatchResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatchResult<TResult>(Self.Unwrap, Path, Handler);
+end;
+
 function TDextAppBuilderHelper.MapPutResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder;
 begin
   Result := TApplicationBuilderExtensions.MapPutResult<T, TResult>(Self.Unwrap, Path, Handler);
+end;
+
+function TDextAppBuilderHelper.MapPatchResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatchResult<T, TResult>(Self.Unwrap, Path, Handler);
 end;
 
 function TDextAppBuilderHelper.MapPutResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder;
@@ -473,9 +552,19 @@ begin
   Result := TApplicationBuilderExtensions.MapPutResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
 end;
 
+function TDextAppBuilderHelper.MapPatchResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatchResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
+end;
+
 function TDextAppBuilderHelper.MapPutResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder;
 begin
   Result := TApplicationBuilderExtensions.MapPutResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
+end;
+
+function TDextAppBuilderHelper.MapPatchResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder;
+begin
+  Result := TApplicationBuilderExtensions.MapPatchResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
 end;
 
 function TDextAppBuilderHelper.MapDeleteResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder;
@@ -622,6 +711,33 @@ begin
   end;
 end;
 
+/// <summary>
+///   The request body type of a handler, for the route metadata: the first
+///   record or class among its parameters. Route and query values (simple
+///   types) and injected services (interfaces) are not the body.
+/// </summary>
+function BodyTypeOf(const ATypes: array of PTypeInfo): PTypeInfo;
+var
+  T: PTypeInfo;
+begin
+  for T in ATypes do
+    if (T <> nil) and (T^.Kind in [tkRecord, tkMRecord, tkClass]) then
+      Exit(T);
+  Result := nil;
+end;
+
+/// <summary>
+///   The response type of a handler, for the route metadata. An interface
+///   result (IResult) says nothing about the payload, so it is not recorded.
+/// </summary>
+function ResponseTypeOf(AType: PTypeInfo): PTypeInfo;
+begin
+  if (AType <> nil) and (AType^.Kind = tkInterface) then
+    Result := nil
+  else
+    Result := AType;
+end;
+
 { TApplicationBuilderExtensions }
 
 class function TApplicationBuilderExtensions.MapGet<T>(App: IApplicationBuilder;
@@ -718,7 +834,7 @@ begin
         Invoker.Release;
       end;
     end);
-  UpdateRouteMetadata(App, TypeInfo(T1), nil);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2)]), nil);
 end;
 
 class function TApplicationBuilderExtensions.MapPost<T1, T2, T3>(App: IApplicationBuilder;
@@ -738,12 +854,33 @@ begin
         Invoker.Release;
       end;
     end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2), TypeInfo(T3)]), nil);
 end;
 
 class function TApplicationBuilderExtensions.MapPut<T>(App: IApplicationBuilder;
   const Path: string; Handler: THandlerProc<T>): IApplicationBuilder;
 begin
   Result := App.MapEndpoint('PUT', Path,
+    procedure(Ctx: IHttpContext)
+    var
+      Invoker: THandlerInvoker;
+      Binder: IModelBinder;
+    begin
+      Binder := TModelBinder.Default;
+      Invoker := THandlerInvoker.Acquire(Ctx, Binder);
+      try
+        Invoker.Invoke<T>(Handler);
+      finally
+        Invoker.Release;
+      end;
+    end);
+  UpdateRouteMetadata(App, TypeInfo(T), nil);
+end;
+
+class function TApplicationBuilderExtensions.MapPatch<T>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerProc<T>): IApplicationBuilder;
+begin
+  Result := App.MapEndpoint('PATCH', Path,
     procedure(Ctx: IHttpContext)
     var
       Invoker: THandlerInvoker;
@@ -777,7 +914,27 @@ begin
         Invoker.Release;
       end;
     end);
-  UpdateRouteMetadata(App, TypeInfo(T1), nil);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2)]), nil);
+end;
+
+class function TApplicationBuilderExtensions.MapPatch<T1, T2>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerProc<T1, T2>): IApplicationBuilder;
+begin
+  Result := App.MapEndpoint('PATCH', Path,
+    procedure(Ctx: IHttpContext)
+    var
+      Invoker: THandlerInvoker;
+      Binder: IModelBinder;
+    begin
+      Binder := TModelBinder.Default;
+      Invoker := THandlerInvoker.Acquire(Ctx, Binder);
+      try
+        Invoker.Invoke<T1, T2>(Handler);
+      finally
+        Invoker.Release;
+      end;
+    end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2)]), nil);
 end;
 
 class function TApplicationBuilderExtensions.MapPut<T1, T2, T3>(App: IApplicationBuilder;
@@ -797,6 +954,27 @@ begin
         Invoker.Release;
       end;
     end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2), TypeInfo(T3)]), nil);
+end;
+
+class function TApplicationBuilderExtensions.MapPatch<T1, T2, T3>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerProc<T1, T2, T3>): IApplicationBuilder;
+begin
+  Result := App.MapEndpoint('PATCH', Path,
+    procedure(Ctx: IHttpContext)
+    var
+      Invoker: THandlerInvoker;
+      Binder: IModelBinder;
+    begin
+      Binder := TModelBinder.Default;
+      Invoker := THandlerInvoker.Acquire(Ctx, Binder);
+      try
+        Invoker.Invoke<T1, T2, T3>(Handler);
+      finally
+        Invoker.Release;
+      end;
+    end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2), TypeInfo(T3)]), nil);
 end;
 
 class function TApplicationBuilderExtensions.MapDelete<T>(App: IApplicationBuilder;
@@ -910,10 +1088,22 @@ begin
   Result := MapPutResult<TResult>(App, Path, Handler);
 end;
 
+class function TApplicationBuilderExtensions.MapPatch<TResult>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder;
+begin
+  Result := MapPatchResult<TResult>(App, Path, Handler);
+end;
+
 class function TApplicationBuilderExtensions.MapPut<T, TResult>(App: IApplicationBuilder;
   const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder;
 begin
   Result := MapPutResult<T, TResult>(App, Path, Handler);
+end;
+
+class function TApplicationBuilderExtensions.MapPatch<T, TResult>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder;
+begin
+  Result := MapPatchResult<T, TResult>(App, Path, Handler);
 end;
 
 class function TApplicationBuilderExtensions.MapPut<T1, T2, TResult>(App: IApplicationBuilder;
@@ -922,10 +1112,22 @@ begin
   Result := MapPutResult<T1, T2, TResult>(App, Path, Handler);
 end;
 
+class function TApplicationBuilderExtensions.MapPatch<T1, T2, TResult>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder;
+begin
+  Result := MapPatchResult<T1, T2, TResult>(App, Path, Handler);
+end;
+
 class function TApplicationBuilderExtensions.MapPut<T1, T2, T3, TResult>(App: IApplicationBuilder;
   const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder;
 begin
   Result := MapPutResult<T1, T2, T3, TResult>(App, Path, Handler);
+end;
+
+class function TApplicationBuilderExtensions.MapPatch<T1, T2, T3, TResult>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder;
+begin
+  Result := MapPatchResult<T1, T2, T3, TResult>(App, Path, Handler);
 end;
 
 class function TApplicationBuilderExtensions.MapDelete<TResult>(App: IApplicationBuilder;
@@ -1026,7 +1228,7 @@ begin
         Invoker.Release;
       end;
     end);
-  UpdateRouteMetadata(App, TypeInfo(T), TypeInfo(TResult));
+  UpdateRouteMetadata(App, TypeInfo(T), ResponseTypeOf(TypeInfo(TResult)));
 end;
 
 class function TApplicationBuilderExtensions.MapPostResult<T1, T2, TResult>(App: IApplicationBuilder;
@@ -1046,6 +1248,7 @@ begin
         Invoker.Release;
       end;
     end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2)]), ResponseTypeOf(TypeInfo(TResult)));
 end;
 
 class function TApplicationBuilderExtensions.MapPostResult<TResult>(App: IApplicationBuilder;
@@ -1085,6 +1288,27 @@ begin
         Invoker.Release;
       end;
     end);
+  UpdateRouteMetadata(App, TypeInfo(T), ResponseTypeOf(TypeInfo(TResult)));
+end;
+
+class function TApplicationBuilderExtensions.MapPatchResult<T, TResult>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerResultFunc<T, TResult>): IApplicationBuilder;
+begin
+  Result := App.MapEndpoint('PATCH', Path,
+    procedure(Ctx: IHttpContext)
+    var
+      Invoker: THandlerInvoker;
+      Binder: IModelBinder;
+    begin
+      Binder := TModelBinder.Default;
+      Invoker := THandlerInvoker.Acquire(Ctx, Binder);
+      try
+        Invoker.Invoke<T, TResult>(Handler);
+      finally
+        Invoker.Release;
+      end;
+    end);
+  UpdateRouteMetadata(App, TypeInfo(T), ResponseTypeOf(TypeInfo(TResult)));
 end;
 
 class function TApplicationBuilderExtensions.MapPutResult<T1, T2, TResult>(App: IApplicationBuilder;
@@ -1104,12 +1328,52 @@ begin
         Invoker.Release;
       end;
     end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2)]), ResponseTypeOf(TypeInfo(TResult)));
+end;
+
+class function TApplicationBuilderExtensions.MapPatchResult<T1, T2, TResult>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): IApplicationBuilder;
+begin
+  Result := App.MapEndpoint('PATCH', Path,
+    procedure(Ctx: IHttpContext)
+    var
+      Invoker: THandlerInvoker;
+      Binder: IModelBinder;
+    begin
+      Binder := TModelBinder.Default;
+      Invoker := THandlerInvoker.Acquire(Ctx, Binder);
+      try
+        Invoker.Invoke<T1, T2, TResult>(Handler);
+      finally
+        Invoker.Release;
+      end;
+    end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2)]), ResponseTypeOf(TypeInfo(TResult)));
 end;
 
 class function TApplicationBuilderExtensions.MapPutResult<TResult>(App: IApplicationBuilder;
   const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder;
 begin
   Result := App.MapEndpoint('PUT', Path,
+    procedure(Ctx: IHttpContext)
+    var
+      Invoker: THandlerInvoker;
+      Binder: IModelBinder;
+    begin
+      Binder := TModelBinder.Default;
+      Invoker := THandlerInvoker.Acquire(Ctx, Binder);
+      try
+        Invoker.Invoke<TResult>(Handler);
+      finally
+        Invoker.Release;
+      end;
+    end);
+end;
+
+class function TApplicationBuilderExtensions.MapPatchResult<TResult>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerResultFunc<TResult>): IApplicationBuilder;
+begin
+  Result := App.MapEndpoint('PATCH', Path,
     procedure(Ctx: IHttpContext)
     var
       Invoker: THandlerInvoker;
@@ -1218,6 +1482,7 @@ begin
         Invoker.Release;
       end;
     end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2), TypeInfo(T3)]), ResponseTypeOf(TypeInfo(TResult)));
 end;
 
 class function TApplicationBuilderExtensions.MapPutResult<T1, T2, T3, TResult>(App: IApplicationBuilder;
@@ -1237,6 +1502,27 @@ begin
         Invoker.Release;
       end;
     end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2), TypeInfo(T3)]), ResponseTypeOf(TypeInfo(TResult)));
+end;
+
+class function TApplicationBuilderExtensions.MapPatchResult<T1, T2, T3, TResult>(App: IApplicationBuilder;
+  const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): IApplicationBuilder;
+begin
+  Result := App.MapEndpoint('PATCH', Path,
+    procedure(Ctx: IHttpContext)
+    var
+      Invoker: THandlerInvoker;
+      Binder: IModelBinder;
+    begin
+      Binder := TModelBinder.Default;
+      Invoker := THandlerInvoker.Acquire(Ctx, Binder);
+      try
+        Invoker.Invoke<T1, T2, T3, TResult>(Handler);
+      finally
+        Invoker.Release;
+      end;
+    end);
+  UpdateRouteMetadata(App, BodyTypeOf([TypeInfo(T1), TypeInfo(T2), TypeInfo(T3)]), ResponseTypeOf(TypeInfo(TResult)));
 end;
 
 class function TApplicationBuilderExtensions.MapDeleteResult<T1, T2, T3, TResult>(App: IApplicationBuilder;

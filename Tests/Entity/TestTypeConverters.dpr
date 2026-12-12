@@ -224,7 +224,8 @@ begin
     // Test SQL Cast (main feature for PostgreSQL)
     SqlCast := Converter.GetSQLCast(':tags', ddPostgreSQL);
     WriteLn('  PostgreSQL cast: ', SqlCast);
-    if SqlCast <> ':tags' then
+    // Arrays are serialized as JSON text into a jsonb column.
+    if SqlCast <> ':tags::jsonb' then
       raise Exception.Create('PostgreSQL array cast incorrect');
 
     WriteLn('  ⚠ Note: Array serialization requires advanced dynamic array handling');

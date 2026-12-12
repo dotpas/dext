@@ -338,6 +338,8 @@ Builder.RenameColumn('t', 'old', 'new');
 Builder.CreateIndex('t', 'ix_t_email', ['Email'], True);   // True = unique
 Builder.DropIndex('t', 'ix_t_email');
 Builder.AddForeignKey('t', 'fk_t_u', 'UserId', 'users', 'Id');
+Builder.AddForeignKey('t', 'fk_comp', ['TenantId', 'OrderId'], 'orders', ['TenantId', 'Id'])
+  .OnDelete('CASCADE').OnUpdate('CASCADE'); // S90 composite + referential actions
 Builder.DropForeignKey('t', 'fk_t_u');
 Builder.Seed('t', ['Id', 'Name'], [[1, 'Ana'], [2, 'Bia']]);       // one INSERT per row
 Builder.DeleteData('t', ['Id', 'Name'], [[1, 'Ana'], [2, 'Bia']]); // inverse of Seed
@@ -349,6 +351,7 @@ T.Column('Name', 'VARCHAR', 100).NotNull;
 T.Column('Active', 'BOOLEAN').Default('1');
 T.PrimaryKey(['A', 'B']);
 T.ForeignKey('fk_name', 'UserId', 'users', 'Id');      // emitted after the CREATE TABLE
+T.ForeignKey('fk_comp', ['A', 'B'], 'parent', ['A', 'Id']).OnDelete('CASCADE'); // S90 composite FK
 ```
 
 ### Running them
@@ -631,6 +634,13 @@ The schema (PostgreSQL: `SET search_path`) or the connection is applied before q
 
 Override global filters (Soft Delete, Multi-Tenancy) for a specific query.
 
+### Named filters (Front 4)
+
+```pascal
+Builder.Entity<TUser>.HasQueryFilter('ActiveOnly', Expr);
+Db.Users.IgnoreQueryFilters(['ActiveOnly']).ToList; // others stay on
+```
+
 ### Direct DbSet Call
 
 ```pascal
@@ -751,5 +761,42 @@ Db.Users.UpdateRange(UserArray);
 Db.Users.RemoveRange(UserArray);
 Db.SaveChanges;
 ```
+
+## AddDbContextPool / AutoSeed / IDbCommandInterceptor (Front 4)
+
+```pascal
+App.Services.AddDbContextPool<TAppDbContext>(procedure(O: TDbContextOptions)
+  begin O.UseSQLite('app.db'); end, 50);
+App.Services.AddDbSeeder(TAppSeeder.Create); // + Database:AutoSeed=true
+Db.AddCommandInterceptor(TMySpy.Create);     // wraps CreateCommand
+```
+
+See Book `05-orm/front4-pool-filters-seed.md`.
+
+## Transactional Outbox (S85)
+
+Enqueue domain events in the **same** `SaveChanges` transaction, then relay asynchronously.
+
+```pascal
+uses Dext.Entity; // TOutbox, TInbox, TOutboxInterceptor, TOutboxRelayService, IOutboxPublisher
+
+Db.AddInterceptor(TOutboxInterceptor.Create);
+Db.Orders.Add(Order);
+TOutbox.Enqueue(Db, 'OrderCreated', '{"id":1}');
+Db.SaveChanges;
+
+// Relay (hosted service or on demand) — also emits outbox.pending.count / outbox.lag.* metrics
+TOutbox.ProcessPending(Db, Publisher); // marks OutboxPublished / OutboxFailed
+Lag := TOutbox.MeasureLag(Db);         // PendingCount + MaxLagMs
+
+// Consumer dedup (local dext_inbox): claim once per (MessageId, Consumer)
+if TInbox.TryAccept(Db, Msg.MessageId, 'OrderProjector', Msg.EventType) then
+begin
+  // handle once
+  Db.SaveChanges;
+end;
+```
+
+Pair with HTTP idempotency: `App.UseIdempotency` (see `dext-api-features`).
 
 

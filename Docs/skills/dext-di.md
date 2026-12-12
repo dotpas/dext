@@ -90,6 +90,21 @@ Services.AddSingleton<IJwtTokenHandler, TJwtTokenHandler>(
 > Services.AddSingleton<IAuthService>(FactoryFunc)                // ❌ May fail
 > ```
 
+## Keyed services (S89)
+
+```pascal
+Services.Collection.AddKeyedSingleton(
+  TServiceType.FromInterface(TypeInfo(ICache)), 'redis', nil,
+  function(P: IServiceProvider): TObject
+  begin
+    Result := TRedisCache.Create;
+  end);
+
+Cache := TDextServices.GetRequiredKeyedService<ICache>(Provider, 'redis');
+```
+
+Unkeyed `GetService` ignores keyed registrations.
+
 ## Custom Constructor (`[ServiceConstructor]`)
 
 When a class has multiple constructors, mark the one DI should use:

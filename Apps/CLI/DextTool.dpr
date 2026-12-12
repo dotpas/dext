@@ -26,10 +26,17 @@ uses
   Dext.Hosting.CLI.Commands.MigrateList in 'Commands\Dext.Hosting.CLI.Commands.MigrateList.pas',
   Dext.Hosting.CLI.Commands.MigrateUp in 'Commands\Dext.Hosting.CLI.Commands.MigrateUp.pas',
   Dext.Hosting.CLI.Commands.Scaffold in 'Commands\Dext.Hosting.CLI.Commands.Scaffold.pas',
+  Dext.Hosting.CLI.Commands.Generate in 'Commands\Dext.Hosting.CLI.Commands.Generate.pas',
+  Dext.Hosting.CLI.Commands.New in 'Commands\Dext.Hosting.CLI.Commands.New.pas',
+  Dext.Hosting.CLI.Commands.Add in 'Commands\Dext.Hosting.CLI.Commands.Add.pas',
+  Dext.Hosting.CLI.Commands.Publish in 'Commands\Dext.Hosting.CLI.Commands.Publish.pas',
   Dext.Hosting.CLI.Commands.Test in 'Commands\Dext.Hosting.CLI.Commands.Test.pas',
   Dext.Hosting.CLI.Commands.DevCerts in 'Commands\Dext.Hosting.CLI.Commands.DevCerts.pas',
   Dext.Hosting.CLI.Tools.DocGen in 'Tools\Dext.Hosting.CLI.Tools.DocGen.pas',
-  Dext.Hosting.CLI.Tools.IndexGen in 'Tools\Dext.Hosting.CLI.Tools.IndexGen.pas';
+  Dext.Hosting.CLI.Tools.DocGen.XmlDoc in 'Tools\Dext.Hosting.CLI.Tools.DocGen.XmlDoc.pas',
+  Dext.Hosting.CLI.Tools.IndexGen in 'Tools\Dext.Hosting.CLI.Tools.IndexGen.pas',
+  Dext.Hosting.CLI.New in '..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.New.pas',
+  Dext.Hosting.CLI.Publish in '..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.Publish.pas';
 
 function CreateDbContext: IDbContext;
 var
@@ -119,6 +126,10 @@ begin
       CLI.AddCommand(TDevCertsCommand.Create);
 
       CLI.AddCommand(TScaffoldCommand.Create);
+      CLI.AddCommand(TGenerateCommand.Create);
+      CLI.AddCommand(TNewCommand.Create);
+      CLI.AddCommand(TAddCommand.Create);
+      CLI.AddCommand(TPublishCommand.Create);
       CLI.AddCommand(TDocCommand.Create);
       CLI.AddCommand(TFacadeCommand.Create);
       CLI.AddCommand(TIndexCommand.Create);

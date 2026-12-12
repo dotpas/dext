@@ -46,6 +46,7 @@ uses
   Dext.Auth.JWT,
   Dext.Auth.Middleware,
   Dext.DI.Middleware,
+  Dext.Web.ServiceScope,
   Dext.Filters.BuiltIn,
   Dext.Filters,
   Dext.HealthChecks,
@@ -59,8 +60,11 @@ uses
   Dext.RateLimiting,
   Dext.RateLimiting.Policy,
   Dext.Swagger.Middleware,
+  Dext.Web.Observability,
+  Dext.Web.Middleware.Idempotency,
   Dext.Web.Builder,
   Dext.Web.Cors,
+  Dext.Web.Gateway,
   {$IFDEF DEXT_ENABLE_ENTITY}
   Dext.Web.DataApi,
   {$ENDIF}
@@ -95,7 +99,9 @@ uses
   Dext.Web.Versioning,
   Dext.WebHost,
   Dext.Caching,
+  Dext.Caching.Hybrid,
   Dext.Caching.Redis,
+  Dext.HealthChecks.BuiltIn,
   Dext.Web.ApplicationBuilder.Extensions,
   Dext.Web.WebApplication,
   Dext.Web.Indy.SSL.Interfaces,
@@ -184,6 +190,12 @@ type
   TResponseCacheOptionsHelper = Dext.Caching.TResponseCacheOptionsHelper;
   TResponseCacheBuilderProc = Dext.Caching.TResponseCacheBuilderProc;
 
+  // Dext.Caching.Hybrid
+  THybridCacheFactory = Dext.Caching.Hybrid.THybridCacheFactory;
+  IHybridCache = Dext.Caching.Hybrid.IHybridCache;
+  THybridCache = Dext.Caching.Hybrid.THybridCache;
+  THybridCacheExtensions = Dext.Caching.Hybrid.THybridCacheExtensions;
+
   // Dext.Caching.Redis
   /// <summary> Distributed cache implementation using Redis. </summary>
   TRedisCacheStore = Dext.Caching.Redis.TRedisCacheStore;
@@ -191,6 +203,7 @@ type
   // Dext.DI.Middleware
   TServiceScopeMiddleware = Dext.DI.Middleware.TServiceScopeMiddleware;
   TApplicationBuilderScopeExtensions = Dext.DI.Middleware.TApplicationBuilderScopeExtensions;
+  THttpContextServiceScope = Dext.Web.ServiceScope.THttpContextServiceScope;
 
   // Dext.Filters
   TActionDescriptor = Dext.Filters.TActionDescriptor;
@@ -219,6 +232,8 @@ type
   THealthCheckMiddleware = Dext.HealthChecks.THealthCheckMiddleware;
   THealthCheckOptions = Dext.HealthChecks.THealthCheckOptions;
   THealthCheckBuilder = Dext.HealthChecks.THealthCheckBuilder;
+  TProcessHealthCheck = Dext.HealthChecks.BuiltIn.TProcessHealthCheck;
+  TCacheHealthCheck = Dext.HealthChecks.BuiltIn.TCacheHealthCheck;
 
   // Dext.OpenAPI.Attributes
   /// <summary> Attribute to hide a controller or method from Swagger/OpenAPI. </summary>
@@ -295,6 +310,21 @@ type
   TSwaggerMiddleware = Dext.Swagger.Middleware.TSwaggerMiddleware;
   TSwaggerExtensions = Dext.Swagger.Middleware.TSwaggerExtensions;
 
+  // Dext.Web.Observability (S78)
+  TObservabilityHubOptions = Dext.Web.Observability.TObservabilityHubOptions;
+  TBufferedTelemetryEvent = Dext.Web.Observability.TBufferedTelemetryEvent;
+  IObservabilityHubBuffer = Dext.Web.Observability.IObservabilityHubBuffer;
+  TInProcessTelemetryBuffer = Dext.Web.Observability.TInProcessTelemetryBuffer;
+  TObservabilityMiddleware = Dext.Web.Observability.TObservabilityMiddleware;
+  TObservabilityExtensions = Dext.Web.Observability.TObservabilityExtensions;
+  TObservabilityCopy = Dext.Web.Observability.TObservabilityCopy;
+  // Dext.Web.Middleware.Idempotency (S85)
+  TIdempotencyOptions = Dext.Web.Middleware.Idempotency.TIdempotencyOptions;
+  TIdempotencyBuilder = Dext.Web.Middleware.Idempotency.TIdempotencyBuilder;
+  TIdempotencyBuilderProc = Dext.Web.Middleware.Idempotency.TIdempotencyBuilderProc;
+  TIdempotencyMiddleware = Dext.Web.Middleware.Idempotency.TIdempotencyMiddleware;
+  TIdempotencyExtensions = Dext.Web.Middleware.Idempotency.TIdempotencyExtensions;
+
   // Dext.Web.ApplicationBuilder.Extensions
   TApplicationBuilderExtensions = Dext.Web.ApplicationBuilder.Extensions.TApplicationBuilderExtensions;
   TAppBuilderHelper = Dext.Web.ApplicationBuilder.Extensions.TDextAppBuilderHelper;
@@ -326,6 +356,18 @@ type
   TCorsBuilder = Dext.Web.Cors.TCorsBuilder;
   TApplicationBuilderCorsExtensions = Dext.Web.Cors.TApplicationBuilderCorsExtensions;
   TCorsOptionsHelper = Dext.Web.Cors.TCorsOptionsHelper;
+
+  // Dext.Web.Gateway (S83 Gateway Lite)
+  TGatewayUpstreamResponse = Dext.Web.Gateway.TGatewayUpstreamResponse;
+  IGatewayUpstream = Dext.Web.Gateway.IGatewayUpstream;
+  TGatewayRoute = Dext.Web.Gateway.TGatewayRoute;
+  TGatewayOptions = Dext.Web.Gateway.TGatewayOptions;
+  TGatewayBuilder = Dext.Web.Gateway.TGatewayBuilder;
+  TGatewayBuilderProc = Dext.Web.Gateway.TGatewayBuilderProc;
+  TMemoryGatewayUpstream = Dext.Web.Gateway.TMemoryGatewayUpstream;
+  THttpGatewayUpstream = Dext.Web.Gateway.THttpGatewayUpstream;
+  TGatewayMiddleware = Dext.Web.Gateway.TGatewayMiddleware;
+  TGatewayExtensions = Dext.Web.Gateway.TGatewayExtensions;
 
   // Dext.Web.DataApi
   TApiMethod = Dext.Web.DataApi.TApiMethod;
@@ -661,6 +703,11 @@ type
     /// </summary>
     function AddDbContext<T: TDbContext>(Config: TProc<TDbContextOptions>): TDextServices; overload;
     function AddDbContext<T: TDbContext>(const AConfig: IConfigurationSection): TDextServices; overload;
+    function AddDbContextPool<T: TDbContext, constructor>(Config: TProc<TDbContextOptions>;
+      APoolMax: Integer = 50): TDextServices; overload;
+    function AddDbContextPool<T: TDbContext, constructor>(AConfigurator: TProc<TDbContextOptionsBuilder>;
+      APoolMax: Integer = 50): TDextServices; overload;
+    function AddDbSeeder(const ASeeder: Dext.Entity.IDbSeeder): TDextServices;
     {$ENDIF}
 
     /// <summary>
@@ -672,6 +719,13 @@ type
     ///   Starts the Health Check builder chain.
     /// </summary>
     function AddHealthChecks: THealthCheckBuilder;
+
+    /// <summary>
+    ///   Registers HybridCache (L1 memory + optional L2 store) as <c>IHybridCache</c>.
+    /// </summary>
+    function AddHybridCache(AMaxL1Size: Integer = 1000): TDextServices; overload;
+    /// <summary>Registers HybridCache with an L2 <see cref="ICacheStore"/> (e.g. Redis).</summary>
+    function AddHybridCache(const AL2: ICacheStore; AMaxL1Size: Integer = 1000): TDextServices; overload;
     
     /// <summary>
     ///   Starts the Background Service builder chain.
@@ -830,6 +884,21 @@ type
     function UseSwagger: TAppBuilder; overload;
 
     /// <summary>
+    ///   Enables the in-app Observability Hub at /_dext/dashboard (DEBUG-on by default).
+    /// </summary>
+    function UseDextObservability: TAppBuilder; overload;
+
+    /// <summary>
+    ///   Enables the in-app Observability Hub with explicit options.
+    /// </summary>
+    function UseDextObservability(const AOptions: TObservabilityHubOptions): TAppBuilder; overload;
+    ///   Enables Idempotency-Key replay for POST/PUT/PATCH (S85).
+    /// </summary>
+    function UseIdempotency: TAppBuilder; overload;
+    function UseIdempotency(const AOptions: TIdempotencyOptions): TAppBuilder; overload;
+    function UseIdempotency(AConfigurator: TIdempotencyBuilderProc): TAppBuilder; overload;
+
+    /// <summary>
     ///   Adds Static Files middleware to the pipeline using the provided options.
     /// </summary>
     function UseStaticFiles(const AOptions: TStaticFileOptions): TAppBuilder; overload;
@@ -860,6 +929,11 @@ type
     ///   Maps a PUT request to a static handler.
     /// </summary>
     function MapPut(const Path: string; Handler: TStaticHandler): TAppBuilder; overload;
+
+    /// <summary>
+    ///   Maps a PATCH request to a static handler.
+    /// </summary>
+    function MapPatch(const Path: string; Handler: TStaticHandler): TAppBuilder; overload;
 
     /// <summary>
     ///   Maps a DELETE request to a static handler.
@@ -925,6 +999,14 @@ type
     // 🚦 Rate Limiting
     // -------------------------------------------------------------------------
     function UseRateLimiting(const APolicy: TRateLimitPolicy): TAppBuilder; overload;
+
+    // -------------------------------------------------------------------------
+    // 🧭 Gateway Lite (path/host → upstream)
+    // -------------------------------------------------------------------------
+    /// <summary>Registers Gateway Lite middleware with pre-built options.</summary>
+    function UseGateway(const AOptions: TGatewayOptions): TAppBuilder; overload;
+    /// <summary>Registers Gateway Lite via fluent <see cref="TGatewayBuilder"/>.</summary>
+    function UseGateway(AConfigurator: TGatewayBuilderProc): TAppBuilder; overload;
 
     // -------------------------------------------------------------------------
     // 💾 Response Caching
@@ -1029,6 +1111,23 @@ type
     function MapPutResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): TAppBuilder; overload;
     function MapPutResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): TAppBuilder; overload;
     function MapPutResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): TAppBuilder; overload;
+
+    // -------------------------------------------------------------------------
+    // Routing - PATCH
+    // -------------------------------------------------------------------------
+    function MapPatch<T>(const Path: string; Handler: THandlerProc<T>): TAppBuilder; overload;
+    function MapPatch<T1, T2>(const Path: string; Handler: THandlerProc<T1, T2>): TAppBuilder; overload;
+    function MapPatch<T1, T2, T3>(const Path: string; Handler: THandlerProc<T1, T2, T3>): TAppBuilder; overload;
+
+    function MapPatch<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): TAppBuilder; overload;
+    function MapPatch<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): TAppBuilder; overload;
+    function MapPatch<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): TAppBuilder; overload;
+    function MapPatch<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): TAppBuilder; overload;
+
+    function MapPatchResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): TAppBuilder; overload;
+    function MapPatchResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): TAppBuilder; overload;
+    function MapPatchResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): TAppBuilder; overload;
+    function MapPatchResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): TAppBuilder; overload;
 
     // -------------------------------------------------------------------------
     // 🗑️ Routing - DELETE
@@ -1186,6 +1285,18 @@ end;
 function TWebServicesHelper.AddHealthChecks: THealthCheckBuilder;
 begin
   Result := THealthCheckBuilder.Create(Self.Unwrap);
+end;
+
+function TWebServicesHelper.AddHybridCache(AMaxL1Size: Integer): TDextServices;
+begin
+  THybridCacheExtensions.AddHybridCache(Self.Unwrap, AMaxL1Size);
+  Result := Self;
+end;
+
+function TWebServicesHelper.AddHybridCache(const AL2: ICacheStore; AMaxL1Size: Integer): TDextServices;
+begin
+  THybridCacheExtensions.AddHybridCache(Self.Unwrap, AL2, AMaxL1Size);
+  Result := Self;
 end;
 
 function TWebServicesHelper.AddBackgroundServices: TBackgroundServiceBuilder;
@@ -1419,6 +1530,36 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.UseDextObservability: TAppBuilder;
+begin
+  TObservabilityExtensions.UseDextObservability(Self.Unwrap);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseDextObservability(const AOptions: TObservabilityHubOptions): TAppBuilder;
+begin
+  TObservabilityExtensions.UseDextObservability(Self.Unwrap, AOptions);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseIdempotency: TAppBuilder;
+begin
+  TIdempotencyExtensions.UseIdempotency(Self.Unwrap);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseIdempotency(const AOptions: TIdempotencyOptions): TAppBuilder;
+begin
+  TIdempotencyExtensions.UseIdempotency(Self.Unwrap, AOptions);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseIdempotency(AConfigurator: TIdempotencyBuilderProc): TAppBuilder;
+begin
+  TIdempotencyExtensions.UseIdempotency(Self.Unwrap, AConfigurator);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.UseStaticFiles(const AOptions: TStaticFileOptions): TAppBuilder;
 begin
   TApplicationBuilderStaticFilesExtensions.UseStaticFiles(Self.Unwrap, AOptions);
@@ -1452,6 +1593,12 @@ end;
 function THttpAppBuilderHelper.MapPut(const Path: string; Handler: TStaticHandler): TAppBuilder;
 begin
   Self.Unwrap.MapPut(Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatch(const Path: string; Handler: TStaticHandler): TAppBuilder;
+begin
+  Self.Unwrap.MapPatch(Path, Handler);
   Result := Self;
 end;
 
@@ -1560,6 +1707,18 @@ end;
 function THttpAppBuilderHelper.UseRateLimiting(const APolicy: TRateLimitPolicy): TAppBuilder;
 begin
   TApplicationBuilderRateLimitExtensions.UseRateLimiting(Self.Unwrap, APolicy);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseGateway(const AOptions: TGatewayOptions): TAppBuilder;
+begin
+  TGatewayExtensions.UseGateway(Self.Unwrap, AOptions);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.UseGateway(AConfigurator: TGatewayBuilderProc): TAppBuilder;
+begin
+  TGatewayExtensions.UseGateway(Self.Unwrap, AConfigurator);
   Result := Self;
 end;
 
@@ -1725,9 +1884,21 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch<T>(const Path: string; Handler: THandlerProc<T>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatch<T>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPut<T1, T2>(const Path: string; Handler: THandlerProc<T1, T2>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPut<T1, T2>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatch<T1, T2>(const Path: string; Handler: THandlerProc<T1, T2>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatch<T1, T2>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -1737,9 +1908,21 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch<T1, T2, T3>(const Path: string; Handler: THandlerProc<T1, T2, T3>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatch<T1, T2, T3>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPut<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatch<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -1749,9 +1932,21 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPut<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatch<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -1761,9 +1956,21 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatch<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPutResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatchResult<TResult>(const Path: string; Handler: THandlerResultFunc<TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -1773,15 +1980,33 @@ begin
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatchResult<T, TResult>(const Path: string; Handler: THandlerResultFunc<T, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPutResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
+function THttpAppBuilderHelper.MapPatchResult<T1, T2, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T1, T2, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
 function THttpAppBuilderHelper.MapPutResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): AppBuilder;
 begin
   TApplicationBuilderExtensions.MapPutResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
+  Result := Self;
+end;
+
+function THttpAppBuilderHelper.MapPatchResult<T1, T2, T3, TResult>(const Path: string; Handler: THandlerResultFunc<T1, T2, T3, TResult>): AppBuilder;
+begin
+  TApplicationBuilderExtensions.MapPatchResult<T1, T2, T3, TResult>(Self.Unwrap, Path, Handler);
   Result := Self;
 end;
 
@@ -2075,6 +2300,26 @@ begin
       Dext.Configuration.Binder.TConfigurationBinder.Bind(AConfig, Options);
     end
   );
+  Result := Self;
+end;
+
+function TWebServicesHelper.AddDbContextPool<T>(Config: TProc<TDbContextOptions>;
+  APoolMax: Integer): TDextServices;
+begin
+  Dext.Entity.TPersistence.AddDbContextPool<T>(Self.Unwrap, Config, APoolMax);
+  Result := Self;
+end;
+
+function TWebServicesHelper.AddDbContextPool<T>(AConfigurator: TProc<TDbContextOptionsBuilder>;
+  APoolMax: Integer): TDextServices;
+begin
+  Dext.Entity.TPersistence.AddDbContextPool<T>(Self.Unwrap, AConfigurator, APoolMax);
+  Result := Self;
+end;
+
+function TWebServicesHelper.AddDbSeeder(const ASeeder: Dext.Entity.IDbSeeder): TDextServices;
+begin
+  Dext.Entity.TPersistence.AddDbSeeder(Self.Unwrap, ASeeder);
   Result := Self;
 end;
 {$ENDIF}

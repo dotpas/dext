@@ -17,6 +17,18 @@ Mostra a versão atual do framework e do CLI.
 dext --version
 ```
 
+## Evolution (`new` / `add` / `publish`)
+
+| Comando | Descrição |
+|---------|-----------|
+| `dext new cloud` | Scaffold `AddDextCloud` + ping |
+| `dext new lambda` / `dext publish lambda` | Runtime Lambda + pacote (`--dry-run`) |
+| `dext new mongo-api` | API documental Mongo |
+| `dext new azure-function` | Custom handler Azure Functions |
+| `dext new apphost` | Topologia Aspire AppHost |
+| `dext new ai-agent` | Host AddDextAI + MapAIChat / SSE |
+| `dext add mcp-tools` | Stubs de tools MCP no projeto |
+
 ## Migrations (`migrate:`)
 
 | Comando | Descrição |
@@ -48,6 +60,17 @@ Gera classes de entidade a partir de um banco de dados existente.
 ```bash
 dext scaffold -c "Server=localhost;Database=Vendas" -d mssql
 ```
+
+## Generate Client (`generate client`)
+
+OpenAPI 3.x JSON → cliente REST Delphi (esqueleto) em `Dext.Net.RestClient` (MVP).
+
+```bash
+dext generate client -i petstore.openapi.json -o PetstoreClient.pas -u PetstoreClient
+```
+
+Opções: `-i/--input`, `-o/--output`, `-u/--unit`, `-c/--class`, `--base-url`.
+Amostra: `Tests/Samples/OpenApi.GenerateClient/`.
 
 ## Facade (`facade`)
  

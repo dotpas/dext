@@ -176,6 +176,12 @@ type
     [Test]
     procedure Test_TableBuilder_ForeignKey_Becomes_An_Operation;
     [Test]
+    procedure Test_TableBuilder_Composite_ForeignKey;
+    [Test]
+    procedure Test_Generator_Emits_Composite_ForeignKey_Arrays;
+    [Test]
+    procedure Test_Dialect_Sql_For_Composite_ForeignKey;
+    [Test]
     procedure Test_Builder_Rename_Operations;
     [Test]
     procedure Test_Json_RoundTrip_Rename_Operations;
@@ -667,6 +673,75 @@ begin
     Should(Fk.ReferencedColumns[0]).Be('Id');
   finally
     Builder.Free;
+  end;
+end;
+
+procedure TMigrationTests.Test_TableBuilder_Composite_ForeignKey;
+var
+  Builder: TSchemaBuilder;
+  Fk: TAddForeignKeyOperation;
+begin
+  Builder := TSchemaBuilder.Create;
+  try
+    Builder.CreateTable('OrderLines',
+      procedure(T: TTableBuilder)
+      begin
+        T.Column('TenantId', 'INTEGER').NotNull;
+        T.Column('OrderId', 'INTEGER').NotNull;
+        T.ForeignKey('FK_Lines_Orders', ['TenantId', 'OrderId'], 'Orders',
+          ['TenantId', 'Id']);
+      end);
+
+    Should(Builder.Operations.Count).Be(2);
+    Fk := TAddForeignKeyOperation(Builder.Operations[1]);
+    Should(Fk.Name).Be('FK_Lines_Orders');
+    Should(Length(Fk.Columns)).Be(2);
+    Should(Fk.Columns[0]).Be('TenantId');
+    Should(Fk.Columns[1]).Be('OrderId');
+    Should(Fk.ReferencedColumns[0]).Be('TenantId');
+    Should(Fk.ReferencedColumns[1]).Be('Id');
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TMigrationTests.Test_Generator_Emits_Composite_ForeignKey_Arrays;
+var
+  Ops: IList<TMigrationOperation>;
+  Code: string;
+begin
+  Ops := TCollections.CreateList<TMigrationOperation>(True);
+  Ops.Add(TAddForeignKeyOperation.Create('OrderLines', 'FK_Lines_Orders',
+    ['TenantId', 'OrderId'], 'Orders', ['TenantId', 'Id']));
+  Code := TMigrationGenerator.GenerateUnit('Migrations.CompositeFk',
+    'TMigration_CompositeFk', Ops);
+  Should(Code.Contains('AddForeignKey(')).BeTrue;
+  Should(Code.Contains('[''TenantId'', ''OrderId'']')).BeTrue;
+  Should(Code.Contains('[''TenantId'', ''Id'']')).BeTrue;
+  Should(Code.Contains('// Unsupported composite FK')).BeFalse;
+end;
+
+procedure TMigrationTests.Test_Dialect_Sql_For_Composite_ForeignKey;
+var
+  Dialect: TSQLiteDialect;
+  Op: TAddForeignKeyOperation;
+  Sql: string;
+begin
+  Dialect := TSQLiteDialect.Create;
+  try
+    Op := TAddForeignKeyOperation.Create('OrderLines', 'FK_Lines_Orders',
+      ['TenantId', 'OrderId'], 'Orders', ['TenantId', 'Id']);
+    try
+      Sql := Dialect.GenerateMigration(Op);
+      Should(Sql.Contains('FOREIGN KEY')).BeTrue;
+      Should(Sql.Contains('TenantId')).BeTrue;
+      Should(Sql.Contains('OrderId')).BeTrue;
+      Should(Sql.Contains('REFERENCES')).BeTrue;
+    finally
+      Op.Free;
+    end;
+  finally
+    Dialect.Free;
   end;
 end;
 

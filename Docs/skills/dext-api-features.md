@@ -1,6 +1,6 @@
 ---
 name: dext-api-features
-description: Configure cross-cutting API features in Dext — CORS, rate limiting, response caching, health checks, OpenAPI/Swagger, and custom middleware. Use when setting up the HTTP pipeline, protecting endpoints, or documenting APIs.
+description: Configure cross-cutting API features in Dext — CORS, rate limiting, Gateway Lite, response caching, health checks, OpenAPI/Swagger, and custom middleware. Use when setting up the HTTP pipeline, protecting endpoints, or documenting APIs.
 ---
 
 # Dext API Features
@@ -117,6 +117,27 @@ App.Builder.UseRateLimiting(
 Exceeded requests return `429 Too Many Requests` with headers:
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
 
+## Gateway Lite (S83)
+
+```pascal
+App.UseGateway(
+  procedure(var Builder: TGatewayBuilder)
+  begin
+    Builder
+      .RequireJwt('shared-secret')  // optional edge JWT
+      .Map('orders', '/orders', 'http://orders.local:8081', 100, 60)
+      .Map('catalog', '/catalog', 'http://catalog.local:8082')
+      .TraceHeader('X-Trace-Id');
+  end);
+```
+
+- Matched path prefix is stripped; remainder is appended to the upstream base URL.
+- Unmatched paths call `Next`.
+- Per-route FixedWindow when `PermitLimit > 0`.
+- `RequireJwt` validates Bearer, sets `User`, forwards `Authorization`.
+- Inject `TMemoryGatewayUpstream` via `.Upstream(...)` in tests.
+- Deferred: Redis limits, `gateway.yaml`, Hub proxy.
+
 ## Response Caching
 
 ### Middleware Configuration (Memory Cache)
@@ -144,6 +165,23 @@ App.Builder.UseResponseCache(
 // 2. Or using the UseRedisCache helper shortcut:
 App.Builder.UseRedisCache('127.0.0.1', 6379, 'password_if_any', 0 { database }, 60 { duration });
 ```
+
+## Idempotency-Key (S85)
+
+Replay safe responses for duplicate POST/PUT/PATCH when the client sends `Idempotency-Key`.
+
+```pascal
+App.UseIdempotency;
+App.UseIdempotency(
+  procedure(var B: TIdempotencyBuilder)
+  begin
+    B.Store(TMemoryCacheStore.Create)
+     .DurationSeconds(86400)
+     .HeaderName('Idempotency-Key');
+  end);
+```
+
+Successful 2xx bodies are stored; a repeated key returns the first response with `Idempotency-Replayed: true`. Pair with the transactional outbox (`dext-orm-advanced`).
 
 ## Built-In Filters & Attributes
 
@@ -357,3 +395,12 @@ App.Builder.UseStaticFiles(Options);
 App.Builder.UseMiddleware(TCompressionMiddleware);
 ```
 
+## OData on DataAPI (S84)
+
+```http
+GET /api/customers?$filter=Age gt 21&$orderby=Name desc&$top=20
+GET /api/customers?$filter=contains(Name,'Ada')&$count=true
+GET /api/customers?age_gt=21&_limit=20
+```
+
+OData keys and legacy filters coexist. `$count=true` wraps `{"@odata.count":N,"value":[…]}`. `contains` / `startswith` / `endswith` map to `LIKE`. CSDL/`$metadata`/batch deferred.

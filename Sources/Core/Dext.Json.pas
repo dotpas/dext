@@ -579,7 +579,10 @@ type
   TJsonBuilder = class
   private
     type
+      // Explicit public (not published): anonymous enum / string fields must not
+      // sit in the published section or {$M+} builds raise E2217.
       TBuilderNode = class
+      public
         NodeType: (ntObject, ntArray);
         Parent: TBuilderNode;
         Key: string;

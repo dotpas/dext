@@ -394,7 +394,7 @@ Paths, `Dext.inc`, pacotes de design-time:
 
 ### Requisitos
 
-- **Tier 1:** Delphi 10.4 Sydney, 11 Alexandria, 12 Athens.
+- **Tier 1:** Delphi 10.4 Sydney, 11 Alexandria, 12 Athens, 13 Florence.
 - **Tier 2:** 10.1 Berlin – 10.3 Rio, com limitações (sem inline vars).
 - **Piso de compilação:** XE2+, com fallback Indy abaixo do XE8.
 - **Dependências:** nenhuma obrigatória. HTTP usa Indy (já vem no Delphi) — sujeito a evolução.

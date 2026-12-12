@@ -79,6 +79,8 @@ App.MapPost('/resource', Handler);    // POST
 App.MapPut('/resource/{id}', Handler); // PUT
 App.MapPatch('/resource/{id}', Handler); // PATCH
 App.MapDelete('/resource/{id}', Handler); // DELETE
+App.MapEndpoint('OPTIONS', '/resource', Handler); // OPTIONS (não há MapOptions)
+App.MapEndpoint('HEAD', '/resource', Handler);    // HEAD (não há MapHead)
 App.MapQuery('/resource', Handler);   // QUERY (RFC 10008)
 ```
 

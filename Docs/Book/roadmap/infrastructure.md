@@ -96,16 +96,17 @@ Evolução da `Fluent Tasks API` para suportar cenários complexos de orquestra�
 - [x] **Unsynchronized Callbacks**: Opção para executar callbacks em thread de background (evitar gargalo na Main Thread).
 - [ ] **Testing Scheduler**: Implementação de `DefaultScheduler` para permitir testes unitários determinísticos (síncronos) de código assíncrono.
   - *API*: `.OnCompleteAsync(proc)`, `.OnExceptionAsync(proc)`
-- [ ] **Composition Patterns (Fork/Join)**:
+- [x] **Composition Patterns (Fork/Join)** ([S88](../../Specs/S88-Async-WhenAll-WhenAny.md)):
   - `WhenAll(Tasks)`: Aguardar múltiplas tasks finalizarem (Scatter-Gather).
   - `WhenAny(Tasks)`: Retornar assim que a primeira task finalizar (Redundancy/Race).
+  - Typed aggregation still deferred.
 - [ ] **Parallel Data Processing**:
   - Integração com loops paralelos fluentes.
   - *Exemplo*: `TAsyncTask.For(0, 1000).Process(procedure(I) ...).Start`
 - [ ] **Resilience Patterns**:
-  - **Retry**: `.Retry(Count, Delay)` para falhas transientes.
+  - **Retry** ([S91](../../Specs/S91-Async-Retry.md)): `.Retry(Count, Delay)` para falhas transientes — done (backoff/predicate deferred to S32).
   - **Circuit Breaker**: Proteger recursos externos de sobrecarga.
-  - **Timeout**: `Timeout(500ms)` forçando cancelamento se exceder o tempo.
+  - **Timeout** ([S92](../../Specs/S92-Async-Timeout.md)): `Timeout(500ms)` forçando cancelamento se exceder o tempo — done.
 - [ ] **Progress Reporting**:
   - Suporte a `IProgress<T>` para notificar progresso granular sem acoplar com UI.
 - [ ] **Telemetry Hooks**:

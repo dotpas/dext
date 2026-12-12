@@ -1,6 +1,6 @@
 # S75 — C++Builder Test Explorer (mesma BPL + personalidade)
 
-**Status:** Em revisão (22/10/2026). A cobertura de linha no Win64x e a instalação manual do expert estão documentadas. GetIt e uma DLL assinada ficam fora deste fechamento. O suporte C++ não está anunciado como pronto.  
+**Status:** Em revisão (atualizado 12/12/2026). A cobertura de linha no Win64x e a instalação manual do expert estão documentadas. Discovery C++ (AST GTest/DUnit) tem testes de unidade. GetIt e uma DLL assinada ficam fora deste fechamento. O suporte C++ não está anunciado como pronto.  
 **Depends on:** S36 Expert estável (Delphi)
 
 ## Goal
@@ -22,6 +22,18 @@ RAD Studio (C++Builder personality)
 2. Smoke DUnit (baseline Embarcadero).  
 3. Lista de gaps (descoberta `.cbproj`, runners, compile path).  
 4. Só então: adapters / GetIt actions — **sem** BPL `Design.Cpp`.
+
+## Discovery (estado 12/12/2026)
+
+A árvore C++ no Explorer pode vir de três caminhos (sem anunciar “adapters prontos”):
+
+| Caminho | Onde | Prova |
+|---------|------|--------|
+| AST regex | `TTestASTScanner.ScanCppText` — `TEST`/`TEST_F`/`TEST_P` e DUnit `TTestCase` + `__published` | Unit tests `Dext.Testing.Design.AST.UnitTests` (snippets de `Cpp.GTestSmoke` / `Cpp.DUnitSmoke`) |
+| Host `--discover` | exe do `.cbproj` quando existe | Explorer runtime |
+| Runtime nodes | JSON do Host na corrida | Explorer runtime |
+
+LLVM para LCOV Win64x: `DEXT_LLVM_BIN` (pasta `bin`), senão `C:\Program Files\LLVM\bin`, senão `PATH`. Major 18 é rejeitado (profraw do `bcc64x` exige LLVM 20).
 
 ## Non-goals
 

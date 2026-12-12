@@ -93,6 +93,7 @@ type
     function MapPost(const Path: string; Handler: TStaticHandler): IApplicationBuilder; overload;
     function MapGet(const Path: string; Handler: TStaticHandler): IApplicationBuilder; overload;
     function MapPut(const Path: string; Handler: TStaticHandler): IApplicationBuilder; overload;
+    function MapPatch(const Path: string; Handler: TStaticHandler): IApplicationBuilder; overload;
     function MapDelete(const Path: string; Handler: TStaticHandler): IApplicationBuilder; overload;
     function MapQuery(const Path: string; Handler: TStaticHandler): IApplicationBuilder; overload;
     function MapFast(const AMethod, APath: string; AHandler: TDextFastRouteHandler): IApplicationBuilder; overload;
@@ -360,6 +361,16 @@ end;
 function TApplicationBuilder.MapPut(const Path: string; Handler: TStaticHandler): IApplicationBuilder;
 begin
   Result := MapEndpoint('PUT', Path,
+    procedure(Context: IHttpContext)
+    begin
+      Handler(Context);
+    end
+  );
+end;
+
+function TApplicationBuilder.MapPatch(const Path: string; Handler: TStaticHandler): IApplicationBuilder;
+begin
+  Result := MapEndpoint('PATCH', Path,
     procedure(Context: IHttpContext)
     begin
       Handler(Context);

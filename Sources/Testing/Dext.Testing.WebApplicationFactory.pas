@@ -66,6 +66,8 @@ type
     function PostJson(const APath, AJson: string): IDextTestHttpResponse;
     function Put(const APath: string; const ABody: string = ''): IDextTestHttpResponse;
     function PutJson(const APath, AJson: string): IDextTestHttpResponse;
+    function Patch(const APath: string; const ABody: string = ''): IDextTestHttpResponse;
+    function PatchJson(const APath, AJson: string): IDextTestHttpResponse;
     function Delete(const APath: string): IDextTestHttpResponse;
   end;
 
@@ -257,6 +259,8 @@ type
     function PostJson(const APath, AJson: string): IDextTestHttpResponse;
     function Put(const APath: string; const ABody: string = ''): IDextTestHttpResponse;
     function PutJson(const APath, AJson: string): IDextTestHttpResponse;
+    function Patch(const APath: string; const ABody: string = ''): IDextTestHttpResponse;
+    function PatchJson(const APath, AJson: string): IDextTestHttpResponse;
     function Delete(const APath: string): IDextTestHttpResponse;
   end;
 
@@ -707,8 +711,15 @@ begin
 end;
 
 procedure TTestHttpContext.SetRouteParams(const AParams: TRouteValueDictionary);
+var
+  RequestObj: TObject;
 begin
-  // Route params live on the request; test double keeps an empty dictionary.
+  // Route params live on the request. The routing middleware hands them
+  // over here; dropping them left [FromRoute] fields and route-bound
+  // parameters at their defaults in every in-process test.
+  RequestObj := FRequest as TObject;
+  if RequestObj is TTestHttpRequest then
+    TTestHttpRequest(RequestObj).FRouteParams := AParams;
 end;
 
 { TDextTestHttpClient }
@@ -774,6 +785,17 @@ function TDextTestHttpClient.PutJson(const APath, AJson: string): IDextTestHttpR
 begin
   Header('Content-Type', 'application/json');
   Result := Send('PUT', APath, AJson);
+end;
+
+function TDextTestHttpClient.Patch(const APath, ABody: string): IDextTestHttpResponse;
+begin
+  Result := Send('PATCH', APath, ABody);
+end;
+
+function TDextTestHttpClient.PatchJson(const APath, AJson: string): IDextTestHttpResponse;
+begin
+  Header('Content-Type', 'application/json');
+  Result := Send('PATCH', APath, AJson);
 end;
 
 function TDextTestHttpClient.Delete(const APath: string): IDextTestHttpResponse;

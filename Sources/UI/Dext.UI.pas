@@ -47,7 +47,16 @@ uses
   Dext.UI.Navigator.Interfaces,
   Dext.UI.Navigator,
   Dext.UI.Navigator.Adapters,
-  Dext.UI.Navigator.Middlewares;
+  Dext.UI.Navigator.Middlewares,
+  Dext.UI.Widgets,
+  Dext.UI.Renderer,
+  Dext.UI.Renderer.Fmx,
+  Dext.UI.Navigator.Dsl,
+  Dext.UI.Extensions
+{$IFDEF DEXT_UI_VCL}
+  , Dext.UI.Renderer.Vcl
+{$ENDIF}
+  ;
 
 type
   // ==========================================
@@ -125,6 +134,23 @@ type
   TBaseNavigationGuard = Dext.UI.Navigator.Middlewares.TBaseNavigationGuard;
   TAuthGuard = Dext.UI.Navigator.Middlewares.TAuthGuard;
   TRoleGuard = Dext.UI.Navigator.Middlewares.TRoleGuard;
+
+  // ==========================================
+  // Multi-renderer DSL (S86)
+  // ==========================================
+  TUiWidgetKind = Dext.UI.Widgets.TUiWidgetKind;
+  TUiWidget = Dext.UI.Widgets.TUiWidget;
+  TDextUiBackend = Dext.UI.Renderer.TDextUiBackend;
+  IDextUiRenderer = Dext.UI.Renderer.IDextUiRenderer;
+  TMemoryUiRenderer = Dext.UI.Renderer.TMemoryUiRenderer;
+  TFmxUiRenderer = Dext.UI.Renderer.Fmx.TFmxUiRenderer;
+  TUiScreenFactory = Dext.UI.Navigator.Dsl.TUiScreenFactory;
+  TDextUiNavDsl = Dext.UI.Navigator.Dsl.TDextUiNavDsl;
+  TDextUiOptions = Dext.UI.Extensions.TDextUiOptions;
+  TDextUiServiceExtensions = Dext.UI.Extensions.TDextUiServiceExtensions;
+{$IFDEF DEXT_UI_VCL}
+  TVclUiRenderer = Dext.UI.Renderer.Vcl.TVclUiRenderer;
+{$ENDIF}
 
 implementation
 

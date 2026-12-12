@@ -146,6 +146,19 @@ Builder.DeleteData('settings', ['Key', 'Value'],
   [['theme', 'dark'], ['lang', 'pt-BR']]);
 ```
 
+### Foreign keys — `OnDelete` / `OnUpdate`
+
+When the Differ discovers or emits FK operations it preserves referential actions:
+
+```pascal
+Builder.AddForeignKey('orders', 'fk_orders_customer',
+  ['customer_id'], 'customers', ['id'])
+  .OnDelete('CASCADE')
+  .OnUpdate('NO ACTION');
+```
+
+Generated Pascal from the Differ includes `.OnDelete(...)` / `.OnUpdate(...)` when the model carries those values (S90).
+
 ### Execution (Safety Handshake)
 
 You can validate schema compatibility at startup without running migrations:

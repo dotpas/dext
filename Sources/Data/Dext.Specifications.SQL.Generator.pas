@@ -214,6 +214,7 @@ type
     FNamingStrategy: INamingStrategy;
     // Properties to control filtering
     FIgnoreQueryFilters: Boolean;
+    FIgnoredFilterNames: TArray<string>;
     FOnlyDeleted: Boolean;
     FCorrelated: Boolean;
     FSchema: string;
@@ -233,7 +234,7 @@ type
     function GetHierarchyRoot: TEntityMap;
     function GetSubtypeMaps(ARoot: TEntityMap): TArray<TEntityMap>;
     function GetHierarchyColumns: TArray<string>;
-    function GetQueryFiltersSQL: string;
+    function FilterNameIsIgnored(const AName: string): Boolean;
     
     function GetDialectEnum: TDatabaseDialect;
     function GetJoinTypeSQL(AType: TJoinType): string;
@@ -257,6 +258,9 @@ type
     destructor Destroy; override;
     
     property IgnoreQueryFilters: Boolean read FIgnoreQueryFilters write FIgnoreQueryFilters;
+    property IgnoredFilterNames: TArray<string> read FIgnoredFilterNames write FIgnoredFilterNames;
+    /// <summary>SQL fragment for active (non-ignored) global query filters.</summary>
+    function GetQueryFiltersSQL: string;
     property OnlyDeleted: Boolean read FOnlyDeleted write FOnlyDeleted;
     /// <summary>True when the SELECT is a subquery of another statement: the
     ///   columns are qualified with their table.</summary>
@@ -298,6 +302,7 @@ type
     procedure ProcessUnary(const C: TUnaryExpression);
     procedure ProcessLiteral(const C: TLiteralExpression);
     procedure ProcessSubquery(const C: TSubqueryExpression);
+    procedure ProcessFunction(const C: TFunctionExpression);
   public
     /// <param name="ADialect">The dialect the cached statement was generated
     ///   for: StartsWith / EndsWith / Contains escape their value per dialect.</param>
@@ -436,7 +441,7 @@ begin
   else if Ex is TSubqueryExpression then
     ProcessSubquery(TSubqueryExpression(Ex))
   else if Ex is TFunctionExpression then
-    Resolve(TFunctionExpression(Ex).Operand)
+    ProcessFunction(TFunctionExpression(Ex))
   else if Ex is TJsonPropertyExpression then
     // No params
   else if Ex is TLiteralExpression then
@@ -519,9 +524,20 @@ procedure TSQLParamCollector.ProcessUnary(const C: TUnaryExpression);
 begin
   if C.UnaryOperator = uoNot then
     Resolve(C.Expression)
-  else
-    // IsNull/IsNotNull has no params (uses PropertyName)
-    ;
+  else if C.Expression <> nil then
+    // IsNull/IsNotNull over an expression: a function in it can have
+    // parameters (Coalesce, Concat, Replace)
+    Resolve(C.Expression);
+end;
+
+procedure TSQLParamCollector.ProcessFunction(const C: TFunctionExpression);
+var
+  Arg: IExpression;
+begin
+  // Same order as TSQLWhereGenerator.ProcessFunction: operand, then arguments
+  Resolve(C.Operand);
+  for Arg in C.Args do
+    Resolve(Arg);
 end;
 
 procedure TSQLParamCollector.ProcessLiteral(const C: TLiteralExpression);
@@ -1125,6 +1141,17 @@ end;
 
 procedure TSQLWhereGenerator.ProcessArithmetic(const C: TArithmeticExpression);
 begin
+  // Firebird, InterBase and Oracle have no % operator: MOD(a, b)
+  if (C.ArithmeticOperator = aoModulus) and
+    (ResolveDialect(FDialect) in [ddFirebird, ddInterbase, ddOracle]) then
+  begin
+    FSQL.Append('MOD(');
+    ResolveSQL(C.Left);
+    FSQL.Append(', ');
+    ResolveSQL(C.Right);
+    FSQL.Append(')');
+    Exit;
+  end;
   FSQL.Append('(');
   ResolveSQL(C.Left);
   FSQL.Append(' ')
@@ -1211,6 +1238,31 @@ var
     end;
   end;
 
+  function Captured(const AExpression: IExpression): string;
+  var
+    From: Integer;
+  begin
+    From := FSQL.Length;
+    ResolveSQL(AExpression);
+    Result := FSQL.ToString(From, FSQL.Length - From);
+    FSQL.Length := From;
+  end;
+
+  function TimePart(const APart, AStrftime: string): string;
+  begin
+    case D of
+      ddSQLite: Result := 'CAST(strftime(''' + AStrftime + ''', ' + X + ') AS INTEGER)';
+      ddMySQL, ddMariaDB: Result := APart + '(' + X + ')';
+      // SQL Server has YEAR/MONTH/DAY but no HOUR/MINUTE function
+      ddSQLServer: Result := 'DATEPART(' + APart + ', ' + X + ')';
+    else
+      Result := 'EXTRACT(' + APart + ' FROM ' + X + ')';
+    end;
+  end;
+
+var
+  A: TArray<string>;
+  I: Integer;
 begin
   D := ResolveDialect(FDialect);
   // The operand is written first, then wrapped by the function
@@ -1218,8 +1270,67 @@ begin
   ResolveSQL(C.Operand);
   X := FSQL.ToString(Start, FSQL.Length - Start);
   FSQL.Length := Start;
+  // The arguments next, in order: their parameters are numbered after
+  // those of the operand (TSQLParamCollector does the same)
+  SetLength(A, Length(C.Args));
+  for I := 0 to High(A) do
+    A[I] := Captured(C.Args[I]);
 
   case C.Kind of
+    fkAbs: FSQL.Append('ABS(').Append(X).Append(')');
+    fkRound: FSQL.Append('ROUND(').Append(X).Append(', ').Append(C.Arg1).Append(')');
+    fkCoalesce:
+      begin
+        FSQL.Append('COALESCE(').Append(X);
+        for I := 0 to High(A) do
+          FSQL.Append(', ').Append(A[I]);
+        FSQL.Append(')');
+      end;
+    fkHour: FSQL.Append(TimePart('HOUR', '%H'));
+    fkMinute: FSQL.Append(TimePart('MINUTE', '%M'));
+    fkDate:
+      case D of
+        ddSQLite, ddMySQL, ddMariaDB: FSQL.Append('DATE(').Append(X).Append(')');
+        ddOracle: FSQL.Append('TRUNC(').Append(X).Append(')');
+      else
+        FSQL.Append('CAST(').Append(X).Append(' AS DATE)');
+      end;
+    fkConcat:
+      if D in [ddMySQL, ddMariaDB, ddSQLServer] then
+      begin
+        FSQL.Append('CONCAT(').Append(X);
+        for I := 0 to High(A) do
+          FSQL.Append(', ').Append(A[I]);
+        FSQL.Append(')');
+      end
+      else
+      begin
+        FSQL.Append('(').Append(X);
+        for I := 0 to High(A) do
+          FSQL.Append(' || ').Append(A[I]);
+        FSQL.Append(')');
+      end;
+    fkReplace:
+      FSQL.Append('REPLACE(').Append(X).Append(', ').Append(A[0])
+        .Append(', ').Append(A[1]).Append(')');
+    fkAddDays:
+      case D of
+        ddSQLite:
+          FSQL.Append('datetime(').Append(X).Append(', ''')
+            .Append(C.Arg1).Append(' days'')');
+        ddPostgreSQL:
+          FSQL.Append('(').Append(X).Append(' + (').Append(C.Arg1)
+            .Append(') * INTERVAL ''1 day'')');
+        ddMySQL, ddMariaDB:
+          FSQL.Append('DATE_ADD(').Append(X).Append(', INTERVAL ')
+            .Append(C.Arg1).Append(' DAY)');
+        ddSQLServer:
+          FSQL.Append('DATEADD(day, ').Append(C.Arg1).Append(', ')
+            .Append(X).Append(')');
+      else
+        // Firebird, InterBase, Oracle: a date plus a number of days
+        FSQL.Append('(').Append(X).Append(' + (').Append(C.Arg1).Append('))');
+      end;
     fkUpper: FSQL.Append('UPPER(').Append(X).Append(')');
     fkLower: FSQL.Append('LOWER(').Append(X).Append(')');
     fkLength:
@@ -1952,36 +2063,64 @@ begin
     Result := ddUnknown;
 end;
 
+function TSQLGenerator<T>.FilterNameIsIgnored(const AName: string): Boolean;
+var
+  N: string;
+begin
+  Result := False;
+  if AName = '' then
+    Exit;
+  for N in FIgnoredFilterNames do
+    if SameText(N, AName) then
+      Exit(True);
+end;
+
 function TSQLGenerator<T>.GetQueryFiltersSQL: string;
 var
   Filter: IExpression;
   WhereGen: TSQLWhereGenerator;
   SB: TStringBuilder;
   Pair: TPair<string, TValue>;
+  Named: TPair<string, IExpression>;
+  HasUnnamed, HasNamed: Boolean;
 begin
   Result := '';
   if FIgnoreQueryFilters then Exit;
-  if (FMap = nil) or (FMap.QueryFilters.Count = 0) then Exit;
+  if FMap = nil then Exit;
+  HasUnnamed := FMap.QueryFilters.Count > 0;
+  HasNamed := (FMap.NamedQueryFilters <> nil) and (FMap.NamedQueryFilters.Count > 0);
+  if (not HasUnnamed) and (not HasNamed) then Exit;
 
   SB := TStringBuilder.Create;
   try
     WhereGen := TSQLWhereGenerator.Create(FDialect, TSQLColumnMapper<T>.Create(FNamingStrategy));
     try
-      // Pass the current parameter count to avoid collisions
       WhereGen.ParamCount := FParamCount;
-      
+
       for Filter in FMap.QueryFilters do
       begin
-        if SB.Length > 0 then SB.Append(' AND ');
+        if Filter = nil then
+          Continue;
+        if SB.Length > 0 then
+          SB.Append(' AND ');
         SB.Append(WhereGen.Generate(Filter));
-        
-        // Merge Params
         for Pair in WhereGen.Params do
           FParams.AddOrSetValue(Pair.Key, Pair.Value);
-          
-        // Update local count
         FParamCount := WhereGen.ParamCount;
       end;
+
+      if HasNamed then
+        for Named in FMap.NamedQueryFilters do
+          if (not FilterNameIsIgnored(Named.Key)) and (Named.Value <> nil) then
+          begin
+            if SB.Length > 0 then
+              SB.Append(' AND ');
+            SB.Append(WhereGen.Generate(Named.Value));
+            for Pair in WhereGen.Params do
+              FParams.AddOrSetValue(Pair.Key, Pair.Value);
+            FParamCount := WhereGen.ParamCount;
+          end;
+
       Result := SB.ToString;
     finally
       WhereGen.Free;

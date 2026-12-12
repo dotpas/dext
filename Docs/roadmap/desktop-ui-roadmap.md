@@ -48,6 +48,8 @@ The Navigator framework is functional and integrated into the CustomerCRUD examp
 
 ## 🔮 Future (Post V1.0)
 
+> Multi-renderer DSL: memory + VCL product slice in [S86](../Specs/S86-Dext-UI-DSL.md); FMX/Skia/Web deferred · [EVOLUTION_2026](EVOLUTION_2026.md)
+
 ### Deep Linking
 - [ ] URL-based navigation (`myapp://customers/edit/123`)
 - [ ] Command-line argument routing

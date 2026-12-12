@@ -241,8 +241,9 @@ type
     FInheritanceStrategy: TInheritanceStrategy;
     FDiscriminatorColumn: string;
     FDiscriminatorValue: Variant;
-    // Global Query Filters
+    // Global Query Filters (unnamed + named)
     FQueryFilters: IList<IExpression>;
+    FNamedQueryFilters: IDictionary<string, IExpression>;
     FIsProxy: Boolean;
     FInheritanceResolved: Boolean;
 
@@ -268,6 +269,8 @@ type
     property SoftDeleteDeletedValue: Variant read FSoftDeleteDeletedValue;
     property SoftDeleteNotDeletedValue: Variant read FSoftDeleteNotDeletedValue;
     property QueryFilters: IList<IExpression> read FQueryFilters;
+    /// <summary>Named global filters (EF Core–style selective IgnoreQueryFilters).</summary>
+    property NamedQueryFilters: IDictionary<string, IExpression> read FNamedQueryFilters;
     
     property InheritanceStrategy: TInheritanceStrategy read FInheritanceStrategy write FInheritanceStrategy;
     property DiscriminatorColumn: string read FDiscriminatorColumn write FDiscriminatorColumn;
@@ -356,7 +359,9 @@ type
     function HasSoftDelete(const APropertyName: string; const ADeletedValue, ANotDeletedValue: Variant): TEntityBuilder<T>; overload;
 
     // Global Query Filters
-    function HasQueryFilter(AFilter: IExpression): TEntityBuilder<T>;
+    function HasQueryFilter(AFilter: IExpression): TEntityBuilder<T>; overload;
+    /// <summary>Registers a named filter that can be selectively ignored at query time.</summary>
+    function HasQueryFilter(const AName: string; AFilter: IExpression): TEntityBuilder<T>; overload;
   end;
 
   // ---------------------------------------------------------------------------
@@ -387,7 +392,8 @@ type
     function HasManyToMany(const APropertyName: string): IRelationshipBuilder<T>;
     function HasSoftDelete(const APropertyName: string): IEntityTypeBuilder<T>; overload;
     function HasSoftDelete(const APropertyName: string; const ADeletedValue, ANotDeletedValue: Variant): IEntityTypeBuilder<T>; overload;
-    function HasQueryFilter(AFilter: IExpression): IEntityTypeBuilder<T>;
+    function HasQueryFilter(AFilter: IExpression): IEntityTypeBuilder<T>; overload;
+    function HasQueryFilter(const AName: string; AFilter: IExpression): IEntityTypeBuilder<T>; overload;
   end;
 
   /// <summary>
@@ -540,6 +546,7 @@ begin
   FOrderedProperties := TCollections.CreateList<TPropertyMap>;
   FKeys := TCollections.CreateList<string>;
   FQueryFilters := TCollections.CreateList<IExpression>;
+  FNamedQueryFilters := TCollections.CreateDictionaryIgnoreCase<string, IExpression>;
   FIsSoftDelete := False;
   FSoftDeleteProp := '';
   FSoftDeleteDeletedValue := 1;  // Default (1 = Deleted)
@@ -557,6 +564,7 @@ begin
   FOrderedProperties := nil;
   FKeys := nil;
   FQueryFilters := nil;
+  FNamedQueryFilters := nil;
   inherited;
 end;
 
@@ -1661,6 +1669,15 @@ begin
   Result := Self;
 end;
 
+function TEntityBuilder<T>.HasQueryFilter(const AName: string; AFilter: IExpression): TEntityBuilder<T>;
+begin
+  if AName = '' then
+    FMap.FQueryFilters.Add(AFilter)
+  else
+    FMap.FNamedQueryFilters.AddOrSetValue(AName, AFilter);
+  Result := Self;
+end;
+
 
 { TEntityTypeBuilder<T> }
 
@@ -1806,6 +1823,15 @@ end;
 function TEntityTypeBuilder<T>.HasQueryFilter(AFilter: IExpression): IEntityTypeBuilder<T>;
 begin
   FMap.FQueryFilters.Add(AFilter);
+  Result := Self;
+end;
+
+function TEntityTypeBuilder<T>.HasQueryFilter(const AName: string; AFilter: IExpression): IEntityTypeBuilder<T>;
+begin
+  if AName = '' then
+    FMap.FQueryFilters.Add(AFilter)
+  else
+    FMap.FNamedQueryFilters.AddOrSetValue(AName, AFilter);
   Result := Self;
 end;
 

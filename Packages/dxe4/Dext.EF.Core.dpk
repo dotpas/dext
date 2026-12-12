@@ -48,6 +48,8 @@ contains
   Dext.Entity.Attributes in '..\..\Sources\Data\Dext.Entity.Attributes.pas',
   Dext.Entity.DbSet in '..\..\Sources\Data\Dext.Entity.DbSet.pas',
   Dext.Entity.Core in '..\..\Sources\Data\Dext.Entity.Core.pas',
+  Dext.Entity.Outbox in '..\..\Sources\Data\Dext.Entity.Outbox.pas',
+  Dext.Entity.Outbox.Relay in '..\..\Sources\Data\Dext.Entity.Outbox.Relay.pas',
   Dext.Entity.Drivers.FireDAC.Phys in '..\..\Sources\Data\Dext.Entity.Drivers.FireDAC.Phys.pas',
   Dext.Entity.Drivers.FireDAC in '..\..\Sources\Data\Dext.Entity.Drivers.FireDAC.pas',
   Dext.Entity.Dialects in '..\..\Sources\Data\Dext.Entity.Dialects.pas',

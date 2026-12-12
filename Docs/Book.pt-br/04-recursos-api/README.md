@@ -12,6 +12,9 @@ Recursos essenciais para construir APIs prontas para produção.
 6. [Response Caching](cache.md) - Cabeçalhos e estratégias de cache
 7. [Health Checks](health-checks.md) - Endpoints de monitoramento
 8. [Validação](validacao.md) - Validação dinâmica e fortemente tipada de requisições
+9. [Gateway Lite](gateway-lite.md) - Proxy path/host, yaml/BFF/Hub-WS/gRPC stubs (S83)
+10. [HybridCache](hybrid-cache.md) - Cache L1/L2 com tags, métricas de stampede, deep health
+11. [OData no DataAPI](odata-dataapi.md) - `$filter` / `$expand` / `$metadata` / `$batch` / `?q=`
 
 ## Exemplos Rápidos
 

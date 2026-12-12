@@ -52,6 +52,7 @@ contains
   Dext.EF.Design.EntitySelection in '..\..\Sources\Design\Dext.EF.Design.EntitySelection.pas',
   Dext.EF.Design.Scaffolding.Helpers in '..\..\Sources\Design\Dext.EF.Design.Scaffolding.Helpers.pas',
   Dext.EF.Design.Scaffolding.Preview in '..\..\Sources\Design\Dext.EF.Design.Scaffolding.Preview.pas',
-  Dext.EF.Design.DocExpert in '..\..\Sources\Design\Dext.EF.Design.DocExpert.pas';
+  Dext.EF.Design.DocExpert in '..\..\Sources\Design\Dext.EF.Design.DocExpert.pas',
+  Dext.Secrets.Design.Expert in '..\..\Sources\Design\Dext.Secrets.Design.Expert.pas';
 
 end.

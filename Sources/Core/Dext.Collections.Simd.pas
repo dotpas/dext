@@ -3,7 +3,8 @@ unit Dext.Collections.Simd;
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  Dext.Core.FastItoa;
 
 type
   /// <summary>
@@ -29,6 +30,15 @@ type
     class function IndexOfByte(Data: Pointer; Count: Integer; Value: Byte): Integer;
     /// <summary>Compares two byte buffers for equality using SIMD acceleration when available.</summary>
     class function EqualsBytes(Left, Right: Pointer; Count: Integer): Boolean;
+
+    /// <summary>
+    ///   S29: format a batch of Int64 values as decimal UTF-8 into Dest.
+    ///   Values are written sequentially (each number followed by ASeparator, except the last).
+    ///   On AVX2 (Win32/Win64) uses a 4-wide unrolled FastItoa pipeline for ILP;
+    ///   NEON digit packing remains reserved (ARM uses 2-wide unroll when present).
+    /// </summary>
+    class procedure FormatInt64Batch(Source: PInt64; Count: Integer; Dest: PByte;
+      DestCapacity: Integer; ASeparator: Byte; out BytesWritten: Integer); static;
   end;
 
 implementation
@@ -73,10 +83,22 @@ asm
   {$IFDEF CPUX86} pop ebx {$ENDIF}
   {$IFDEF CPUX64} pop rbx {$ENDIF}
 end;
+
+function HasNEON: Boolean;
+begin
+  Result := False;
+end;
+{$ELSEIF defined(CPUARM) or defined(CPUARM64)}
+function HasSSE2: Boolean; begin Result := False; end;
+function HasSSE42: Boolean; begin Result := False; end;
+function HasAVX2: Boolean; begin Result := False; end;
+{ AArch64 mandates NEON; digit-packing SIMD itoa still reserved. }
+function HasNEON: Boolean; begin Result := True; end;
 {$ELSE}
 function HasSSE2: Boolean; begin Result := False; end;
 function HasSSE42: Boolean; begin Result := False; end;
 function HasAVX2: Boolean; begin Result := False; end;
+function HasNEON: Boolean; begin Result := False; end;
 {$ENDIF}
 
 {$IF (defined(CPUX86) or defined(CPUX64)) and defined(MSWINDOWS)}
@@ -466,8 +488,10 @@ end;
 class constructor TDextSimd.Create;
 begin
   FCapability := scNone;
-  
-  if HasAVX2 then
+
+  if HasNEON then
+    FCapability := scNEON
+  else if HasAVX2 then
     FCapability := scAVX2
   else if HasSSE42 then
     FCapability := scSSE42
@@ -530,6 +554,156 @@ begin
   {$ENDIF}
   begin
     Result := EqualsBytes_Pascal(Left, Right, Count);
+  end;
+end;
+
+function WriteOneInt64(AValue: Int64; var ACursor: PByte; var ARemaining: Integer;
+  var ABytesWritten: Integer): Boolean; inline;
+var
+  Written: Integer;
+begin
+  if not TFastItoa.TryWriteInt64(AValue, ACursor, ARemaining, Written) then
+    Exit(False);
+  Inc(ACursor, Written);
+  Dec(ARemaining, Written);
+  Inc(ABytesWritten, Written);
+  Result := True;
+end;
+
+function WriteSeparator(ASeparator: Byte; var ACursor: PByte; var ARemaining: Integer;
+  var ABytesWritten: Integer): Boolean; inline;
+begin
+  if ARemaining < 1 then
+    Exit(False);
+  ACursor^ := ASeparator;
+  Inc(ACursor);
+  Dec(ARemaining);
+  Inc(ABytesWritten);
+  Result := True;
+end;
+
+procedure FormatInt64Batch_Scalar(Source: PInt64; Count: Integer; Dest: PByte;
+  DestCapacity: Integer; ASeparator: Byte; out BytesWritten: Integer);
+var
+  Index: Integer;
+  Cursor: PByte;
+  Remaining: Integer;
+begin
+  BytesWritten := 0;
+  Cursor := Dest;
+  Remaining := DestCapacity;
+  for Index := 0 to Count - 1 do
+  begin
+    if not WriteOneInt64(PInt64(NativeUInt(Source) + NativeUInt(Index) * SizeOf(Int64))^,
+      Cursor, Remaining, BytesWritten) then
+      Exit;
+    if Index < Count - 1 then
+      if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then
+        Exit;
+  end;
+end;
+
+procedure FormatInt64Batch_Unrolled4(Source: PInt64; Count: Integer; Dest: PByte;
+  DestCapacity: Integer; ASeparator: Byte; out BytesWritten: Integer);
+var
+  Index: Integer;
+  Cursor: PByte;
+  Remaining: Integer;
+  Base: NativeUInt;
+  V0, V1, V2, V3: Int64;
+begin
+  { AVX2-gated: four independent FastItoa pipelines for OoO ILP.
+    Full SIMD digit packing (Lemire) remains reserved. }
+  BytesWritten := 0;
+  Cursor := Dest;
+  Remaining := DestCapacity;
+  Base := NativeUInt(Source);
+  Index := 0;
+  while Index + 4 <= Count do
+  begin
+    V0 := PInt64(Base + NativeUInt(Index) * SizeOf(Int64))^;
+    V1 := PInt64(Base + NativeUInt(Index + 1) * SizeOf(Int64))^;
+    V2 := PInt64(Base + NativeUInt(Index + 2) * SizeOf(Int64))^;
+    V3 := PInt64(Base + NativeUInt(Index + 3) * SizeOf(Int64))^;
+
+    if not WriteOneInt64(V0, Cursor, Remaining, BytesWritten) then Exit;
+    if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then Exit;
+    if not WriteOneInt64(V1, Cursor, Remaining, BytesWritten) then Exit;
+    if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then Exit;
+    if not WriteOneInt64(V2, Cursor, Remaining, BytesWritten) then Exit;
+    if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then Exit;
+    if not WriteOneInt64(V3, Cursor, Remaining, BytesWritten) then Exit;
+    Inc(Index, 4);
+    if Index < Count then
+      if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then
+        Exit;
+  end;
+
+  while Index < Count do
+  begin
+    if not WriteOneInt64(PInt64(Base + NativeUInt(Index) * SizeOf(Int64))^,
+      Cursor, Remaining, BytesWritten) then
+      Exit;
+    Inc(Index);
+    if Index < Count then
+      if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then
+        Exit;
+  end;
+end;
+
+procedure FormatInt64Batch_Unrolled2(Source: PInt64; Count: Integer; Dest: PByte;
+  DestCapacity: Integer; ASeparator: Byte; out BytesWritten: Integer);
+var
+  Index: Integer;
+  Cursor: PByte;
+  Remaining: Integer;
+  Base: NativeUInt;
+  V0, V1: Int64;
+begin
+  { NEON-gated (ARM): 2-wide unroll until real NEON digit packing lands. }
+  BytesWritten := 0;
+  Cursor := Dest;
+  Remaining := DestCapacity;
+  Base := NativeUInt(Source);
+  Index := 0;
+  while Index + 2 <= Count do
+  begin
+    V0 := PInt64(Base + NativeUInt(Index) * SizeOf(Int64))^;
+    V1 := PInt64(Base + NativeUInt(Index + 1) * SizeOf(Int64))^;
+    if not WriteOneInt64(V0, Cursor, Remaining, BytesWritten) then Exit;
+    if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then Exit;
+    if not WriteOneInt64(V1, Cursor, Remaining, BytesWritten) then Exit;
+    Inc(Index, 2);
+    if Index < Count then
+      if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then
+        Exit;
+  end;
+  while Index < Count do
+  begin
+    if not WriteOneInt64(PInt64(Base + NativeUInt(Index) * SizeOf(Int64))^,
+      Cursor, Remaining, BytesWritten) then
+      Exit;
+    Inc(Index);
+    if Index < Count then
+      if not WriteSeparator(ASeparator, Cursor, Remaining, BytesWritten) then
+        Exit;
+  end;
+end;
+
+class procedure TDextSimd.FormatInt64Batch(Source: PInt64; Count: Integer; Dest: PByte;
+  DestCapacity: Integer; ASeparator: Byte; out BytesWritten: Integer);
+begin
+  BytesWritten := 0;
+  if (Source = nil) or (Dest = nil) or (Count <= 0) or (DestCapacity <= 0) then
+    Exit;
+
+  case FCapability of
+    scAVX2:
+      FormatInt64Batch_Unrolled4(Source, Count, Dest, DestCapacity, ASeparator, BytesWritten);
+    scNEON:
+      FormatInt64Batch_Unrolled2(Source, Count, Dest, DestCapacity, ASeparator, BytesWritten);
+  else
+    FormatInt64Batch_Scalar(Source, Count, Dest, DestCapacity, ASeparator, BytesWritten);
   end;
 end;
 

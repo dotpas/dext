@@ -141,7 +141,15 @@ type
   TTestExplorerLayout = (telCompact, telSplitBottom, telSplitRight);
   TTestGroupingMode = (tgmCodeStructure, tgmStatus);
   /// <summary>Console Kind column. dckAuto only for live runner messages; analytics must pass explicit kind.</summary>
-  TDextConsoleKind = (dckAuto, dckLog, dckPass, dckFail, dckSkip, dckWarn);
+  TDextConsoleKind = (dckAuto, dckLog, dckPass, dckFail, dckSkip, dckWarn, dckAnalytics);
+  TDextConsoleFilter = (dcfAll, dcfErrors, dcfAnalytics);
+  TDextConsoleEntry = record
+    Stamp: string;
+    Message: string;
+    Kind: TDextConsoleKind;
+    Tag: string;
+    ImgIndex: Integer;
+  end;
 
   TFormDextTestRunner = class(TDockableForm)
     ActionsButton: TButton;
@@ -311,6 +319,9 @@ type
 
     // E1.7: structured console log (replaces color-coded RichEdit dump)
     FConsoleListView: TListView;
+    FConsoleFilterCombo: TComboBox;
+    FConsoleFilter: TDextConsoleFilter;
+    FConsoleEntries: TList<TDextConsoleEntry>;
     FCoverageTab: TTabSheet;
     FCoverageListView: TListView;
     FCoverageSummaryLabel: TLabel;
@@ -394,6 +405,10 @@ type
     procedure LayoutMenuClick(Sender: TObject);
     procedure LogMsg(const AMsg: string; AKind: TDextConsoleKind = dckAuto);
     procedure LogPerformance(const AMessage: string);
+    function ConsoleEntryMatchesFilter(const AKind: TDextConsoleKind): Boolean;
+    procedure RebuildConsoleListView;
+    procedure ConsoleFilterChange(Sender: TObject);
+    procedure ClearConsoleEntries;
     procedure NotifyProcessExited;
     procedure OnTestResultReceived(const AJSONData: string);
     procedure ScheduleUiResultFlush;
@@ -1451,6 +1466,24 @@ begin
   RebuildStatusImages;
 
   // E1.7 / E1.8: stable names so desktop restore is idempotent (empty Name became "_1" on 10.4).
+  FConsoleFilterCombo := FindComponent('DextConsoleFilterCombo') as TComboBox;
+  if not Assigned(FConsoleFilterCombo) then
+  begin
+    FConsoleFilterCombo := TComboBox.Create(Self);
+    FConsoleFilterCombo.Name := 'DextConsoleFilterCombo';
+    FConsoleFilterCombo.Parent := ConsoleTab;
+    FConsoleFilterCombo.Align := alTop;
+    FConsoleFilterCombo.Style := csDropDownList;
+    FConsoleFilterCombo.Items.Add('All');
+    FConsoleFilterCombo.Items.Add('Errors');
+    FConsoleFilterCombo.Items.Add('Analytics');
+    FConsoleFilterCombo.ItemIndex := 0;
+  end;
+  FConsoleFilterCombo.OnChange := ConsoleFilterChange;
+  FConsoleFilter := dcfAll;
+  if FConsoleEntries = nil then
+    FConsoleEntries := TList<TDextConsoleEntry>.Create;
+
   FConsoleListView := FindComponent('DextConsoleListView') as TListView;
   if not Assigned(FConsoleListView) then
   begin
@@ -2038,6 +2071,7 @@ begin
   FreeAndNil(FNodeByName);
   FreeAndNil(FScanCache);
   FreeAndNil(FStackFrameNavs);
+  FreeAndNil(FConsoleEntries);
 
   if Assigned(ProjectsComboBox) then
   begin
@@ -2049,6 +2083,14 @@ begin
     inherited Destroy;
   except
   end;
+end;
+
+procedure TFormDextTestRunner.ClearConsoleEntries;
+begin
+  if Assigned(FConsoleEntries) then
+    FConsoleEntries.Clear;
+  if Assigned(FConsoleListView) then
+    FConsoleListView.Items.Clear;
 end;
 
 function TFormDextTestRunner.ScalePx(ADesignPx: Integer): Integer;
@@ -2709,8 +2751,7 @@ end;
 
 procedure TFormDextTestRunner.ClearLogsClick(Sender: TObject);
 begin
-  if Assigned(FConsoleListView) then
-    FConsoleListView.Items.Clear;
+  ClearConsoleEntries;
   DetailsMemo.Clear; // kept for safety even though it is hidden (E1.7)
   ClearTestStatus;
   ResetSummaryLabels;
@@ -4846,8 +4887,7 @@ begin
 
   ClearTestStatus;
   DetailsMemo.Clear;
-  if Assigned(FConsoleListView) then
-    FConsoleListView.Items.Clear;
+  ClearConsoleEntries;
   FTotalTests := 0;
   FCompletedTests := 0;
   FPassedCount := 0;
@@ -5462,6 +5502,55 @@ begin
 end;
 {$ENDIF}
 
+function TFormDextTestRunner.ConsoleEntryMatchesFilter(const AKind: TDextConsoleKind): Boolean;
+begin
+  case FConsoleFilter of
+    dcfErrors:
+      Result := AKind in [dckFail, dckWarn];
+    dcfAnalytics:
+      Result := AKind = dckAnalytics;
+  else
+    Result := True;
+  end;
+end;
+
+procedure TFormDextTestRunner.RebuildConsoleListView;
+var
+  Entry: TDextConsoleEntry;
+  Item: TListItem;
+begin
+  if not Assigned(FConsoleListView) then
+    Exit;
+  FConsoleListView.Items.BeginUpdate;
+  try
+    FConsoleListView.Items.Clear;
+    if FConsoleEntries = nil then
+      Exit;
+    for Entry in FConsoleEntries do
+      if ConsoleEntryMatchesFilter(Entry.Kind) then
+      begin
+        Item := FConsoleListView.Items.Add;
+        Item.Caption := Entry.Stamp;
+        Item.ImageIndex := Entry.ImgIndex;
+        Item.SubItems.Add(Entry.Tag);
+        Item.SubItems.Add(Entry.Message);
+      end;
+  finally
+    FConsoleListView.Items.EndUpdate;
+  end;
+  if FConsoleListView.Items.Count > 0 then
+    FConsoleListView.Items[FConsoleListView.Items.Count - 1].MakeVisible(False);
+end;
+
+procedure TFormDextTestRunner.ConsoleFilterChange(Sender: TObject);
+begin
+  if Assigned(FConsoleFilterCombo) and (FConsoleFilterCombo.ItemIndex >= 0) then
+    FConsoleFilter := TDextConsoleFilter(FConsoleFilterCombo.ItemIndex)
+  else
+    FConsoleFilter := dcfAll;
+  RebuildConsoleListView;
+end;
+
 procedure TFormDextTestRunner.LogMsg(const AMsg: string; AKind: TDextConsoleKind);
 const
   MaxConsoleItems = 2000;
@@ -5473,11 +5562,14 @@ var
   ImgIndex: Integer;
   Item: TListItem;
   Kind: TDextConsoleKind;
+  Entry: TDextConsoleEntry;
 begin
   LogToFile('[UI] ' + AMsg);
   Winapi.Windows.OutputDebugString(PChar('[Dext.UI] ' + AMsg));
   if not Assigned(FConsoleListView) then
     Exit;
+  if FConsoleEntries = nil then
+    FConsoleEntries := TList<TDextConsoleEntry>.Create;
 
   Stamp := FormatDateTime('hh:nn:ss', Now);
   Kind := AKind;
@@ -5485,9 +5577,9 @@ begin
   begin
     Upper := AnsiUpperCase(AMsg);
     TrimmedUpper := Trim(Upper);
-    // Trend / suite sparkline: never FAIL (legend contains the word "fail").
+    // Trend / suite sparkline: analytics filter, never FAIL (legend contains "fail").
     if TrimmedUpper.StartsWith('TREND:') or TrimmedUpper.Contains(' TREND:') then
-      Kind := dckLog
+      Kind := dckAnalytics
     // Prefer outcome prefixes from the runner over substring matches.
     else if TrimmedUpper.StartsWith('FAILED') or TrimmedUpper.StartsWith('FAIL:') or
             TrimmedUpper.StartsWith('ERROR:') or TrimmedUpper.StartsWith('ERROR ') or
@@ -5526,6 +5618,11 @@ begin
         Tag := 'WARN';
         ImgIndex := 0;
       end;
+    dckAnalytics:
+      begin
+        Tag := 'ANALYT';
+        ImgIndex := 0;
+      end;
   else
     begin
       Tag := 'LOG';
@@ -5533,13 +5630,24 @@ begin
     end;
   end;
 
+  Entry.Stamp := Stamp;
+  Entry.Message := AMsg;
+  Entry.Kind := Kind;
+  Entry.Tag := Tag;
+  Entry.ImgIndex := ImgIndex;
+  FConsoleEntries.Add(Entry);
+  while FConsoleEntries.Count > MaxConsoleItems do
+    FConsoleEntries.Delete(0);
+
+  if not ConsoleEntryMatchesFilter(Kind) then
+    Exit;
+
   Item := FConsoleListView.Items.Add;
   Item.Caption := Stamp;
   Item.ImageIndex := ImgIndex;
   Item.SubItems.Add(Tag);
   Item.SubItems.Add(AMsg);
 
-  // Cap the console at a reasonable size so a long session doesn't grow unbounded.
   while FConsoleListView.Items.Count > MaxConsoleItems do
     FConsoleListView.Items.Delete(0);
 
@@ -5552,8 +5660,6 @@ procedure TFormDextTestRunner.LogAnalyticsLines(ALines: TStrings);
 var
   i: Integer;
   Trimmed: string;
-  Upper: string;
-  Kind: TDextConsoleKind;
 begin
   if not Assigned(ALines) then
     Exit;
@@ -5562,13 +5668,8 @@ begin
     Trimmed := Trim(ALines[i]);
     if Trimmed = '' then
       Continue;
-    Upper := AnsiUpperCase(Trimmed);
-    // Analytics is historical commentary — never auto-classify via "fail" substrings.
-    if Upper.Contains('[FLAKY]') or Upper.Contains('[PERF REGRESSION]') then
-      Kind := dckWarn
-    else
-      Kind := dckLog;
-    LogMsg(ALines[i], Kind);
+    // Analytics never auto-classifies via "fail" substrings in LogMsg.
+    LogMsg(ALines[i], dckAnalytics);
   end;
 end;
 
@@ -5779,8 +5880,7 @@ begin
   FRunningTests := True;
   ClearTestStatus;
   DetailsMemo.Clear;
-  if Assigned(FConsoleListView) then
-    FConsoleListView.Items.Clear;
+  ClearConsoleEntries;
   FTotalTests := 0;
   FCompletedTests := 0;
   if Assigned(ProgressPanel) then
@@ -7727,8 +7827,7 @@ begin
 
   ClearTestStatus;
   DetailsMemo.Clear;
-  if Assigned(FConsoleListView) then
-    FConsoleListView.Items.Clear;
+  ClearConsoleEntries;
   FTotalTests := 0;
   FCompletedTests := 0;
   if Assigned(ProgressPanel) then
@@ -8541,9 +8640,22 @@ begin
 end;
 
 function TFormDextTestRunner.FormatCoveragePercentBar(APercent: Double): string;
+var
+  Filled, i: Integer;
+  Bar: string;
 begin
-  // Numeric only until owner-draw progress (E1.9a); ASCII bars were unreadable.
-  Result := Format('%.0f%%', [APercent]);
+  // Compact block bar for demos (E1.9a); avoids ambiguous ASCII #+- mixes.
+  Filled := Round(APercent / 10.0);
+  if Filled < 0 then
+    Filled := 0;
+  if Filled > 10 then
+    Filled := 10;
+  Bar := '';
+  for i := 1 to Filled do
+    Bar := Bar + #$2588; // █
+  for i := Filled + 1 to 10 do
+    Bar := Bar + #$2591; // ░
+  Result := Format('%s %.0f%%', [Bar, APercent]);
 end;
 
 function TFormDextTestRunner.FindCoverageHtmlReport: string;

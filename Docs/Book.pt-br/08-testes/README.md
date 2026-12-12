@@ -9,6 +9,8 @@ O Dext inclui um framework de testes poderoso inspirado no NUnit/xUnit, com mock
 3. [Snapshots](snapshots.md) - Testes de snapshot JSON
 4. [Projetos não-Dext](projetos-nao-dext.md) - DUnit / DUnitX / DUnit2 no Explorer sem reescrever
 5. [Test Explorer](test-explorer.md) - Compilar a DLL, instalar, DUnit, Google Test e cobertura só no Win64x
+6. [Recursos cloud externos](recursos-cloud-externos.md) - MinIO, Azurite, LocalStack, role Lambda, SendGrid, Cosmos, Atlas (o que é gated)
+7. [Testcontainers-like](test-containers.md) - Runtime em memória + presets Postgres/Redis/MinIO/Mongo
 
 ## Estrutura do Projeto de Testes (.dpr)
 

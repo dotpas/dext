@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -107,6 +107,8 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Auth.Middleware.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Caching.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Caching.Redis.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Caching.Hybrid.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.HealthChecks.BuiltIn.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.DI.Middleware.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Filters.BuiltIn.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Filters.pas"/>
@@ -126,9 +128,13 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Controllers.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.ControllerScanner.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Cors.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.Gateway.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.Gateway.Yaml.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.Resolver.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.Utils.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.OData.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.Search.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.DCS.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Formatters.Interfaces.pas"/>
@@ -146,6 +152,7 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Compression.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Logging.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Idempotency.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.StartupLock.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.ModelBinding.pas"/>

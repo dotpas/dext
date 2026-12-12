@@ -63,7 +63,7 @@ Status | Task | Spec | Description
 ✅ | **HTTP/2 Framing** | [S41](Specs/S41-Http2-Framing.md) | HTTP/2 HPACK compression, frame codec, and stream multiplexing for gRPC.
 ✅ | **OAuth2 & OIDC** | [S06](Specs/S06-Security-Identity.md) | Native support for JWT, Google, and Microsoft Login.
 ✅ | **Live Tracing (Core)** | [S03](Specs/S03-Live-Observability.md) | Real-time instrumentation infrastructure (TDiagnosticSource).
-🟡 | **Observability Dashboard**| - | Built-in web UI for real-time log and SQL visualization.
+🟡 | **Observability Hub (S78)** | [S78](Specs/S78-Observability-Hub.md) | Hub polish shipped (shared assets, Gantt, inspector/copy); Sidecar runtime import of shared JS still open.
 ✅ | **EntityDataSet Providers** | [S51](Specs/S51-EntityDataSet-Remote-Sync.md) | Pluggable providers (REST/gRPC) for EntityDataSet.
 ✅ | **Redis Client (Dext.Redis)** | [S13](Specs/S13-Redis-Client.md) | High-performance async Redis client with RESP3 and RedisJSON support.
 🟡 | **SOA via Interfaces** | [S14](Specs/S14-SOA-Interfaces.md) | Transparent Code-First gRPC mapping for Delphi Interfaces.
@@ -79,11 +79,52 @@ Status | Task | Spec | Description
 ✅ | **Net-Advanced & Native TLS** | [S43](Specs/S43-Net-Advanced.md) | Unified TLS abstraction, http.sys HTTPS, OpenSSL 3.x, dev-certs CLI, and fluent TRestClient SSL validation.
 
 ## 🔮 Future / Post-V1
-- [ ] **OData Support**: Full OData query support.
-- [ ] **GraphQL**: Native layer for data graphs.
-- [ ] **Microservices Mesh**: Service discovery and native Load Balancing.
-- [ ] **SOCKS5 Proxy Support**: [S52](Specs/S52-Net-Proxy-Socks5.md) client tunnels, Socks over TLS, and SOCKS5 server backlog.
-- [ ] **Cloud Object Storage & Services**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-Compatible storage (AWS, OCI, MinIO) and cloud integrations backlog (Queues, Email, Document DBs).
+
+> **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
+
+### Landed this Evolution track
+- [x] **Dext.Lambda MVP**: [S80](Specs/S80-Dext-Lambda.md) loop Runtime API `provided.al2023` + adapter Function URL / HTTP API (CLI/RIE ainda abertos).
+- [x] **Dext.Lambda MVP**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` Runtime API loop + Function URL / HTTP API adapter (CLI/RIE still open).
+- [x] **Cloud Object Storage (S53)**: [S53](Specs/S53-Storage-ObjectStorage.md) S3/Azure + SQS/Service Bus + SES/SendGrid + Cosmos (`UseS3`/`UseAzureBlob`/`UseSqs`/`UseServiceBus`/`UseSes`/`UseSendGrid`/`UseCosmosDb`) — container tests / Mongo (S81) still open.
+- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) API de documentos + URI Atlas + CRUD/Find em memória (wire/Atlas live ainda aberto).
+- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) Document API + Atlas URI + in-memory CRUD/Find (wire/Atlas live still open).
+- [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + memory fallback + local `spSqliteFts5` (other dialects deferred).
+- [x] **Outbox Transacional & Idempotência (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Outbox na mesma TX + relay + Idempotency-Key HTTP (inbox/métricas de lag ainda abertos).
+- [x] **Transactional Outbox & Idempotency (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Same-TX outbox + relay + HTTP Idempotency-Key (inbox/lag metrics still open).
+- [x] **AddDextAI (local MVP)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `ChatStream` + SSE `MapAIChatStream` + `dext new ai-agent` (Hubs/MCP-bridge/RAG deferred).
+- [x] **OData no DataAPI (extras locais)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/`contains`/`startswith`/`endswith`; CSDL/batch adiados.
+- [x] **OData on DataAPI (local extras)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/`contains`/`startswith`/`endswith`; CSDL/batch deferred.
+- [x] **Gateway Lite (local extras)**: [S83](Specs/S83-Gateway-Lite.md) Path/host proxy + edge JWT + FixedWindow + trace (Redis/yaml/Hubs deferred).
+- [x] **HybridCache & Health profundo (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + probes Degraded/processo/cache.
+- [x] **HybridCache & Deep Health (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + Degraded/process/cache probes.
+- [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) fluent `For(From, To).Process`.
+- [x] **Async Progress**: [S93](Specs/S93-Async-Progress.md) `IDextProgress<T>` e `RunWithProgress`.
+- [x] **Async Progress**: [S93](Specs/S93-Async-Progress.md) `IDextProgress<T>` and `RunWithProgress`.
+- [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) fluent `.Timeout(Ms)` raising `EAsyncTimeoutException`.
+- [x] **Async Retry**: [S91](Specs/S91-Async-Retry.md) fluent `.Retry(Count, DelayMs)` on `TAsyncBuilder` (cancellation never retried).
+- [x] **Async WhenAll / WhenAny**: [S88](Specs/S88-Async-WhenAll-WhenAny.md) fork/join over `ITask` (typed aggregation deferred).
+- [x] **Migrations Composite FK**: [S90](Specs/S90-Migrations-Composite-FK.md) multi-column `ForeignKey` / `AddForeignKey` + codegen.
+- [x] **Keyed DI (MVP)**: [S89](Specs/S89-Keyed-DI.md) `AddKeyedSingleton` / `GetRequiredKeyedService` (keyed scoped + attributes deferred).
+- [x] **FastItoa (scalar MVP)**: [S29](Specs/S29-Simd-Fast-Itoa.md) Base-100 zero-alloc writers + `TByteSpan` / ValueConverters (AVX2/NEON unrolled batch + UTF-8 fill gate; digit-packing SIMD deferred).
+
+### Wave A–C bets (draft specs)
+- [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) local APM UI (CodeSite/Datadog-like) on S03/S24/S27.
+- [ ] **Cloud Object Storage & Services**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-compatible + queues/email/secrets.
+- [ ] **AWS Lambda custom runtime**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` bootstrap + CLI.
+- [ ] **Dext.Mongo / Atlas**: [S81](Specs/S81-Dext-Mongo.md) document API (not SQL dialect).
+- [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
+- [x] **AddDextAI project DX (local)**: [S79](Specs/S79-AddDextAI.md) template + SSE streaming; Hub/RAG still open.
+- [ ] **Unified Full-Text Search**: [S82](Specs/S82-Dext-Search.md) multi-dialect + FTS5 fallback + hybrid later.
+
+### Wave E / platform
+- [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT edge shipped; Redis/yaml/Hubs still open.
+- [x] **OData on DataAPI (local)**: [S84](Specs/S84-OData-DataAPI.md) `$count` + string functions; CSDL still open.
+- [ ] **GraphQL**: Thin/native layer only with proven demand.
+- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) memory+VCL product slice shipped; FMX/Skia/Web still open.
+- [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
+- [ ] **Aspire AppHost / Testcontainers-like**: see [cloud-roadmap.md](roadmap/cloud-roadmap.md).
+- [ ] **Microservices Mesh**: Service discovery and native load balancing (beyond Gateway Lite).
+- [ ] **SOCKS5 Proxy Support**: [S52](Specs/S52-Net-Proxy-Socks5.md).
 
 ---
 
@@ -152,13 +193,40 @@ Status | Tarefa | Spec | Descrição
 ✅ | **Model Context Protocol (MCP)** | [S23](Specs/S23-Http-Streamable-HTMX.md) | Integração nativa do servidor MCP v2025-03-26 com API builder e suporte a HTTP.sys.
 
 ## 🔮 Futuro / Pós-V1
-- [ ] **Suporte a OData**: Suporte completo a queries OData.
-- [ ] **GraphQL**: Camada nativa para exposição de grafos de dados.
-- [ ] **Microservices Mesh**: Service discovery e Load Balancing nativo.
-- [ ] **Proxy SOCKS5**: [S52](Specs/S52-Net-Proxy-Socks5.md) suporte a túneis de cliente, Socks over TLS e servidor SOCKS5.
-- [ ] **Cloud Object Storage & Serviços**: [S53](Specs/S53-Storage-ObjectStorage.md) armazenamento S3-Compatível (AWS, OCI, MinIO) e backlog de integrações cloud (Filas, E-mail, Document DBs).
 
-- UI Nativo com Skia
+> **Plano vivo:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — ondas A–E, decisões (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
+
+### Entregue nesta trilha Evolution
+- [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + fallback em memória + `spSqliteFts5` local (outros dialetos adiados).
+- [x] **AddDextAI (MVP local)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `ChatStream` + SSE + `dext new ai-agent` (Hubs/MCP-bridge/RAG adiados).
+- [x] **Gateway Lite (extras locais)**: [S83](Specs/S83-Gateway-Lite.md) Proxy path/host + JWT na borda + FixedWindow + trace (Redis/yaml/Hubs adiados).
+- [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) `For(From, To).Process` fluente.
+- [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) `.Timeout(Ms)` fluente com `EAsyncTimeoutException`.
+- [x] **Async Retry**: [S91](Specs/S91-Async-Retry.md) `.Retry(Count, DelayMs)` fluente em `TAsyncBuilder` (cancelamento nunca retentado).
+- [x] **Async WhenAll / WhenAny**: [S88](Specs/S88-Async-WhenAll-WhenAny.md) fork/join sobre `ITask` (agregação tipada adiada).
+- [x] **Migrations Composite FK**: [S90](Specs/S90-Migrations-Composite-FK.md) `ForeignKey` / `AddForeignKey` multi-coluna + codegen.
+- [x] **Keyed DI (MVP)**: [S89](Specs/S89-Keyed-DI.md) `AddKeyedSingleton` / `GetRequiredKeyedService` (scoped keyed + atributos adiados).
+- [x] **FastItoa (MVP escalar)**: [S29](Specs/S29-Simd-Fast-Itoa.md) writers Base-100 zero-alloc + `TByteSpan` / ValueConverters (batch desenrolado AVX2/NEON + gate UTF-8; packing SIMD adiado).
+
+
+### Apostas ondas A–C (specs draft)
+- [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) APM local (estilo CodeSite/Datadog) sobre S03/S24/S27.
+- [ ] **Cloud Object Storage & Serviços**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-compatível + filas/e-mail/secrets.
+- [ ] **AWS Lambda custom runtime**: [S80](Specs/S80-Dext-Lambda.md) bootstrap `provided.al2023` + CLI.
+- [ ] **Dext.Mongo / Atlas**: [S81](Specs/S81-Dext-Mongo.md) API documental (não dialeto SQL).
+- [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
+- [x] **AddDextAI (DX de projeto, local)**: [S79](Specs/S79-AddDextAI.md) template + SSE; Hub/RAG ainda abertos.
+- [ ] **Full-Text Search unificado**: [S82](Specs/S82-Dext-Search.md) multi-dialeto + fallback FTS5 + hybrid depois.
+
+### Onda E / plataforma
+- [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT na borda; Redis/yaml/Hubs abertos.
+- [x] **OData no DataAPI (local)**: [S84](Specs/S84-OData-DataAPI.md) `$count` + funções; CSDL aberto.
+- [ ] **GraphQL**: camada thin só com demanda comprovada.
+- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) fatia memory+VCL enviada; FMX/Skia/Web ainda abertos.
+- [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
+- [ ] **Aspire AppHost / Testcontainers-like**: ver [cloud-roadmap.md](roadmap/cloud-roadmap.md).
+- [ ] **Microservices Mesh**: discovery e load balancing (além do Gateway Lite).
+- [ ] **Proxy SOCKS5**: [S52](Specs/S52-Net-Proxy-Socks5.md).
 
 ---
-*Last update: July 2026*
+*Last update: November 2026*

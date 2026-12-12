@@ -2159,6 +2159,8 @@ function addMetricPointToDataOnly(payload) {
     pushDataOnly(systemChart, time, [cpu, memory, dbConn, threads]);
 }
 
+// Inspector / Copy as cURL|SQL field aliases are aligned with
+// Sources/Dashboard/shared/observability-hub.js (in-process Hub S78).
 function openInspector(spanStr) {
     try {
         var span = JSON.parse(spanStr);

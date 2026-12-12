@@ -31,6 +31,8 @@
 - [Model Binding](02-framework-web/model-binding.md) - JSON/Form para objetos
 - [Rotas](02-framework-web/rotas.md) - Padrões de URL & parâmetros
 - [Middleware](02-framework-web/middleware.md) - Pipeline de requisições
+- [Localização (i18n)](02-framework-web/i18n.md) - Accept-Language, catálogos, gancho SSR
+- [Service scope](02-framework-web/service-scope.md) ⭐ **NOVO** - Scope DI por requisição
 - [Adapter WebBroker](02-framework-web/webbroker.md) ⭐ **NOVO** - Deploy como ISAPI/CGI no IIS/Apache
 - [HTMX & Streamable](02-framework-web/htmx-streamable.md) ⭐ **NOVO** - Integração nativa com HTMX e controle de estado
 
@@ -46,6 +48,9 @@
 - [CORS](04-recursos-api/cors.md) - Requisições cross-origin
 - [Cache de Resposta](04-recursos-api/cache.md) - Headers de cache
 - [Health Checks](04-recursos-api/health-checks.md) - Endpoint `/health`
+- [Gateway Lite](04-recursos-api/gateway-lite.md) ⭐ **NOVO** - yaml / BFF / RedisReady / Hub-WS / gRPC stubs
+- [HybridCache](04-recursos-api/hybrid-cache.md) ⭐ **NOVO** - Tags, stampede, deep health
+- [OData no DataAPI](04-recursos-api/odata-dataapi.md) ⭐ **NOVO** - `$metadata` / `$batch` / `$expand` aninhado / `?q=`
 
 ---
 
@@ -83,6 +88,8 @@
 - [Snapshots](08-testes/snapshots.md) - Teste de snapshot JSON
 - [Projetos não-Dext](08-testes/projetos-nao-dext.md) - DUnit* no Explorer sem reescrever
 - [Test Explorer](08-testes/test-explorer.md) - Compilar a DLL, instalar, projetos DUnit e Google Test, cobertura só no Win64x
+- [Recursos cloud externos](08-testes/recursos-cloud-externos.md) ⭐ **NOVO** - MinIO / Azurite / LocalStack / role Lambda / SendGrid / Cosmos / Atlas
+- [Testcontainers-like](08-testes/test-containers.md) ⭐ **NOVO** - Runtime em memória + presets
 
 #### [9. Ferramenta CLI](09-cli/README.md)
 
@@ -98,6 +105,12 @@
 - [Background Services](10-avancado/background-services.md)
 - [Configuração](10-avancado/configuracao.md) - `IOptions<T>` (JSON, YAML)
 - [API Assíncrona](10-avancado/async-api.md) - `TAsyncTask`
+- [Async Parallel For / Retry / Timeout](10-avancado/async-parallel-for.md) ⭐ **NOVO** - DOP, jitter via Resilience, HardAbort
+- [Keyed DI](10-avancado/keyed-di.md) ⭐ **NOVO** - Chaves string e inteiro
+- [FastItoa](10-avancado/fast-itoa.md) ⭐ **NOVO** - Formatação SIMD de inteiros
+- [Distributed lock](10-avancado/distributed-lock.md) ⭐ **NOVO** - Lock + rate-limit em cluster
+- [Schema do Studio](10-avancado/studio-schema.md) ⭐ **NOVO** - `dext-schema.yaml` + mapper
+- [Stubs Tier 2](10-avancado/tier2-stubs.md) ⭐ **NOVO** - Audit, saga, notifier, SBOM
 - [Serialização e Globalização](10-avancado/serializacao-globalizacao.md) ⭐ **NOVO** - Lidar com locales e formatos JSON
 - [Pipeline de Resiliência (S32)](10-avancado/resiliencia.md) ⭐ **NOVO** - Tratamento de falhas estilo Polly (Retry, Circuit Breaker, Fallback, Timeout)
 - [Otimização com Delphi64RTL (Win64)](10-avancado/performance-delphi64rtl.md) ⭐ **NOVO** - Usando assembly otimizado e SIMD
@@ -108,12 +121,23 @@
 - [Navigator Framework](11-desktop-ui/navigator.md) - Navegação Push/Pop com middlewares
 - [Magic Binding](11-desktop-ui/magic-binding.md) - Binding declarativo de UI
 - [Padrões MVVM](11-desktop-ui/mvvm-patterns.md) - Guia de arquitetura
+- [UI DSL multi-renderer](11-desktop-ui/ui-dsl.md) - Árvores de widgets (memory, VCL, FMX/Skia/Web) + Navigator DSL
 
 #### [12. Networking (Dext.Net)](12-networking/rest-client.md) ⭐ NOVO
 
 - [Cliente REST](12-networking/rest-client.md) - Cliente HTTP Fluente
 - [Servidores TCP/UDP](12-networking/low-level-sockets.md) - Exposição e controle de sockets de baixo nível
 - [Cliente e Broker MQTT](12-networking/mqtt.md) - Roteamento de mensagens e protocolo MQTT v3.1.1
+- [Object Storage na nuvem (S53)](12-networking/cloud-object-storage.md) ⭐ **NOVO** - Storage S3-compatível (`IDextStorageProvider`)
+- [AddDextCloud](12-networking/add-dext-cloud.md) ⭐ **NOVO** - DI cloud unificado + `dext new cloud`
+- [Fila AMQP](12-networking/amqp.md) ⭐ **NOVO** - `TAmqpQueueProvider`
+- [Dext.Lambda (S80)](12-networking/lambda.md) ⭐ **NOVO** - Runtime custom AWS provided.al2023
+- [Azure Functions](12-networking/azure-functions.md) ⭐ **NOVO** - Custom handler + host Indy localhost
+- [Aspire AppHost](12-networking/aspire.md) ⭐ **NOVO** - Topologia distribuída local
+- [Dext.Mongo (S81)](12-networking/mongo.md) ⭐ **NOVO** - API documental + agg/bulk/índices
+- [Dext.Search (S82)](12-networking/search.md) ⭐ **NOVO** - FTS + DataAPI `?q=`
+- [AddDextAI](12-networking/add-dext-ai.md) ⭐ **NOVO** - Chat, SSE, bridge MCP, stubs RAG
+- [SIMD HTTP + IOCP chunked](12-networking/http-simd-chunked.md) ⭐ **NOVO** - Helpers UTF-8/header + decode TE
 
 #### [13. Assistentes de IA & MCP](13-ai-assistants/README.md) ⭐ NOVO
 

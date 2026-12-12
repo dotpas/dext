@@ -41,6 +41,11 @@ uses
   Dext.Configuration.Interfaces,
   Dext.Configuration.Json,
   Dext.Configuration.UserSecrets,
+  Dext.Configuration.SecretStore,
+  Dext.Secrets,
+  Dext.Secrets.Windows.CredentialManager,
+  Dext.Secrets.Windows.Dpapi,
+  Dext.Secrets.Extensions,
   Dext.Configuration.Yaml,
   Dext.Core.SmartTypes,
   Dext.DI.Attributes,
@@ -58,6 +63,10 @@ uses
   Dext.Logging.Async,
   Dext.Logging.Console,
   Dext.Logging.Extensions,
+  Dext.Logging.Observability.Hub,
+  Dext.Logging.Tracing.Attributes,
+  Dext.Logging.Tracing.Interceptor,
+  Dext.Logging.Tracing.DI,
   Dext.Logging.RingBuffer,
   Dext.Logging,
   Dext.Mapper,
@@ -143,6 +152,17 @@ type
   // Dext.Configuration.UserSecrets
   TUserSecretsConfigurationProvider = Dext.Configuration.UserSecrets.TUserSecretsConfigurationProvider;
   TUserSecretsConfigurationSource = Dext.Configuration.UserSecrets.TUserSecretsConfigurationSource;
+
+  // Dext.Configuration.SecretStore
+  TSecretStoreConfigurationProvider = Dext.Configuration.SecretStore.TSecretStoreConfigurationProvider;
+  TSecretStoreConfigurationSource = Dext.Configuration.SecretStore.TSecretStoreConfigurationSource;
+
+  // Dext.Secrets
+  EDextSecretStoreException = Dext.Secrets.EDextSecretStoreException;
+  IDextSecretStore = Dext.Secrets.IDextSecretStore;
+  TMemorySecretStore = Dext.Secrets.TMemorySecretStore;
+  TWindowsCredentialSecretStore = Dext.Secrets.Windows.CredentialManager.TWindowsCredentialSecretStore;
+  TDextDpapi = Dext.Secrets.Windows.Dpapi.TDextDpapi;
 
   // Dext.Configuration.Yaml
   TYamlConfigurationBuilder = Dext.Configuration.Yaml.TYamlConfigurationBuilder;
@@ -355,6 +375,16 @@ type
   // Dext.Logging.Extensions
   ILoggingBuilder = Dext.Logging.Extensions.ILoggingBuilder;
   TServiceCollectionLoggingExtensions = Dext.Logging.Extensions.TServiceCollectionLoggingExtensions;
+
+  // Dext.Logging.Observability.Hub (S78)
+  TObservabilityHubOptions = Dext.Logging.Observability.Hub.TObservabilityHubOptions;
+  TBufferedTelemetryEvent = Dext.Logging.Observability.Hub.TBufferedTelemetryEvent;
+  IObservabilityHubBuffer = Dext.Logging.Observability.Hub.IObservabilityHubBuffer;
+  TInProcessTelemetryBuffer = Dext.Logging.Observability.Hub.TInProcessTelemetryBuffer;
+
+  // Dext.Logging.Tracing.Attributes / Interceptor (S78)
+  TraceAttribute = Dext.Logging.Tracing.Attributes.TraceAttribute;
+  TTraceInterceptor = Dext.Logging.Tracing.Interceptor.TTraceInterceptor;
 
   // Dext.Mapper
   TMemberMapping = Dext.Mapper.TMemberMapping;

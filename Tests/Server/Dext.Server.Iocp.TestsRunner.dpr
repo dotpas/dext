@@ -9,7 +9,8 @@ uses
   Dext.Testing.Attributes,
   Dext.Testing.Fluent,
   Dext.Utils,
-  Dext.Server.Iocp.Tests in 'Dext.Server.Iocp.Tests.pas';
+  Dext.Server.Iocp.Tests in 'Dext.Server.Iocp.Tests.pas',
+  DextHttpSimdTests in 'DextHttpSimdTests.pas';
 
 begin
   SetConsoleCharSet;
@@ -18,7 +19,8 @@ begin
       .Verbose
       .RegisterFixtures([
         TDextIocpParserTests,
-        TDextIocpEngineTests
+        TDextIocpEngineTests,
+        TDextHttpSimdTests
       ]));
   except
     on error: Exception do

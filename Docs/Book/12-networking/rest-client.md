@@ -2,6 +2,16 @@
 
 The `Dext.Net` module provides a modern, fluent, and high-performance HTTP client for Delphi. It is built on top of the native `THttpClient` but adds robust connection pooling, automatic serialization, and a developer-friendly API inspired by modern frameworks like Refit and RestSharp.
 
+## Generate from OpenAPI
+
+For a typed call surface from an OpenAPI 3 JSON document, use the CLI MVP:
+
+```bash
+dext generate client -i openapi.json -o ApiClient.pas
+```
+
+The generated record wraps `TRestClient` / `Request` builders. Details: [CLI Commands](../09-cli/commands.md#generate-client-generate-client).
+
 ## Installation
 
 The REST Client is part of the `Dext.Net` package. Ensure your project references the following units:

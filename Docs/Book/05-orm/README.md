@@ -22,6 +22,8 @@ Dext.Entity is a full-featured ORM for Delphi with support for multiple database
 16. [Soft Delete](soft-delete.md)
 17. [Multi-Mapping](nested-mapping.md)
 18. [Batch Operations](batch-operations.md)
+19. [Transactional Outbox](transactional-outbox.md) — Same-TX events + relay + Idempotency-Key + Inbox
+20. [Pool, named filters, interceptors & AutoSeed](front4-pool-filters-seed.md) ⭐ **NEW** — Front 4 host wiring
 
 > 📦 **Examples**:
 >

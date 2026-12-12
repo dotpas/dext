@@ -19,7 +19,7 @@ Organized by module — Core, Web, ORM, Networking, Testing, and the rest of the
 2. [Collections](#2-collections) — lists, dictionaries, LINQ, SIMD, channels
 3. [Web Framework](#3-web-framework) — Minimal APIs, Controllers, middleware, DataAPI, HTTP/2, SSR
 4. [ORM & Entity](#4-orm--entity) — DbContext, queries, dialects, EntityDataSet
-5. [Networking](#5-networking) — REST client, Redis, TLS, sockets, MQTT, gRPC
+5. [Networking](#5-networking) — REST client, Redis, TLS, sockets, MQTT, gRPC, Search
 6. [Event Bus](#6-event-bus)
 7. [Testing & Quality](#7-testing--quality)
 8. [Template Engine](#8-template-engine)
@@ -54,13 +54,13 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **Property Handlers** — `TPropertyHandler` for optimized property access with getter/setter caching.
 
 ### 1.2 Dependency Injection (`Dext.DI.Core`, `Dext.DI.Interfaces`, `Dext.DI.Attributes`)
-- **TDextServices** — Fluent facade for service registration. Methods: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`.
+- **TDextServices** — Fluent facade for service registration. Methods: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`, `AddKeyedSingleton` / `AddKeyedScoped` / `AddKeyedTransient` / `GetRequiredKeyedService` (S89); constructor `[FromKeyedServices]`.
 - **Interface/Implementation Mapping** — Complete decoupling between definitions and concrete logic.
-- **TServiceCollection** — Internal repository of `TServiceDescriptor` with reverse search (LIFO) to allow registration overrides.
-- **TDextServiceProvider** — IoC container with hybrid storage: `FSingletonInstances` (ARC/Interfaces) + `FSingletonObjects` (Non-ARC/Manual Classes) + `FScopedInstances`/`FScopedObjects` for scoping.
+- **TDextServiceCollection** — Internal repository of `TServiceDescriptor` with reverse search (LIFO) to allow registration overrides.
+- **TDextServiceProvider** — IoC container with hybrid storage in four dictionaries: `FSingletons` and `FScopedInstances` (classes, released with `Free` by the provider) and `FSingletonInterfaces` and `FScopedInterfaces` (interfaces, released by reference counting). Class-based Transients are not stored: whoever resolves them frees them (changes with spec S78, decision D2).
 - **Lifecycles** — `Singleton` (global single instance), `Transient` (new instance per resolution), `Scoped` (single instance per DI scope via `CreateScope`).
 - **Scope Isolation** — `IServiceScope` with `TDextServiceScope` creating an isolated child provider. Scope destruction releases all scoped objects.
-- **Auto-Collections** — Automatic resolution of `IList<T>`, `IEnumerable<T>`, `IDictionary<K,V>` via `TActivator.IsListType`/`IsDictionaryType`.
+- **Auto-Collections** — `TActivator` creates an **empty** collection when a constructor asks for `IList<T>`, `IEnumerable<T>` or `IDictionary<K,V>` (via `IsListType`/`IsDictionaryType`). It does not resolve "all registered implementations"; that is planned in spec S78 (P2-02).
 - **DI Attributes** — `[Inject]` for property/field injection, `[ServiceConstructor]` for explicit constructor selection, overriding the Greedy strategy.
 
 ### 1.3 Object Activator (`Dext.Core.Activator`)
@@ -97,9 +97,10 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 ### 1.5 Configuration System (`Dext.Configuration.*`)
 - **TDextConfiguration (Fluent Builder)** — `.AddJsonFile(path)`, `.AddYamlFile(path)`, `.AddEnvironmentVariables(prefix)`, `.AddCommandLine(args, mappings)`, `.AddUserSecrets(secretsId)`, `.AddInMemoryCollection`.
 - **TConfigurationRoot** — Multi-provider aggregator with LIFO precedence (last registered wins). Implements `IConfiguration`.
-- **5-Layer Standard Precedence Pipeline** — (1) Base JSON/YAML $\rightarrow$ (2) Environment JSON/YAML $\rightarrow$ (3) User Secrets (Development only) $\rightarrow$ (4) OS Environment Variables $\rightarrow$ (5) Command-line Arguments (CLI).
+- **5-Layer Standard Precedence Pipeline** — (1) Base JSON/YAML $\rightarrow$ (2) Environment JSON/YAML $\rightarrow$ (3a) User Secrets JSON + (3b) Credential Manager secret store (Development only) $\rightarrow$ (4) OS Environment Variables $\rightarrow$ (5) Command-line Arguments (CLI).
 - **CommandLine Configuration Provider** (`Dext.Configuration.CommandLine`) — High-performance argument parsing supporting `--Key=Value`, `/Key=Value`, space-delimited `--Key Value`, double-underscore mapping (`--Key__SubKey=Value` $\rightarrow$ `Key:SubKey`), boolean flags, and custom switch aliases dictionary (`-p` $\rightarrow$ `Server:Port`).
 - **User Secrets Configuration Provider** (`Dext.Configuration.UserSecrets`) — Storage and isolation of development credentials outside git repository (`%APPDATA%\Dext\UserSecrets\<Id>\secrets.json` on Windows, `~/.dext/usersecrets/<Id>/secrets.json` on Linux/macOS).
+- **IDextSecretStore + Windows Credential Manager** (`Dext.Secrets`, S95) — Named secrets via CredWrite/CredRead (`DextSecret/<Scope>/<Key>`); optional DPAPI helper; `TSecretStoreConfigurationSource` on the S67 pipeline (CredMan overrides JSON User Secrets). Tests use `DextTestSecret/` only. IDE: Project Manager / Tools → Dext Secrets dialog (`Dext.Secrets.Design.Expert` in `Dext.EF.Design`).
 - **Hierarchical Keys** — Access via `:` separator (e.g., `Database:ConnectionString`). `GetSection(key)` returns sub-tree.
 - **Options Pattern** — `IOptions<T>` for typed binding of configuration sections to classes; optional validator callback on `Configure<T>`; **ValidateOnStart** (S68) eagerly resolves and validates during `TWebApplication.BuildServices` before the host listens (raises `EConfigurationException`).
 - **Section Validators** — `AddSectionValidator(section, validator)` for startup configuration validation.
@@ -111,17 +112,19 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **Lazy\<T\>** (`Dext.Types.Lazy`) — Thread-safe lazy initialization via `TCriticalSection` (double-checked locking). `ILazy` and `ILazy<T>` interfaces. `TLazy<T>` (factory-based) and `TValueLazy<T>` (pre-computed). Implicit operators: `T→Lazy<T>`, `Lazy<T>→T`, `TFunc<T>→Lazy<T>`. Ownership management: `AOwnsValue` parameter controls if the value is destroyed with the lazy wrapper.
 
 ### 1.7 Smart Types & Expression Trees (`Dext.Core.SmartTypes`, `Dext.Specifications.*`)
-- **TEntityType\<T\>** (`Dext.Entity.TypeSystem`) — Separate definition classes for queries. Allows separating data from metadata by working with pure POCOs, generating the same expression trees without embedding `Prop<T>` in the entity itself. Ideal for legacy systems or strict separation.
+- **TEntityType\<T\>** (`Dext.Entity.TypeSystem`) — Separate definition classes for queries. Allows separating data from metadata by working with pure POCOs, generating the same expression trees without embedding `Prop<T>` in the entity itself. Ideal for legacy systems or strict separation. Its typed property record, `TProp<T>`, has the comparisons, the arithmetic operators (`+`, `-`, `*`, `/`, `mod`, `div`), comparison between two properties and the same scalar functions as `Prop<T>`; a calculated value is a `TProp` that stands for the expression. The tree carries the property name: in memory the evaluator reads the property, and in SQL `TSQLColumnMapper<T>` translates it to the mapped column (fluent mapping, `[Column]`, `[ForeignKey]` or naming strategy). It also has `NotLike` and `Json(path)`. In joins, `TProp<T>` does not yet qualify the column with its table.
 - **Prop\<T\>** (`Dext.Core.SmartTypes`) — Generic record operating in **dual mode**: (1) **Runtime Mode** — stores value `T` normally, (2) **Query Mode** — generates expression trees (`IExpression` / AST) automatically via operator overloading. The central pillar of Dext's **LINQ-like fluent DSL**.
-- **BooleanExpression** — Hybrid record that can contain a literal `Boolean` OR an `IExpression` node (AST). Operators `and`, `or`, `not`, `xor` automatically generate `TLogicalExpression` nodes in query mode.
+- **BooleanExpression** — Hybrid record that can contain a literal `Boolean` OR an `IExpression` node (AST). Operators `and`, `or` generate `TLogicalExpression` nodes and `not` a `TUnaryExpression` in query mode; `xor` computes on plain values only (it raises in query mode).
 - **Type Aliases** — `StringType`, `IntType`, `Int64Type`, `BoolType`, `FloatType`, `CurrencyType`, `DateTimeType`, `DateType`, `TimeType` — semantic aliases for `Prop<T>` that make entities self-documenting.
-- **Full Operator Overloading** — `=`, `<>`, `>`, `>=`, `<`, `<=`, `+`, `-`, `*`, `/`, unary negation — all generate `TBinaryExpression` with `boEqual`, `boGreaterThan`, etc., in query mode.
-- **String Methods** — `Like`, `StartsWith`, `EndsWith`, `Contains` generate `TFunctionExpression` with the corresponding operation.
+- **Full Operator Overloading** — `=`, `<>`, `>`, `>=`, `<`, `<=`, `+`, `-`, `*`, `/`, `mod`, `div`, unary negation. In query mode the comparisons generate `TBinaryExpression` (`boEqual`, `boGreaterThan`, etc.) and the arithmetic operators generate `TArithmeticExpression` (`mod` is written as `MOD(a, b)` on Firebird, InterBase and Oracle); on plain values they compute.
+- **String Methods** — `Like`, `StartsWith`, `EndsWith`, `Contains` generate `TBinaryExpression` (`boLike`, `boStartsWith`, `boEndsWith`, `boContains`).
+- **Scalar Functions** — `ToUpper`, `ToLower`, `Trim`, `Len`, `Substring`, `Concat(value | Prop)`, `Replace(old, new)`; `Year`, `Month`, `Day`, `Hour`, `Minute`, `Date`, `AddDays(n)`; `Abs`, `Round(digits)` (half away from zero); `Coalesce<T>(default)`. They generate `TFunctionExpression`, written per dialect by `TSQLWhereGenerator` and computed in memory by `TExpressionEvaluator` (lists, `IsSatisfiedBy`, validation, `MockDbSet<T>`). Query mode only.
+- **In-Memory Evaluation** (`Dext.Specifications.Evaluator`) — `TExpressionEvaluator` resolves properties, literals, arithmetic and scalar functions; unwraps `Prop<T>` and `Nullable<T>` (no value = null); an aggregate, a subquery or a JSON path raises `ENotSupportedException`. Text is compared case-sensitively in `=`, `In`, `Like`, `NotLike`, `StartsWith`, `EndsWith` and `Contains`, the same as the value of `Prop<T>` in runtime mode; in the database the collation decides.
 - **Collection Methods** — `In(values)`, `NotIn(values)`, `Between(lower, upper)`, `IsNull`, `IsNotNull`.
-- **OrderBy** — `Prop.Asc` / `Prop.Desc` return `IOrderBy` for sorting composition.
-- **IPropInfo** — Ported metadata carrying the physical column name, injected by `TPrototype`.
+- **OrderBy** — `Prop.Asc` / `Prop.Desc` return `IOrderBy` for sorting composition. They work on a property of the prototype (`Prototype.Entity<T>`); called on the value of an entity they raise `ENotSupportedException`.
+- **IPropInfo** — Ported metadata carrying the physical column name, injected by `Prototype.Entity<T>` (Core factory by RTTI; `Dext.Entity.Prototype` registers the ORM factory with the mapped column and table). The `TPropertyExpression` node carries the column in `PropertyName`, for the SQL and the cache signature, and the property of the class in `MemberName`, which the in-memory evaluation reads: a column mapped with another name (`[Column]`) works on both sides.
 - **TQueryPredicate\<T\>** — `function(Arg: T): BooleanExpression` delegate used by the ORM as a query predicate.
-- **Expression Tree Nodes** (`Dext.Specifications.Types`) — `TPropertyExpression`, `TLiteralExpression`, `TConstantExpression`, `TBinaryExpression`, `TLogicalExpression`, `TUnaryExpression`, `TFunctionExpression`, `TFluentExpression`.
+- **Expression Tree Nodes** (`Dext.Specifications.Types`) — `TPropertyExpression`, `TLiteralExpression`, `TConstantExpression`, `TBinaryExpression`, `TLogicalExpression`, `TUnaryExpression`, `TArithmeticExpression`, `TFunctionExpression`, `TAggregateExpression`, `TSubqueryExpression`, `TJsonPropertyExpression`; `TFluentExpression` is the record that wraps a node.
 - **Nullable\<T\> Interop** — Implicit bidirectional conversion between `Prop<T>` and `Nullable<T>`.
 - **Variant Interop** — Implicit bidirectional conversion between `Prop<T>` and `Variant`.
 
@@ -136,12 +139,13 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **TSpan\<T\>** — Zero-allocation reference to a contiguous memory region. `Slice`, `ToArray`, `Clear`, `GetEnumerator` (for-in). Bounds checking on all accesses.
 - **TVector\<T\>** — Efficient, growable stack-allocated vectors for high-speed buffer management.
 - **TReadOnlySpan\<T\>** — Immutable version of `TSpan<T>`. Implicit operator `TSpan<T>→TReadOnlySpan<T>` and `TArray<T>→TReadOnlySpan<T>`.
-- **TByteSpan** — Specialized span for bytes. `Equals` via `TDextSimd.EqualsBytes` (SIMD-accelerated). `EqualsString` compares with UTF-8 without allocation. `IndexOf`, `ToString` (UTF-8→string), `ToBytes`. Optimized for JSON/REST parsers and network protocols.
+- **TByteSpan** — Specialized span for bytes. `Equals` via `TDextSimd.EqualsBytes` (SIMD-accelerated). `EqualsString` compares with UTF-8 without allocation. `IndexOf`, `ToString` (UTF-8→string), `ToBytes`. `TryWriteInt64` / `TryWriteUInt64` (S29 FastItoa, zero-alloc). Optimized for JSON/REST parsers and network protocols.
+- **FastItoa (S29)** (`Dext.Core.FastItoa`) — Base-100 digit-pair writers into caller buffers; used by ValueConverters and `TByteSpan`.
 - **ILifetime\<T\>** (`Dext.Core.Memory`) — ARC wrapper for Non-ARC object lifecycle management. `TLifetime<T>` encapsulates an object and automatically releases it when the interface goes out of scope.
 - **IDeferred / TDeferredAction** (`Dext.Core.Memory`) — Defer pattern (Go-inspired). Action executed automatically in the destructor when the interface goes out of scope. Useful for temporary resource cleanup.
 
 ### 1.10 Threading & Async (`Dext.Threading.*`)
-- **TAsyncTask** — Fluent Async/Await implementation for asynchronous operations.
+- **TAsyncTask** — Fluent Async/Await implementation for asynchronous operations. `WhenAll` / `WhenAny` (S88) compose `ITask` sets (empty set completes immediately); `WhenAll<T>` aggregates parallel `TFunc<T>` results into `TArray<T>`.
 - **Work-Stealing Scheduler** — Efficient task distribution across CPU cores for maximum parallel performance.
 - **ICancellationToken** — Cooperative cancellation with `WaitForCancellation(timeout)` and `IsCancellationRequested`. Integrated with Event Bus Lifecycle and Background Services.
 - **Windows Processor Groups** — Native support for Windows machines with >64 logical cores. Automatically detects multiple processor groups and binds worker threads using `SetThreadGroupAffinity` to scale and balance workloads.
@@ -229,6 +233,7 @@ High-performance collections in `Sources\Core`. Binary Code Folding (`TRawList`)
   - `EqualsBytes` — Byte array comparison via **AVX2** (32 bytes/cycle), **SSE2** (16 bytes/cycle), or Pascal fallback.
   - `IndexOfByte` — Linear search accelerated via vector instructions.
   - `FillByte` / `MoveMem` — Optimized memory fill and copy.
+  - `FormatInt64Batch` (S29) — Batch Int64→decimal UTF-8 AVX2 4-wide / NEON 2-wide unrolled FastItoa (digit-packing SIMD reserved).
 - **Runtime Detection** — CPUID detection at startup. Automatic selection of the best available path.
 
 ### 2.7 Comparers & Algorithms (`Dext.Collections.Comparers`, `Dext.Collections.Algorithms`)
@@ -241,7 +246,7 @@ High-performance collections in `Sources\Core`. Binary Code Folding (`TRawList`)
 
 ### 3.1 Bootstrapping & Minimal API
 - **TWebApplication** — Fluent facade for initialization: automatically loads `appsettings.json`, `appsettings.yaml`, Environment Variables, registers services, and builds the pipeline in a single chain.
-- **Minimal API** — Direct handler registration via delegates without controllers (`app.MapGet`, `app.MapPost`, `app.MapQuery`).
+- **Minimal API** — Direct handler registration via delegates without controllers (`app.MapGet`, `app.MapPost`, `app.MapPut`, `app.MapPatch`, `app.MapDelete`, `app.MapQuery`; any other verb through `app.MapEndpoint`).
 - **FastPath** (`app.MapFast`) — High-throughput route handler bypassing DI Scope creation and RTTI activation for minimal latency and maximum RPS.
 - **Data API Direct UTF-8 Streaming** (`Db.UseSql`) — Execution of native SQL queries with direct UTF-8 serialization and socket stream writing (`Res.GetOutputStream`) without intermediate `TJsonObject` heap allocations.
 - **HTTP QUERY Mapping** — Safe, idempotent data retrieval endpoints utilizing structured request bodies.
@@ -264,7 +269,9 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
   - **DeveloperExceptionPage (`TDeveloperExceptionPageMiddleware`)** — Rich exception page and stack trace viewer for development mode.
   - **CORS (`TCorsMiddleware`)** — Strict CORS preflight checking (`OPTIONS` with `Origin` and `Access-Control-Request-Method`), allowlist validation for Origin, Method, and Headers returning `403 Forbidden` on invalid preflights, startup fail-fast against `AllowAnyOrigin + AllowCredentials`, and clean `Vary: Origin` header merging.
   - **Rate Limiting (`TRateLimitMiddleware`)** — Traffic control emitting standard **RFC 9333** headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`) on both allowed and HTTP 429 rejected requests.
+  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Path/host routing to an upstream base URL, pluggable `IGatewayUpstream` (HTTP + memory), per-route FixedWindow limits, `X-Trace-Id` propagate-or-create, edge JWT via `RequireJwt`, fluent `App.UseGateway` / `TGatewayBuilder`.
   - **Response Caching (`TResponseCacheMiddleware`)** — Server-side HTTP response caching with strict protection against caching authenticated requests (`Authorization`, session/auth cookies), rejection of responses with `Set-Cookie` or `private`/`no-store`/`no-cache` directives, and automatic reconstruction of `Cache-Control: public, max-age=N` headers on cache HITs.
+  - **Idempotency-Key (`TIdempotencyMiddleware`, S85)** — Replays the first successful 2xx response for duplicate POST/PUT/PATCH when the client sends `Idempotency-Key` (memory or Redis via `ICacheStore`). Fluent `App.UseIdempotency` / `TIdempotencyBuilder`.
   - **Compression (`TCompressionMiddleware`)** — Response compression via GZip.
   - **Security Headers (`TSecurityHeadersMiddleware`)** — Injection of HSTS, `X-Content-Type-Options`, `X-Frame-Options`, and `X-XSS-Protection`.
   - **Feature Flags (`Dext.FeatureFlags`)** — `IFeatureManager` / `TFeatureManager` reads `FeatureManagement:*` live from configuration; host enables JSON/YAML **ReloadOnChange**; `TFeatureConfiguration.Reload` forces `IConfigurationRoot.Reload` (S68). Boolean flags, `TPercentageFilter` (deterministic rollout per user/tenant key), `TTimeWindowFilter` (ISO-8601 window), custom `IFeatureFilter`, and `[FeatureGate('FeatureName')]`.
@@ -340,6 +347,8 @@ Dext features a native, high-performance security and identity engine based on i
   - **Cross-Platform I/O**: Runs over raw sockets with **`epoll` on Linux** and `WSAPoll` / `IOCP` on Windows.
 - **Delphi Hub Client (SignalR-compatible)** — Native, high-performance Delphi client library (`Dext.Web.Hubs.Client`) supporting WebSocket and SSE transports, automated negotiate/handshake protocols, ping heartbeats, and thread-safe callbacks with optional main UI thread marshaling.
 - **Caching** — In-Memory caching engine, and native Redis cache engine (`TRedisCacheStore`). Generates unique cache keys for HTTP QUERY requests by computing a `THashSHA1` hash of the query request body stream. Support for native response cache registration via `.UseRedisCache` in `TAppBuilder`. **Health Checks** with probes `/health`, `/health/live` (liveness), and `/health/ready` (readiness) via `THealthCheckMiddleware` / `THealthCheckOptions` (S68).
+- **HybridCache (S87)** — `IHybridCache` / `THybridCache`: L1 memory + optional L2 (`ICacheStore`/Redis), `GetOrCreate` with stampede lock, L2→L1 promotion, `AddHybridCache` DI.
+- **Deep health (S87)** — `THealthCheckResult.Degraded`, built-in `TProcessHealthCheck` and `TCacheHealthCheck` (HybridCache canary).
 
 ### 3.9 API Documentation & Scaffolding
 - **OpenAPI / Swagger** — Automatic specification generation.
@@ -366,6 +375,7 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 #### Dynamic Specification Mapping (QueryString Filters)
 - **11 Operators** automatically parsed from URL: `_eq`, `_neq`, `_gt`, `_gte`, `_lt`, `_lte`, `_cont` (LIKE %x%), `_sw` (LIKE x%), `_ew` (LIKE %x), `_in` (IN), `_null` (IS NULL).
 - **Pagination** — `?_limit=20&_offset=40` with **MaxPageSize** cap (default 100; fluent `.MaxPageSize(N)`, `0` disables) — S68.
+- **OData query options (S84)** — `$filter` (incl. `contains`/`startswith`/`endswith`), `$top`/`$skip`/`$orderby`/`$select`/`$expand`, `$count=true` → `@odata.count` wrapper.
 - **Sorting** — `?_orderby=price desc,name asc`.
 - **Name Resolution** — `ResolvePropertyName` via `TReflection.GetMetadata().GetHandlerBySnakeCase` to convert URL snake_case to Delphi property PascalCase.
 - Each filter generates an `IExpression` via `TStringExpressionParser.Parse` and is injected into the `ISpecification` — the same AST used by Smart Properties.
@@ -430,6 +440,7 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 - **TDbContext** — Unit of Work with automatic **Change Tracking** (states: Added, Modified, Deleted, Unchanged). **Identity Map** for instance uniqueness by primary key.
 - **DbSet\<T\>** — Generic repository. Operations: `Add`, `Update`, `Remove`, `Find`, `FirstOrDefault`, `Where`, `Include`, `ToList`.
 - **SaveChanges** — Persists all tracked changes in a transaction.
+- **Transactional Outbox (S85)** — `TOutbox.Enqueue` writes `TOutboxMessage` in the same `SaveChanges` transaction; `TOutboxInterceptor` pulses relays; `TOutbox.ProcessPending` / `TOutboxRelayService` publish via `IOutboxPublisher` (default DiagnosticSource). Statuses: Pending → Published / Failed.
 - **Fluent Connection Setup & Pooling Auto-Detection** — Connection builders (`UsePostgreSQL`, `UseFirebird`, etc.) support automatic parameter extraction and synchronization with property setters, resolving empty-options/pooling bugs.
 - **ConnectionDefName Support (FireDAC)** — Direct support for FireDAC connection definition names (`UseConnectionDef`). Automatically queries `FDManager.ConnectionDefs` to resolve the database dialect, driver ID, and pooling configuration dynamically.
 - **Shadow Properties Support** — Declares columns (like `TenantId`, `CreatedAt`, `IsDeleted`) in database mappings that are tracked and saved without needing to be exposed as physical fields in class declarations.
@@ -456,6 +467,7 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 
 ### 4.5 Migrations System
 - Automated Code-First evolution with chronological database model snapshots.
+- **Composite Foreign Keys (S90)** — `TTableBuilder.ForeignKey` / `TSchemaBuilder.AddForeignKey` accept column arrays; fluent `.OnDelete` / `.OnUpdate` on the last FK; migration codegen emits the array overload plus cascade clauses; dialect SQL lists every local and referenced column.
 
 ### 4.6 Dialect Support (Polyglot)
 - PostgreSQL, SQL Server, MySQL, SQLite, Oracle, Firebird, InterBase.
@@ -540,6 +552,20 @@ Exposes delta-tracking mechanisms and transport decompression.
 
 ## 5. Networking
 
+### 5.0 Dext.Mongo Document API (S81)
+- **`IMongoClient` / `IMongoDatabase` / `IMongoCollection`** — Document-oriented CRUD: `InsertOne`, `Find`, `FindOne`, `UpdateOne`, `DeleteOne`/`DeleteMany`, `CountDocuments`.
+- **Atlas URI** — `TMongoConnectionString` parses `mongodb://` and `mongodb+srv://`.
+- **POCO mapping** — `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` via `TMongoMapper` / `TMongoCollectionOf<T>`.
+- **`TMemoryMongoStore`** — In-memory `IMongoDocumentStore` for tests/local; pluggable for future wire transport.
+- **DI** — `TMongoServiceExtensions.AddMongo`.
+- **Telemetry** — `Mongo.InsertOne` / `Mongo.Find` spans with `db.system=mongodb`.
+
+### 5.0.1 AddDextCloud (Front 2 §7)
+- **`AddDextCloud`** — Unified DI for storage / queue / email / document DB (`memory`, `minio`, `aws`, `azure` profiles).
+- **`IDextCloud`** — Facade over registered providers.
+- **Memory doubles** — `TMemoryStorageProvider` / Queue / Email / DocumentDb for local/unit paths.
+- **`dext new cloud`** — Project template with `/cloud/ping`.
+
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
 - **Fluent REST Request Factory** — Grouping pattern using `Client.Request.Get('/path')` to isolate request building, avoiding root-level client scope bloat and return type limitations (Issue #119).
@@ -588,6 +614,13 @@ Dext features a native, high-performance Redis client library supporting RESP2/R
 
 ### 5.3.4 RedisJSON & Dext.Json Integration
 - **RedisJSON Module Support** — Native integration with the `Dext.Json` serialization engine to store and retrieve structured Delphi objects directly as JSON values.
+
+### 5.3.5 Unified Search (S82) (`Dext.Search`)
+- **`IDextSearch` / `IDextSearchIndex`** — Index / Remove / Rebuild / Search with Top/Skip.
+- **`TMemorySearchEngine`** — Mandatory in-memory FTS fallback (AND tokenization); `AddDextSearch(spAuto|spMemory)`.
+- **`TSqliteFts5SearchEngine`** — Local SQLite FTS5 sidecar (FireDAC); `AddDextSearchSqlite` / `spSqliteFts5`.
+- **`TDextSearchText`** — Shared tokenize / FTS5 MATCH / snippet helpers.
+- **`[Searchable]` / `[SearchField]`** — Attributes for upcoming entity-driven indexing (`spSqliteFts5` / dialect providers deferred).
 
 ### 5.4 Native TLS/SSL (`Dext.Net.Security`)
 - **Unified TLS Abstraction** — `IDextTLSEngine`, `IDextTLSContextProvider`, and `IDextTLSStream` definitions for decoupled transport security.
@@ -830,6 +863,12 @@ Dext is continuously validated by a massive testing infrastructure to ensure int
 
 ## 12. Desktop UI & Design-Time
 
+### 12.0 Multi-Renderer UI DSL (S86)
+- **Widget tree** — `TUiWidget` Column/Row/Text/Button/TextField/List with `FindByClickId` / `FindByKey`.
+- **Renderers** — `TMemoryUiRenderer` (headless/tests) + `TVclUiRenderer` behind `DEXT_UI_VCL` (`Dext.UI.Core`).
+- **DI** — `TDextUiServiceExtensions.AddDextUI` with `UseMemory` / `UseVcl`.
+- **Boundary** — FMX/Skia/Web not linked by `Dext.UI.Core`; deferred to later packages/defines.
+
 ### 12.1 Navigator Framework (Flutter-style)
 - **ISimpleNavigator** — Push/Pop/Replace/PopUntil navigation with `TValue` data passing.
 - **3 Adapters** — `TCustomContainerAdapter` (embed frames in panel), `TPageControlAdapter` (tabs), `TMDIAdapter` (child windows).
@@ -849,13 +888,13 @@ Dext is continuously validated by a massive testing infrastructure to ensure int
 - **Validation Integration** — `FViewModel.Validate` with errors automatically reflected in the UI via binding.
 
 ### 12.4 Infrastructure
-- **Interception Engine** — Proxy engine for method interception, base for Mocks and AOP (Aspect-Oriented Programming) features.
+- **Interception Engine** (`Dext.Interception`) — Proxy engine for method interception, the base for Mocks and an application-level AOP feature **for interfaces**: `TProxy.CreateInterface<T>` and `CreateInterfaceWithTarget<T>` with an `IInterceptor` chain (the interface needs `{$M+}`). The class proxy (`TClassProxy`) is internal to Mocks. Known limits (`var`/`out` arguments, bridge to the container) and the fix plan: spec S78, item P1-11.
 - **Design-Time Experts** — IDE Grid Data Preview and specialized metadata property editors.
 
 ### 12.5 Design-Time Scaffolding Experts (`Dext.EF.Design.Scaffolding`)
 - **TSelectionEditor Integration** — Non-invasive context menu integration for `TFDConnection` and `TDataSet` (FireDAC and Generic). Dext menus coexist with native IDE menus.
 - **TTableSelectionForm** — Advanced selection UI with real-time filtering, "Select All/None" shortcuts, and live table/selection counters.
-- **Live Scaffolding Preview** — High-fidelity preview window with real-time code generation, statistics (Entities/Metadata/Lines), and style switching (POCO vs. Smart).
+- **Live Scaffolding Preview** — High-fidelity preview window with real-time code generation, statistics (Entities/Metadata/Lines), and style switching (POCO vs. Smart). In the POCO style with metadata, the generated `TEntityType<T>` class declares `class var Field: TProp<Type>`, with the type of each property, and frees the `TPropertyInfo` objects in the class destructor.
 - **Smart PascalCase Engine** — Acronym-aware naming logic (`EmployeeID` → `EmployeeId`, `ReportsTo` preserved) with support for `snake_case` and `ALL_CAPS` normalization.
 - **Enhanced Meta-Inference** — Precise AutoInc detection via RTTI and `ftAutoInc`, ensuring 1:1 parity with database schema.
 - **IOTA Automation** — Seamless creation of new units in memory and automatic association with the active Delphi project.
@@ -878,6 +917,16 @@ Dext is continuously validated by a massive testing infrastructure to ensure int
 ---
 
 ## 14. Observability
+
+### 14.0 Observability Hub (S78)
+- **One-liner** — `App.Builder.UseDextObservability` (DEBUG on by default; no-op when `Enabled=False`).
+- **In-process ring** — `TInProcessTelemetryBuffer` / `IObservabilityHubBuffer` in `Dext.Logging.Observability.Hub`.
+- **In-app UI** — `GET /_dext/dashboard` with live stream, time-relative Trace Gantt, structured Object Inspector (Copy as cURL / SQL / JSON).
+- **Shared assets** — `Sources/Dashboard/shared/observability-hub.{css,js}` embedded via `HubAssets`; served at `/_dext/assets/...`.
+- **Copy helpers** — `TObservabilityCopy` (Sidecar field aliases) for in-process clipboard text.
+- **Poll API** — `GET /_dext/api/events?since=N`, `POST /_dext/api/clear`.
+- **Cost** — Producers stay gated on `TDiagnosticSource.IsActive`; hub off ⇒ no observer subscribed.
+- **`[Trace]` / DI** — `TraceAttribute`, `TTraceInterceptor`, `AddTracedSingleton/Scoped/Transient`; error spans attach `data.stack` via `TStackTrace`.
 
 - **TDiagnosticSource (S03)** — Centralized event publisher based on JSON payloads, ensuring decoupling between producers (ORM, Web) and consumers. Observers intercept HTTP request lifecycle and SQL execution without coupling monitoring to business logic.
 - **Activity Tracking** — CorrelationId / activity tracking for debugging complex and distributed flows.
@@ -920,6 +969,13 @@ The framework embeds a premium, high-performance, asynchronous observability sui
 ---
 
 ## 16. MCP Server
+
+### 16.0 AddDextAI (S79)
+- **`AddDextAI`** — DI registration from `provider:model` (`openai`, `anthropic`, `ollama`) or `TAgentConfig` / injected `ILLMProvider`.
+- **`IDextAIChat`** — Chat façade over `TAgentRunner` with `ChatStream` token callback.
+- **`MapAIChat`** — `POST /ai/chat` JSON helper (`message` → `answer`).
+- **`MapAIChatStream`** — `POST /ai/chat/stream` SSE (`token` / `done` / `error`).
+- **`dext new ai-agent`** — project template (also `web` / `console`); Ollama default, no cloud account for unit path.
 
 The framework provides a native, zero-dependency implementation of the **MCP 2025-03-26** specification, enabling Dext applications to expose tools, resources, and prompts to AI agents (like Claude Desktop and Claude Code).
 

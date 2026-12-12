@@ -11,11 +11,33 @@ Flutter-inspired navigation and declarative binding for VCL desktop applications
 
 ```pascal
 uses
-  Dext.UI;          // TSimpleNavigator, INavigator, TBindingEngine
+  Dext.UI;          // Navigator, MVU aliases, S86 widget DSL
   Dext.UI.Binding;  // TBindingEngine, binding attribute types
 ```
 
 > 📦 Example: `Desktop.MVVM.CustomerCRUD`
+
+---
+
+## Multi-Renderer UI DSL (S86)
+
+```pascal
+Root := TUiWidget.Column([
+  TUiWidget.Text('Hello'),
+  TUiWidget.List(['A', 'B']),
+  TUiWidget.Button('Save', 'save')
+]);
+try
+  TMemoryUiRenderer.Create.Mount(nil, Root);           // tests / headless
+  // TVclUiRenderer.Create.Mount(HostPanel, Root);     // VCL (DEXT_UI_VCL)
+finally
+  Root.Free;
+end;
+
+TDextUiServiceExtensions.AddDextUI(Services, TDextUiOptions.Default.UseVcl);
+```
+
+`Dext.UI.Core` defines `DEXT_UI_VCL`. Do not pull FMX/Skia into apps that only need VCL. Book: `11-desktop-ui/ui-dsl.md`.
 
 ---
 

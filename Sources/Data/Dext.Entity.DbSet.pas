@@ -197,6 +197,7 @@ type
     FHydrationPlans: IDictionary<string, THydrationPlan>;
     FIdentityMap: IDictionary<string, T>;
     FIgnoreQueryFilters: Boolean; // Filters control
+    FIgnoredFilterNames: TArray<string>;
     FMap: TEntityMap;
     FOnlyDeleted: Boolean;
     FOrphans: IList<T>; // Stores detached objects until DbSet is destroyed
@@ -288,6 +289,7 @@ type
     procedure Remove(const AEntity: TObject); overload;
     function ListObjects(const AExpression: IExpression): IList<TObject>; overload;
     function ListObjects(const ASpec: ISpecification): IList<TObject>; overload;
+    function CountObjects(const ASpec: ISpecification): Integer;
     procedure PersistAdd(const AEntity: TObject);
     procedure PersistAddRange(const AEntities: TArray<TObject>);
     procedure PersistUpdate(const AEntity: TObject);
@@ -395,11 +397,15 @@ type
     /// </summary>
     function AsNoTracking: TFluentQuery<T>;
 
-    // Soft Delete Control
+    // Soft Delete / Query Filter Control
     /// <summary>
-    ///   Ignores global filters (e.g. Soft Delete) in the current query.
+    ///   Ignores all global filters (e.g. Soft Delete) in the current query.
     /// </summary>
-    function IgnoreQueryFilters: IDbSet<T>;
+    function IgnoreQueryFilters: IDbSet<T>; overload;
+    /// <summary>
+    ///   Ignores only the named global filters; unnamed and other named filters stay active.
+    /// </summary>
+    function IgnoreQueryFilters(const AFilterNames: TArray<string>): IDbSet<T>; overload;
     /// <summary>
     ///   Filters only records that suffered logical deletion (Soft Delete).
     /// </summary>
@@ -1202,6 +1208,7 @@ begin
   Result := TSqlGenerator<T>.Create(FContext, FMap, FContext.GetTenantProvider);
   Result.NamingStrategy := FContext.NamingStrategy;
   Result.IgnoreQueryFilters := FIgnoreQueryFilters;
+  Result.IgnoredFilterNames := FIgnoredFilterNames;
   Result.OnlyDeleted := FOnlyDeleted;
   
   if (FContext.GetTenantProvider <> nil) and (FContext.GetTenantProvider.Tenant <> nil) then
@@ -3428,6 +3435,39 @@ begin
     Result.Add(TObject(Items[i]));
 end;
 
+function TDbSet<T>.CountObjects(const ASpec: Dext.Specifications.Interfaces.ISpecification): Integer;
+var
+  TypedSpec: ISpecification<T>;
+  CountSpec: ISpecification<T>;
+  Order: IOrderBy;
+  Incl: string;
+begin
+  if ASpec = nil then
+    Exit(Count(TSpecification<T>.Create));
+
+  if Supports(ASpec, ISpecification<T>, TypedSpec) then
+  begin
+    // Count ignores paging — clone filters without Take/Skip.
+    CountSpec := TSpecification<T>.Create;
+    if TypedSpec.Expression <> nil then
+      CountSpec.Where(TypedSpec.Expression);
+    for Order in TypedSpec.GetOrderBy do
+      CountSpec.OrderBy(Order);
+    for Incl in TypedSpec.GetIncludes do
+      CountSpec.Include(Incl);
+    Exit(Count(CountSpec));
+  end;
+
+  CountSpec := TSpecification<T>.Create;
+  if ASpec.Expression <> nil then
+    CountSpec.Where(ASpec.Expression);
+  for Order in ASpec.GetOrderBy do
+    CountSpec.OrderBy(Order);
+  for Incl in ASpec.GetIncludes do
+    CountSpec.Include(Incl);
+  Result := Count(CountSpec);
+end;
+
 function TDbSet<T>.ListObjects(const ASpec: Dext.Specifications.Interfaces.ISpecification): IList<TObject>;
 var
   i: Integer;
@@ -4897,9 +4937,17 @@ begin
     Result := nil;
 end;
 
+function TDbSet<T>.IgnoreQueryFilters(const AFilterNames: TArray<string>): IDbSet<T>;
+begin
+  FIgnoreQueryFilters := False;
+  FIgnoredFilterNames := Copy(AFilterNames);
+  Result := Self;
+end;
+
 function TDbSet<T>.IgnoreQueryFilters: IDbSet<T>;
 begin
   FIgnoreQueryFilters := True;
+  SetLength(FIgnoredFilterNames, 0);
   Result := Self;
 end;
 
@@ -4912,6 +4960,7 @@ end;
 procedure TDbSet<T>.ResetQueryFlags;
 begin
   FIgnoreQueryFilters := False;
+  SetLength(FIgnoredFilterNames, 0);
   FOnlyDeleted := False;
 end;
 

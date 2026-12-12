@@ -57,7 +57,9 @@ type
 implementation
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  System.Rtti,
+  Dext.Web.ServiceScope;
 
 { TServiceScopeMiddleware }
 
@@ -79,10 +81,15 @@ begin
   try
     // Update context to use scoped provider
     AContext.Services := Scope.ServiceProvider;
+    // Expose scope for handlers (THttpContextServiceScope)
+    if AContext.Items <> nil then
+      AContext.Items.AddOrSetValue(DextServiceScopeItemKey, TValue.From<IInterface>(Scope));
     
     // Continue pipeline with scoped services
     ANext(AContext);
   finally
+    if AContext.Items <> nil then
+      AContext.Items.Remove(DextServiceScopeItemKey);
     // Restore original provider (though context is typically disposed after request)
     AContext.Services := OriginalServices;
     // Scope will be automatically disposed here (interface reference count)

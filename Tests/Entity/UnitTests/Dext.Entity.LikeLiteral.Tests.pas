@@ -78,6 +78,8 @@ type
     [Test]
     procedure Test_Evaluator_StartsWith_Is_Literal;
     [Test]
+    procedure Test_Evaluator_Text_Is_Case_Sensitive;
+    [Test]
     procedure Test_Evaluator_Like_Matches_Underscore;
     [Test]
     procedure Test_SmartTypes_Runtime_Agrees_With_SQL;
@@ -288,8 +290,43 @@ begin
     Should(TExpressionEvaluator.Evaluate(CodeProp.StartsWith('A_1'), Code)).BeTrue;
     Code.Code := 'MaCe';
     Should(TExpressionEvaluator.Evaluate(CodeProp.StartsWith('Ce'), Code)).BeFalse;
-    Should(TExpressionEvaluator.Evaluate(CodeProp.EndsWith('ce'), Code)).BeTrue;
-    Should(TExpressionEvaluator.Evaluate(CodeProp.Contains('ac'), Code)).BeTrue;
+    Should(TExpressionEvaluator.Evaluate(CodeProp.EndsWith('Ce'), Code)).BeTrue;
+    Should(TExpressionEvaluator.Evaluate(CodeProp.Contains('aC'), Code)).BeTrue;
+  finally
+    Code.Free;
+  end;
+end;
+
+procedure TLikeLiteralMemoryTests.Test_Evaluator_Text_Is_Case_Sensitive;
+var
+  Code: TLikeCode;
+  S: Prop<string>;
+begin
+  // One rule in memory: the tree evaluated by TExpressionEvaluator answers
+  // what the runtime value of Prop<T> answers, and both tell upper from lower
+  // case, as the equality does. In the database the collation decides.
+  Code := TLikeCode.Create;
+  try
+    Code.Code := 'MaCe';
+    S := 'MaCe';
+    Should(TExpressionEvaluator.Evaluate(CodeProp.StartsWith('ma'), Code)).BeFalse;
+    Should(Boolean(S.StartsWith('ma'))).BeFalse;
+    Should(TExpressionEvaluator.Evaluate(CodeProp.StartsWith('Ma'), Code)).BeTrue;
+    Should(Boolean(S.StartsWith('Ma'))).BeTrue;
+
+    Should(TExpressionEvaluator.Evaluate(CodeProp.EndsWith('ce'), Code)).BeFalse;
+    Should(Boolean(S.EndsWith('ce'))).BeFalse;
+
+    Should(TExpressionEvaluator.Evaluate(CodeProp.Contains('ac'), Code)).BeFalse;
+    Should(Boolean(S.Contains('ac'))).BeFalse;
+
+    Should(TExpressionEvaluator.Evaluate(CodeProp.Like('ma%'), Code)).BeFalse;
+    Should(Boolean(S.Like('ma%'))).BeFalse;
+    Should(TExpressionEvaluator.Evaluate(CodeProp.Like('Ma%'), Code)).BeTrue;
+    Should(Boolean(S.Like('Ma%'))).BeTrue;
+
+    Should(TExpressionEvaluator.Evaluate(CodeProp.NotLike('ma%'), Code)).BeTrue;
+    Should(TExpressionEvaluator.Evaluate(CodeProp = 'mace', Code)).BeFalse;
   finally
     Code.Free;
   end;

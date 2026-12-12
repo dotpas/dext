@@ -100,16 +100,17 @@ Evolução da `Fluent Tasks API` para suportar cenários complexos de orquestra�
 - [x] **Unsynchronized Callbacks**: Opção para executar callbacks em thread de background (evitar gargalo na Main Thread).
 - [ ] **Testing Scheduler**: Implementação de `DefaultScheduler` para permitir testes unitários determinísticos (síncronos) de código assíncrono.
   - *API*: `.OnCompleteAsync(proc)`, `.OnExceptionAsync(proc)`
-- [ ] **Composition Patterns (Fork/Join)**:
+- [x] **Composition Patterns (Fork/Join)** ([S88](../Specs/S88-Async-WhenAll-WhenAny.md)):
   - `WhenAll(Tasks)`: Aguardar múltiplas tasks finalizarem (Scatter-Gather).
   - `WhenAny(Tasks)`: Retornar assim que a primeira task finalizar (Redundancy/Race).
+  - Typed aggregation / cancellation fan-out still deferred.
 - [ ] **Parallel Data Processing**:
   - Integração com loops paralelos fluentes.
   - *Exemplo*: `TAsyncTask.For(0, 1000).Process(procedure(I) ...).Start`
 - [ ] **Resilience Patterns**:
-  - **Retry**: `.Retry(Count, Delay)` para falhas transientes.
+  - **Retry** ([S91](../Specs/S91-Async-Retry.md)): `.Retry(Count, Delay)` para falhas transientes — done (backoff/predicate deferred to S32).
   - **Circuit Breaker**: Proteger recursos externos de sobrecarga.
-  - **Timeout**: `Timeout(500ms)` forçando cancelamento se exceder o tempo.
+  - **Timeout** ([S92](../Specs/S92-Async-Timeout.md)): `Timeout(500ms)` forçando cancelamento se exceder o tempo — done.
 - [ ] **Progress Reporting**:
   - Suporte a `IProgress<T>` para notificar progresso granular sem acoplar com UI.
 - [ ] **Telemetry Hooks**:
@@ -138,8 +139,9 @@ Evolução da `Fluent Tasks API` para suportar cenários complexos de orquestra�
 - [x] Coverage gutter re-enabled with OTA lifetime management.
 - [x] Suite-total history in Explorer (`suite_history.json`, S75 F-10).
 - [x] Tagged console log + RichEdit color polish.
-- [ ] Coverage **visual** polish for demos / daily use.
-- [ ] Further Passive View migration of remaining DockableForm paths.
+- [x] Coverage **visual** polish (compact % block bar) — local-wave #11; richer owner-draw optional.
+- [ ] Further Passive View migration of remaining DockableForm paths (Presenter still unwired).
+- [x] Console All/Errors/Analytics filters; AST discovery unit tests; `DEXT_LLVM_BIN` (local-wave #11).
 - [x] Non-Dext / legacy demo sample (`Tests/Samples/Cap18b.LegacyDUnitX`).
 
 ### 3. Sidecar (essentials in parallel)
@@ -172,10 +174,16 @@ Facilitar o setup do ambiente e seleção de módulos.
 - [ ] **Modularity Web UI**: Gerador de projetos onde o dev seleciona os bancos e middlewares desejados.
 - [ ] **Library Path Manager**: Ferramenta CLI para configurar caminhos do Delphi automaticamente.
 - [ ] **Modern CLI Argument Parser**: Criar uma classe robusta para parsing de argumentos de linha de comando (CLI), inspirada nos padrões do .NET (`System.CommandLine` / `CommandLineParser`). O atual `FindCmdLineSwitch` da RTL é limitado.
+- [x] **`dext generate client`** (OpenAPI → Delphi RestClient) — MVP local-wave #12a; typed responses / auth / YAML later.
 
 ## 📚 Documentation Generator (dext doc)
 
 Ferramenta para geração de sites estáticos de documentação a partir do código fonte (AST).
+
+- [x] **XMLDoc estruturado** (`summary`/`param`/`returns`/`remarks`) — local-wave #12b
+- [x] **Export Markdown + OpenAPI type catalog** (`--markdown` / `--openapi`) — local-wave #12b
+- [x] **Generics em assinaturas** (`TBox<string>`) — local-wave #12b
+- [ ] DocExpert / `dext index` tie-in; helpers como first-class; theming completo
 
 ### 1. Customization & Theming
 

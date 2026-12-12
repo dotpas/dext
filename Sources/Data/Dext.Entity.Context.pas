@@ -230,6 +230,8 @@ type
     FChangeTracker: IChangeTracker;
     FTenantProvider: ITenantProvider;
     FInterceptors: IList<ISaveChangesInterceptor>;
+    FCommandInterceptors: IList<IDbCommandInterceptor>;
+    FConnectionIntercepted: Boolean;
     FInterceptorRunning: Boolean;
     FSavingChanges: Boolean;
     FTenantConfigApplied: Boolean;
@@ -238,6 +240,7 @@ type
     FProxies: IList<TObject>;
     FBulkBatchSize: Integer;
     FMigrator: TMigrator;
+    procedure EnsureCommandInterception;
     procedure SetOnLog(const AValue: TProc<string>);
     function GetOnLog: TProc<string>;
     procedure ApplyTenantConfig(ACreateSchema: Boolean = False);
@@ -372,6 +375,10 @@ type
     /// </summary>
     procedure AddInterceptor(const AInterceptor: ISaveChangesInterceptor);
     procedure RemoveInterceptor(const AInterceptor: ISaveChangesInterceptor);
+    /// <summary>Registers a formal SQL command interceptor (Front 4).</summary>
+    procedure AddCommandInterceptor(const AInterceptor: IDbCommandInterceptor);
+    procedure RemoveCommandInterceptor(const AInterceptor: IDbCommandInterceptor);
+    function GetCommandInterceptors: IList<IDbCommandInterceptor>;
     /// <summary>
     ///   Asynchronous version of SaveChanges for non-blocking operations.
     /// </summary>
@@ -502,6 +509,309 @@ begin
     Result := AValue.AsString <> ''
   else
     Result := True; // For other types like GUID, assume valid if not empty
+end;
+
+type
+  TInterceptingDbCommand = class(TInterfacedObject, IDbCommand)
+  private
+    FInner: IDbCommand;
+    FContext: TDbContext;
+    FSQL: string;
+    procedure NotifyExecuting;
+    procedure NotifyExecuted(ARows: Integer);
+    procedure NotifyFailed(E: Exception);
+  public
+    constructor Create(const AInner: IDbCommand; AContext: TDbContext; const ASQL: string);
+    procedure SetSQL(const ASQL: string);
+    procedure AddParam(const AName: string; const AValue: TValue); overload;
+    procedure AddParam(const AName: string; const AValue: TValue; ADataType: TFieldType); overload;
+    procedure BindSequentialParams(const AValues: TArray<TValue>);
+    procedure SetParamType(const AName: string; AType: TParamType);
+    function GetParamValue(const AName: string): TValue;
+    procedure ClearParams;
+    procedure Execute;
+    function ExecuteQuery: IDbReader;
+    function ExecuteNonQuery: Integer;
+    function ExecuteScalar: TValue;
+    procedure SetArraySize(const ASize: Integer);
+    procedure SetParamArray(const AName: string; const AValues: TArray<TValue>);
+    function ExecuteBatch(const ATimes: Integer; const AOffset: Integer = 0): Integer;
+  end;
+
+  TInterceptingDbConnection = class(TInterfacedObject, IDbConnection)
+  private
+    FInner: IDbConnection;
+    FContext: TDbContext;
+  public
+    constructor Create(const AInner: IDbConnection; AContext: TDbContext);
+    procedure Connect;
+    procedure Disconnect;
+    function IsConnected: Boolean;
+    function BeginTransaction: IDbTransaction;
+    function CreateCommand(const ASQL: string): IDbCommand;
+    function GetLastInsertId: Variant;
+    function GetConnectionString: string;
+    procedure SetConnectionString(const AValue: string);
+    function GetDialect: TDatabaseDialect;
+    function TableExists(const ATableName: string): Boolean;
+    function IsPooled: Boolean;
+    procedure SetOnLog(AValue: TProc<string>);
+    function GetOnLog: TProc<string>;
+  end;
+
+{ TInterceptingDbCommand }
+
+constructor TInterceptingDbCommand.Create(const AInner: IDbCommand; AContext: TDbContext;
+  const ASQL: string);
+begin
+  inherited Create;
+  FInner := AInner;
+  FContext := AContext;
+  FSQL := ASQL;
+end;
+
+procedure TInterceptingDbCommand.NotifyExecuting;
+var
+  List: IList<IDbCommandInterceptor>;
+  Item: IDbCommandInterceptor;
+  Text: string;
+begin
+  if FContext = nil then
+    Exit;
+  List := FContext.GetCommandInterceptors;
+  if (List = nil) or (List.Count = 0) then
+    Exit;
+  Text := FSQL;
+  for Item in List do
+    Item.CommandExecuting(IDbContext(FContext), Text);
+  if Text <> FSQL then
+  begin
+    FSQL := Text;
+    FInner.SetSQL(Text);
+  end;
+end;
+
+procedure TInterceptingDbCommand.NotifyExecuted(ARows: Integer);
+var
+  List: IList<IDbCommandInterceptor>;
+  Item: IDbCommandInterceptor;
+begin
+  if FContext = nil then
+    Exit;
+  List := FContext.GetCommandInterceptors;
+  if (List = nil) or (List.Count = 0) then
+    Exit;
+  for Item in List do
+    Item.CommandExecuted(IDbContext(FContext), FSQL, ARows, 0);
+end;
+
+procedure TInterceptingDbCommand.NotifyFailed(E: Exception);
+var
+  List: IList<IDbCommandInterceptor>;
+  Item: IDbCommandInterceptor;
+begin
+  if FContext = nil then
+    Exit;
+  List := FContext.GetCommandInterceptors;
+  if (List = nil) or (List.Count = 0) then
+    Exit;
+  for Item in List do
+    Item.CommandFailed(IDbContext(FContext), FSQL, E);
+end;
+
+procedure TInterceptingDbCommand.SetSQL(const ASQL: string);
+begin
+  FSQL := ASQL;
+  FInner.SetSQL(ASQL);
+end;
+
+procedure TInterceptingDbCommand.AddParam(const AName: string; const AValue: TValue);
+begin
+  FInner.AddParam(AName, AValue);
+end;
+
+procedure TInterceptingDbCommand.AddParam(const AName: string; const AValue: TValue; ADataType: TFieldType);
+begin
+  FInner.AddParam(AName, AValue, ADataType);
+end;
+
+procedure TInterceptingDbCommand.BindSequentialParams(const AValues: TArray<TValue>);
+begin
+  FInner.BindSequentialParams(AValues);
+end;
+
+procedure TInterceptingDbCommand.SetParamType(const AName: string; AType: TParamType);
+begin
+  FInner.SetParamType(AName, AType);
+end;
+
+function TInterceptingDbCommand.GetParamValue(const AName: string): TValue;
+begin
+  Result := FInner.GetParamValue(AName);
+end;
+
+procedure TInterceptingDbCommand.ClearParams;
+begin
+  FInner.ClearParams;
+end;
+
+procedure TInterceptingDbCommand.Execute;
+begin
+  NotifyExecuting;
+  try
+    FInner.Execute;
+    NotifyExecuted(0);
+  except
+    on E: Exception do
+    begin
+      NotifyFailed(E);
+      raise;
+    end;
+  end;
+end;
+
+function TInterceptingDbCommand.ExecuteQuery: IDbReader;
+begin
+  NotifyExecuting;
+  try
+    Result := FInner.ExecuteQuery;
+    NotifyExecuted(0);
+  except
+    on E: Exception do
+    begin
+      NotifyFailed(E);
+      raise;
+    end;
+  end;
+end;
+
+function TInterceptingDbCommand.ExecuteNonQuery: Integer;
+begin
+  NotifyExecuting;
+  try
+    Result := FInner.ExecuteNonQuery;
+    NotifyExecuted(Result);
+  except
+    on E: Exception do
+    begin
+      NotifyFailed(E);
+      raise;
+    end;
+  end;
+end;
+
+function TInterceptingDbCommand.ExecuteScalar: TValue;
+begin
+  NotifyExecuting;
+  try
+    Result := FInner.ExecuteScalar;
+    NotifyExecuted(0);
+  except
+    on E: Exception do
+    begin
+      NotifyFailed(E);
+      raise;
+    end;
+  end;
+end;
+
+procedure TInterceptingDbCommand.SetArraySize(const ASize: Integer);
+begin
+  FInner.SetArraySize(ASize);
+end;
+
+procedure TInterceptingDbCommand.SetParamArray(const AName: string; const AValues: TArray<TValue>);
+begin
+  FInner.SetParamArray(AName, AValues);
+end;
+
+function TInterceptingDbCommand.ExecuteBatch(const ATimes: Integer; const AOffset: Integer): Integer;
+begin
+  NotifyExecuting;
+  try
+    Result := FInner.ExecuteBatch(ATimes, AOffset);
+    NotifyExecuted(Result);
+  except
+    on E: Exception do
+    begin
+      NotifyFailed(E);
+      raise;
+    end;
+  end;
+end;
+
+{ TInterceptingDbConnection }
+
+constructor TInterceptingDbConnection.Create(const AInner: IDbConnection; AContext: TDbContext);
+begin
+  inherited Create;
+  FInner := AInner;
+  FContext := AContext;
+end;
+
+procedure TInterceptingDbConnection.Connect;
+begin
+  FInner.Connect;
+end;
+
+procedure TInterceptingDbConnection.Disconnect;
+begin
+  FInner.Disconnect;
+end;
+
+function TInterceptingDbConnection.IsConnected: Boolean;
+begin
+  Result := FInner.IsConnected;
+end;
+
+function TInterceptingDbConnection.BeginTransaction: IDbTransaction;
+begin
+  Result := FInner.BeginTransaction;
+end;
+
+function TInterceptingDbConnection.CreateCommand(const ASQL: string): IDbCommand;
+begin
+  Result := TInterceptingDbCommand.Create(FInner.CreateCommand(ASQL), FContext, ASQL);
+end;
+
+function TInterceptingDbConnection.GetLastInsertId: Variant;
+begin
+  Result := FInner.GetLastInsertId;
+end;
+
+function TInterceptingDbConnection.GetConnectionString: string;
+begin
+  Result := FInner.ConnectionString;
+end;
+
+procedure TInterceptingDbConnection.SetConnectionString(const AValue: string);
+begin
+  FInner.ConnectionString := AValue;
+end;
+
+function TInterceptingDbConnection.GetDialect: TDatabaseDialect;
+begin
+  Result := FInner.Dialect;
+end;
+
+function TInterceptingDbConnection.TableExists(const ATableName: string): Boolean;
+begin
+  Result := FInner.TableExists(ATableName);
+end;
+
+function TInterceptingDbConnection.IsPooled: Boolean;
+begin
+  Result := FInner.Pooled;
+end;
+
+procedure TInterceptingDbConnection.SetOnLog(AValue: TProc<string>);
+begin
+  FInner.OnLog := AValue;
+end;
+
+function TInterceptingDbConnection.GetOnLog: TProc<string>;
+begin
+  Result := FInner.OnLog;
 end;
 
 { TDbContext }
@@ -1417,6 +1727,35 @@ procedure TDbContext.RemoveInterceptor(const AInterceptor: ISaveChangesIntercept
 begin
   if FInterceptors <> nil then
     FInterceptors.Remove(AInterceptor);
+end;
+
+procedure TDbContext.EnsureCommandInterception;
+begin
+  if FConnectionIntercepted or (FConnection = nil) then
+    Exit;
+  FConnection := TInterceptingDbConnection.Create(FConnection, Self);
+  FConnectionIntercepted := True;
+end;
+
+procedure TDbContext.AddCommandInterceptor(const AInterceptor: IDbCommandInterceptor);
+begin
+  if AInterceptor = nil then
+    Exit;
+  if FCommandInterceptors = nil then
+    FCommandInterceptors := TCollections.CreateList<IDbCommandInterceptor>;
+  FCommandInterceptors.Add(AInterceptor);
+  EnsureCommandInterception;
+end;
+
+procedure TDbContext.RemoveCommandInterceptor(const AInterceptor: IDbCommandInterceptor);
+begin
+  if FCommandInterceptors <> nil then
+    FCommandInterceptors.Remove(AInterceptor);
+end;
+
+function TDbContext.GetCommandInterceptors: IList<IDbCommandInterceptor>;
+begin
+  Result := FCommandInterceptors;
 end;
 
 procedure TDbContext.ValidateEntity(const AEntity: TObject);

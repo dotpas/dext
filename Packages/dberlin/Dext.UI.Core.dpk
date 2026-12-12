@@ -1,6 +1,8 @@
-﻿package Dext.UI.Core;
+package Dext.UI.Core;
 
 {$R *.res}
+{ S86: VCL renderer is part of this package; FMX/Skia use other packages later. }
+{$DEFINE DEXT_UI_VCL}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
 {$ALIGN 8}
 {$ASSERTIONS ON}
@@ -46,6 +48,12 @@ contains
   Dext.UI.Navigator in '..\..\Sources\UI\Dext.UI.Navigator.pas',
   Dext.UI.Navigator.Types in '..\..\Sources\UI\Dext.UI.Navigator.Types.pas',
   Dext.UI in '..\..\Sources\UI\Dext.UI.pas',
-  Dext.UI.State in '..\..\Sources\UI\Dext.UI.State.pas';
+  Dext.UI.State in '..\..\Sources\UI\Dext.UI.State.pas',
+  Dext.UI.Widgets in '..\..\Sources\UI\Dext.UI.Widgets.pas',
+  Dext.UI.Renderer in '..\..\Sources\UI\Dext.UI.Renderer.pas',
+  Dext.UI.Renderer.Vcl in '..\..\Sources\UI\Dext.UI.Renderer.Vcl.pas',
+  Dext.UI.Renderer.Fmx in '..\..\Sources\UI\Dext.UI.Renderer.Fmx.pas',
+  Dext.UI.Navigator.Dsl in '..\..\Sources\UI\Dext.UI.Navigator.Dsl.pas',
+  Dext.UI.Extensions in '..\..\Sources\UI\Dext.UI.Extensions.pas';
 
 end.

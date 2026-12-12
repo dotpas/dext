@@ -72,6 +72,8 @@ implementation
 
 uses
   IdTCPClient,
+  Winapi.Windows,
+  Winapi.Winsock,
   Dext.Web.Indy,
   Dext.Web.Middleware.Compression,
   Dext,
@@ -87,6 +89,43 @@ type
   TTRestRequestHack = record
     Data: IRestRequestData;
   end;
+
+function ReserveEphemeralTcpPort: Integer;
+{ http.sys rejects :0 URL prefixes (ERROR_INVALID_PARAMETER). Bind briefly
+  to learn a free port, then release it for the native server. }
+var
+  Wsa: TWSAData;
+  Sock: TSocket;
+  Addr: TSockAddrIn;
+  AddrLen: Integer;
+begin
+  Result := 0;
+  if WSAStartup($0202, Wsa) <> 0 then
+    raise Exception.Create('WSAStartup failed while reserving a test port');
+  try
+    Sock := socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if Sock = INVALID_SOCKET then
+      raise Exception.Create('socket() failed while reserving a test port');
+    try
+      FillChar(Addr, SizeOf(Addr), 0);
+      Addr.sin_family := AF_INET;
+      Addr.sin_addr.S_addr := inet_addr('127.0.0.1');
+      Addr.sin_port := 0;
+      if bind(Sock, Addr, SizeOf(Addr)) <> 0 then
+        raise Exception.Create('bind() failed while reserving a test port');
+      AddrLen := SizeOf(Addr);
+      if getsockname(Sock, Addr, AddrLen) <> 0 then
+        raise Exception.Create('getsockname() failed while reserving a test port');
+      Result := ntohs(Addr.sin_port);
+    finally
+      closesocket(Sock);
+    end;
+  finally
+    WSACleanup;
+  end;
+  if Result = 0 then
+    raise Exception.Create('Could not reserve an ephemeral TCP port');
+end;
 
 { TGzipTestController }
 
@@ -428,7 +467,7 @@ begin
   TGzipTestController.Create.Free; // Force linker to keep TGzipTestController
 
   Builder := TWebHost.CreateDefaultBuilder
-    .UseUrls('http://127.0.0.1:60455');
+    .UseUrls(Format('http://127.0.0.1:%d', [ReserveEphemeralTcpPort]));
   (Builder as TWebHostBuilder).ConfigureServicesExtended(procedure(Services: TDextServices)
     begin
       Services.AddControllers;
@@ -491,7 +530,7 @@ var
   RawLine: string;
 begin
   Builder := TWebHost.CreateDefaultBuilder
-    .UseUrls('http://127.0.0.1:60456');
+    .UseUrls(Format('http://127.0.0.1:%d', [ReserveEphemeralTcpPort]));
 
   Builder.Configure(procedure(App: IApplicationBuilder)
     begin
