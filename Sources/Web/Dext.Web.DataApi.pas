@@ -261,7 +261,10 @@ uses
   Dext.Auth.Identity,
   Dext.Collections.Base,
   System.JSON,
-  Dext.Logging.Telemetry;
+  Dext.Logging.Telemetry,
+  Dext.DI.Core,
+  Dext.Search.Core,
+  Dext.Web.DataApi.Search;
 
 function ReadRequestBodyUtf8(const AStream: TStream): string;
 var
@@ -935,11 +938,26 @@ var
   WantCount: Boolean;
   Total: Integer;
   ValueJson: string;
+  Q: string;
+  Search: IDextSearch;
+  SearchResult: TSearchResult;
 begin
   Log.Debug('DataApi: Listing {0}', [FEntityClass.ClassName]);
   try
     Auth := CheckAuthorization(Context, False);
     if Auth <> nil then Exit(Auth);
+
+    // S82 — when IDextSearch is registered, ?q= returns ranked search hits for the entity collection.
+    if Context.Request.Query.TryGetValue('q', Q) and (Trim(Q) <> '') then
+    begin
+      Search := TDextServices.GetService<IDextSearch>(Context.Services);
+      if Search <> nil then
+      begin
+        SearchResult := Search.Search(
+          TDataApiQuerySearch.CollectionForEntity(FEntityClass), Q);
+        Exit(Results.Json(TDataApiQuerySearch.HitsToJson(SearchResult)));
+      end;
+    end;
 
     DbCtx := GetDbContext(Context);
     SetObj := DbCtx.DataSet(FEntityClass.ClassInfo);

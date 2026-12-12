@@ -26,7 +26,9 @@ uses
   Dext.Web.Interfaces,
   Dext.Web.Mocks,
   Dext.Web.Gateway,
-  Dext.Web.Gateway.Jwt;
+  Dext.Web.Gateway.Jwt,
+  Dext.Web.Gateway.Yaml,
+  Dext.RateLimiting.Core;
 
 type
   [TestFixture('Dext Gateway Lite')]
@@ -46,6 +48,12 @@ type
     procedure Middleware_PropagatesOrCreatesTraceId;
     [Test]
     procedure JwtAuth_RejectsMissingAndAcceptsValidToken;
+    [Test]
+    procedure YamlLoader_ParsesRoutesAndTraceHeader;
+    [Test]
+    procedure BffAggregator_MergesUpstreamJson;
+    [Test]
+    procedure RedisReadyLimiter_AllowsUnderLimit;
   end;
 
 implementation
@@ -258,6 +266,60 @@ begin
     TGatewayJwtAuth.TryValidate(Handler, 'Bearer ' + Token, Principal, ErrorJson)).BeTrue;
   Dext.Assertions.Should(Principal <> nil).BeTrue;
   Dext.Assertions.Should(Principal.Identity.Name).Be('alice');
+end;
+
+procedure TDextGatewayTests.YamlLoader_ParsesRoutesAndTraceHeader;
+var
+  Options: TGatewayOptions;
+begin
+  Options := TGatewayYamlLoader.Load(
+    'traceHeader: X-Request-Id' + sLineBreak +
+    '- name: orders path: /orders upstream: http://orders:8080 limit: 50 window: 30');
+  Dext.Assertions.Should(Options.TraceHeaderName).Be('X-Request-Id');
+  Dext.Assertions.Should(Length(Options.Routes)).Be(1);
+  Dext.Assertions.Should(Options.Routes[0].Name).Be('orders');
+  Dext.Assertions.Should(Options.Routes[0].PathPrefix).Be('/orders');
+  Dext.Assertions.Should(Options.Routes[0].UpstreamBaseUrl).Be('http://orders:8080');
+  Dext.Assertions.Should(Options.Routes[0].PermitLimit).Be(50);
+  Dext.Assertions.Should(Options.Routes[0].WindowSeconds).Be(30);
+end;
+
+procedure TDextGatewayTests.BffAggregator_MergesUpstreamJson;
+var
+  Up: TMemoryGatewayUpstream;
+  Calls: TArray<TGatewayBffCall>;
+  Json: string;
+begin
+  Up := TMemoryGatewayUpstream.Create;
+  Up.On('GET /users/1', 200, '{"id":1}');
+  Up.On('GET /orders?user=1', 200, '[{"id":9}]');
+  SetLength(Calls, 2);
+  Calls[0].Name := 'user';
+  Calls[0].Method := 'GET';
+  Calls[0].Url := 'http://x/users/1';
+  Calls[1].Name := 'orders';
+  Calls[1].Method := 'GET';
+  Calls[1].Url := 'http://x/orders?user=1';
+  Json := TGatewayBffAggregator.Aggregate(Up, Calls);
+  Dext.Assertions.Should(Json.Contains('"user":{"id":1}')).BeTrue;
+  Dext.Assertions.Should(Json.Contains('"orders":[{"id":9}]')).BeTrue;
+end;
+
+procedure TDextGatewayTests.RedisReadyLimiter_AllowsUnderLimit;
+var
+  Limiter: IRateLimiter;
+  RedisReady: TRedisReadyRateLimiter;
+  Res: TRateLimitResult;
+begin
+  RedisReady := TRedisReadyRateLimiter.Create(2, 60, 'memory');
+  Limiter := RedisReady;
+  Dext.Assertions.Should(RedisReady.Backend).Be('memory');
+  Res := Limiter.TryAcquire('k');
+  Dext.Assertions.Should(Res.IsAllowed).BeTrue;
+  Res := Limiter.TryAcquire('k');
+  Dext.Assertions.Should(Res.IsAllowed).BeTrue;
+  Res := Limiter.TryAcquire('k');
+  Dext.Assertions.Should(Res.IsAllowed).BeFalse;
 end;
 
 end.

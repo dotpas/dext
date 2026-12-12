@@ -36,6 +36,10 @@ type
     procedure TryApply_CountFlagAndWrapPayload;
     [Test]
     procedure TryApply_IgnoresNonODataKeys;
+    [Test]
+    procedure Metadata_BuildCsdl_ContainsEntitySet;
+    [Test]
+    procedure Batch_ParseSimple_ReadsParts;
   end;
 
 implementation
@@ -141,6 +145,32 @@ begin
   Spec := TSpecification<TObject>.Create;
   Dext.Assertions.Should(TOdataQuery.TryApplyParam('age_gt', '21', Spec, nil, 100)).BeFalse;
   Dext.Assertions.Should(TOdataQuery.TryApplyParam('_limit', '10', Spec, nil, 100)).BeFalse;
+end;
+
+procedure TDextODataTests.Metadata_BuildCsdl_ContainsEntitySet;
+var
+  Xml: string;
+begin
+  Xml := TOdataMetadata.BuildCsdl('Books', 'Book');
+  Dext.Assertions.Should(Xml.Contains('EntitySet Name="Books"')).BeTrue;
+  Dext.Assertions.Should(Xml.Contains('EntityType Name="Book"')).BeTrue;
+  Dext.Assertions.Should(Xml.Contains('edmx:Edmx')).BeTrue;
+end;
+
+procedure TDextODataTests.Batch_ParseSimple_ReadsParts;
+var
+  Parts: TArray<TOdataBatchPart>;
+begin
+  Parts := TOdataBatch.ParseSimple(
+    'GET /Books' + sLineBreak +
+    'POST /Books' + sLineBreak +
+    '{"title":"Ada"}' + sLineBreak +
+    'DELETE /Books/1');
+  Dext.Assertions.Should(Length(Parts)).Be(3);
+  Dext.Assertions.Should(Parts[0].Method).Be('GET');
+  Dext.Assertions.Should(Parts[1].Method).Be('POST');
+  Dext.Assertions.Should(Parts[1].Body.Contains('Ada')).BeTrue;
+  Dext.Assertions.Should(Parts[2].Method).Be('DELETE');
 end;
 
 end.

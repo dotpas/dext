@@ -24,7 +24,7 @@
         <DCC_DcuOutput>..\Output\$(ProductVersion)\$(Platform)\$(Config)</DCC_DcuOutput>
         <DCC_ExeOutput>..\Output</DCC_ExeOutput>
         <DCC_Namespace>System;Xml;Data;Datasnap;Web;Soap;$(DCC_Namespace)</DCC_Namespace>
-        <DCC_UnitSearchPath>..\..\Sources\Common;..\..\Sources\Core;..\..\Sources\Core\Base;..\..\Sources\Core\Json;..\..\Sources\Core\Interception;..\..\Sources\Search;..\..\Sources\Testing;..\..\Output\$(ProductVersion)\$(Platform)\$(Config);$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
+        <DCC_UnitSearchPath>..\..\Sources\Common;..\..\Sources\Core;..\..\Sources\Core\Base;..\..\Sources\Core\Json;..\..\Sources\Core\Interception;..\..\Sources\Search;..\..\Sources\Web;..\..\Sources\Testing;..\..\Output\$(ProductVersion)\$(Platform)\$(Config);$(DCC_UnitSearchPath)</DCC_UnitSearchPath>
     </PropertyGroup>
     <PropertyGroup Condition="'$(Base_Win32)'!=''">
         <DCC_Namespace>Winapi;System.Win;Data.Win;Datasnap.Win;Web.Win;Soap.Win;Xml.Win;$(DCC_Namespace)</DCC_Namespace>
@@ -34,11 +34,13 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="DextSearchTests.pas"/>
+        <DCCReference Include="DextDataApiSearchTests.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Attributes.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Core.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Sqlite.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.DataApi.Search.pas"/>
     </ItemGroup>
     <Import Project="$(BDS)\Bin\CodeGear.Delphi.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')"/>
 </Project>
