@@ -31,14 +31,19 @@ App.Builder.UseDextObservability(Options);
 |------|------|
 | `Dext.Logging.Observability.Hub` | `TInProcessTelemetryBuffer`, options |
 | `Dext.Web.Observability` | Middleware + `TObservabilityExtensions` |
+| `Dext.Web.Observability.Copy` | `TObservabilityCopy` (`BuildCurl` / `ExtractSql`) |
+| `Dext.Web.Observability.HubAssets` | Embedded CSS/JS from `Sources/Dashboard/shared/` |
 | `Dext.Logging.Telemetry` | `TDiagnosticSource` producers/consumers |
 | `Dext` / `Dext.Web` | Type aliases |
 
 ## Routes
 
-- `GET /_dext/dashboard` — UI
+- `GET /_dext/dashboard` — UI (Gantt + Object Inspector)
+- `GET /_dext/assets/observability-hub.css` / `.js` — shared Hub assets
 - `GET /_dext/api/events?since=N` — JSON poll
 - `POST /_dext/api/clear` — reset ring
+
+After editing shared CSS/JS, regenerate embeds with `pwsh Scripts/embed-observability-hub-assets.ps1`.
 
 ## Cost rules
 

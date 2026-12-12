@@ -912,7 +912,9 @@ O Dext é validado continuamente por uma infraestrutura de testes massiva para g
 ### 14.0 Observability Hub (S78)
 - **One-liner** — `App.Builder.UseDextObservability` (ligado em DEBUG por padrão; no-op se `Enabled=False`).
 - **Ring in-process** — `TInProcessTelemetryBuffer` / `IObservabilityHubBuffer` em `Dext.Logging.Observability.Hub`.
-- **UI no app** — `GET /_dext/dashboard` com live stream, barras de trace e inspector (Copy as cURL / SQL).
+- **UI no app** — `GET /_dext/dashboard` com live stream, Trace Gantt relativo ao tempo e Object Inspector (Copy as cURL / SQL / JSON).
+- **Assets compartilhados** — `Sources/Dashboard/shared/observability-hub.{css,js}` embutidos via `HubAssets`; servidos em `/_dext/assets/...`.
+- **Copy helpers** — `TObservabilityCopy` (aliases no estilo Sidecar) para texto de clipboard in-process.
 - **API de poll** — `GET /_dext/api/events?since=N`, `POST /_dext/api/clear`.
 - **Custo** — Produtores continuam gated em `TDiagnosticSource.IsActive`; hub off ⇒ nenhum observer.
 - **`[Trace]` / DI** — `TraceAttribute`, `TTraceInterceptor`, `AddTracedSingleton/Scoped/Transient`; spans de erro trazem `data.stack` via `TStackTrace`.
