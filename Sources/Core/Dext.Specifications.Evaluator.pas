@@ -417,7 +417,6 @@ var
   Log: TLogicalExpression;
   LeftRes, RightRes: Boolean;
   Un: TUnaryExpression;
-  Val: TValue;
 begin
   if AExpression is TBinaryExpression then
   begin

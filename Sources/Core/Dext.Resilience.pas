@@ -500,8 +500,6 @@ var
   LOld, LNew: TCircuitBreakerState;
   LElapsed: Int64;
 begin
-  LOld := cbsClosed;
-  LNew := cbsClosed;
   FLock.Enter;
   try
     LOld := FState;
