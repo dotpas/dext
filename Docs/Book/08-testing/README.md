@@ -103,6 +103,27 @@ resource take the same group, `[Parallelizable('Database')]`, and never
 overlap. Without the attribute a fixture runs alone, as before. Reports keep
 the order of a serial run.
 
+### Memory leaks per test
+
+`TTest.Configure.DetectMemoryLeaks` (or `-leaks`) fails a test that passes but
+leaves objects alive after `[TearDown]`. The message names their classes:
+`Memory leak: 1 object(s) created by the test were not freed after [TearDown]:
+TFatura x 1`. A thin layer over the memory manager in use (the RTL one, FastMM5
+or mimalloc) records the blocks allocated between `[Setup]` and `[TearDown]`; it
+has no dependency and no allocation stack.
+
+A cache filled on first use is not a leak: RTTI objects, the RTL default
+comparers and encodings, and Dext's metadata caches are left out, with every
+block they point to. For your own cache, `IgnoreMemoryLeaksOf([TMyCache])`. A
+cache whose container existed before the test is not visible that way; warm it
+up in `[BeforeAll]`, which runs outside the check, or mark the test or fixture
+`[IgnoreMemoryLeaks]`. A block the code registers with
+`RegisterExpectedMemoryLeak` is left out too. Strings and buffers alone are not
+reported: a leaked string hangs on a leaked object, and the object is reported.
+
+The check is off in a parallel run, where one test's blocks would mix with the
+others'. Verified on Win32 and Win64.
+
 ## Quick Start
 
 ```pascal
@@ -312,6 +333,7 @@ Usage: `MyTestProject.exe [parameters]`
 | `-events:file.ndjson` | | Writes one JSON object per line as the run goes |
 | `-rerun-failed` | | Runs only the tests that failed in the last run |
 | `-allow-empty` | | A run that executes no test ends with 0 instead of 2 |
+| `-leaks` | | Fails a test that leaves objects alive after `[TearDown]` |
 
 ### Output for agents and CI
 

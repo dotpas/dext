@@ -105,6 +105,28 @@ Fixtures que dividem um recurso recebem o mesmo grupo,
 executada sozinha, como antes. Os relatórios mantêm a ordem de uma execução
 serial.
 
+### Vazamento de memória por teste
+
+`TTest.Configure.DetectMemoryLeaks` (ou `-leaks`) reprova o teste que passa mas
+deixa objetos vivos depois do `[TearDown]`. A mensagem diz as classes:
+`Memory leak: 1 object(s) created by the test were not freed after [TearDown]:
+TFatura x 1`. Uma camada fina sobre o gerenciador de memória em uso (o da RTL, o
+FastMM5 ou o mimalloc) anota os blocos alocados entre o `[Setup]` e o
+`[TearDown]`; não há dependência nem pilha da alocação.
+
+Um cache preenchido no primeiro uso não é vazamento: objetos de RTTI, os
+comparadores e encodings padrão da RTL e os caches de metadados do Dext ficam de
+fora, com todos os blocos a que apontam. Para um cache seu,
+`IgnoreMemoryLeaksOf([TMeuCache])`. Um cache cujo contêiner já existia antes do
+teste não aparece assim; aqueça-o no `[BeforeAll]`, que fica fora da
+verificação, ou marque o teste ou a fixture com `[IgnoreMemoryLeaks]`. Um bloco
+que o código registra com `RegisterExpectedMemoryLeak` também fica de fora.
+Strings e buffers sozinhos não são apontados: uma string vazada pende de um
+objeto vazado, e o objeto é apontado.
+
+A verificação fica desligada numa execução em paralelo, em que os blocos de um
+teste se misturariam aos dos outros. Verificado em Win32 e Win64.
+
 ## Início Rápido
 
 ```pascal
@@ -312,6 +334,7 @@ Uso: `MeuProjetoTestes.exe [parâmetros]`
 | `-events:arquivo.ndjson` | | Grava um objeto JSON por linha enquanto a execução anda |
 | `-rerun-failed` | | Roda só os testes que falharam na última execução |
 | `-allow-empty` | | Uma execução sem nenhum teste termina com 0 em vez de 2 |
+| `-leaks` | | Reprova o teste que deixa objetos vivos depois do `[TearDown]` |
 
 ### Saída para agentes e CI
 

@@ -340,6 +340,13 @@ RunTests(TTest.Configure.MaxParallelism(4).RegisterFixtures([...]));  // or -par
 - Opt-in: without `MaxParallelism(N)` (N > 1) or without `[Parallelizable]`, fixtures run one at a time, as before. `[NonParallelizable]` forces serial.
 - One worker thread per fixture; the tests of a fixture still run one at a time on that thread, with its `[Setup]`/`[TearDown]`.
 - Parallel fixtures must not share unguarded state (globals, files, ports, databases): give them the same group or leave them serial.
+
+### Memory leaks per test
+
+- `TTest.Configure.DetectMemoryLeaks` or `-leaks`: a passing test that leaves objects alive after `[TearDown]` fails with `ETestMemoryLeak` and the class names (`TFatura x 1`). Opt-in; off in a parallel run.
+- Left out: RTTI objects, RTL default comparers and encodings, Dext metadata caches, everything they point to, and blocks passed to `RegisterExpectedMemoryLeak`. Strings and buffers alone are not reported.
+- A cache filled on first use: `IgnoreMemoryLeaksOf([TMyCache])`, warm it up in `[BeforeAll]` (outside the check), or `[IgnoreMemoryLeaks]` on the test or fixture.
+- `[Setup]` objects must be freed in `[TearDown]`; a field the test fills and nobody frees is reported.
 - Worker threads are not the main thread: no VCL; `TThread.Synchronize`/`Queue` from a test work (the runner serves them). COM is initialized on each worker.
 - Console output comes out one block per fixture; reports (JUnit, JSON, Sonar, TRX) keep the serial order.
 
