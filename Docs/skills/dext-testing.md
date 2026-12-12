@@ -422,6 +422,16 @@ dext test --html --output report.html  # HTML report
 
 Or via Delphi IDE: Run the test console project directly. The docked runner is the **Dext Test Explorer**.
 
+### Output for agents and CI
+
+Run the suite exe directly with `-no-wait`:
+
+- `-list` prints one `Unit.Class.Test` per line (each case its own line, e.g. `Unit.TFooTests.Sum(1, 10)`) and runs nothing; `-list:file.json` writes a JSON array. Filters apply. Code: `TTest.Configure.ListOnly`, `TTestRunner.ListTests(Filter)`.
+- `-test:Unit.Class.Test` runs one test (also `Class.Test` or `Unit.Class`); repeatable. Code: `FilterByTest`.
+- `-events:file.ndjson` streams one JSON object per line: `run_start`, `test_start`, `test` (`full_name`, `result` = passed/failed/skipped/timeout/error, `duration_ms`, `message`, `exception`, `stack`), `run_complete`; `run_error` if the run stops. A failed constructor/`[BeforeAll]`/`[AfterAll]` is a `test` event with `stage`. Code: `ExportToEvents`.
+- Each run writes its failures to `<exe>.failed.txt` (deleted when nothing failed); `-rerun-failed` runs only those. Code: `RerunFailed`, `FailedTestsFileName`.
+- Exit codes: 0 passed, 1 a test failed, 2 no test ran (unless `-allow-empty`), 3 the run itself could not finish.
+
 ## Dext Test Explorer
 
 Install from source. We are still deciding whether to ship a prebuilt DLL: it is not digitally signed, and a development certificate has a cost. The steps are in `Docs/Book/08-testing/test-explorer.md` (Portuguese: `Docs/Book.pt-br/08-testes/test-explorer.md`).

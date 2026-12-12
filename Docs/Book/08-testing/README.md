@@ -306,6 +306,44 @@ Usage: `MyTestProject.exe [parameters]`
 | `-dashboard`| `-d` | Starts the local Web Dashboard (Dext.Sidecar) |
 | `-testinsight`| `-x` | Enables TestInsight communication |
 | `-parallel:N` | | Runs up to N `[Parallelizable]` fixtures at the same time |
+| `-list` | | Prints the tests the run would execute, one `Unit.Class.Test` per line, and runs none |
+| `-list:file.json` | | Writes the same list as a JSON array |
+| `-test:Name` | | Runs only this test (`Unit.Class.Test`, `Class.Test` or `Unit.Class`); repeatable |
+| `-events:file.ndjson` | | Writes one JSON object per line as the run goes |
+| `-rerun-failed` | | Runs only the tests that failed in the last run |
+| `-allow-empty` | | A run that executes no test ends with 0 instead of 2 |
+
+### Output for agents and CI
+
+`-list` answers "what would run" without running anything: filters apply as in a
+run, and each `[TestCase]` or generated case is a line of its own, such as
+`Testes.Fatura.TFaturaTests.Soma(1, 10)`. In code: `TTest.Configure.ListOnly` or
+`TTestRunner.ListTests(Filter)`.
+
+`-events:file.ndjson` writes the run as it happens, one JSON object per line:
+`run_start` (`total`), `test_start`, `test` (`full_name`, `result` as `passed`,
+`failed`, `skipped`, `timeout` or `error`, `duration_ms`, `message`, `exception`,
+`stack`, `categories`), and `run_complete` (`total`, `passed`, `failed`,
+`skipped`, `duration_ms`, `succeeded`). A fixture stage that failed (constructor,
+`[BeforeAll]`, `[AfterAll]`) arrives as a `test` event with `stage`. If the run
+itself stops, the last line is `run_error`. Each line reaches the file before the
+next test starts, so another process can follow it. In code:
+`TTest.Configure.ExportToEvents(FileName)`.
+
+Each run records its failures in `<exe>.failed.txt`, next to the executable, and
+deletes the file when nothing failed. `-rerun-failed` runs only those tests; with
+nothing recorded it runs nothing and ends with 0. When a test fails, the summary
+ends with the command to rerun the failures. The file reflects the last run only,
+including a partial run made with `-test:` or a filter.
+
+Exit codes:
+
+| Code | Meaning |
+| :--- | :--- |
+| 0 | Every test that ran passed (also `-list` and an empty `-rerun-failed`) |
+| 1 | At least one test failed |
+| 2 | No test ran, and `-allow-empty` was not given |
+| 3 | The run itself could not finish (an exception outside the tests) |
 
 ### Dext CLI
 

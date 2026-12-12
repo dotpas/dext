@@ -306,6 +306,44 @@ Uso: `MeuProjetoTestes.exe [parâmetros]`
 | `-dashboard`| `-d` | Inicia o Dashboard Web local (Dext.Sidecar) |
 | `-testinsight`| `-x` | Habilita a comunicação com o TestInsight |
 | `-parallel:N` | | Executa até N fixtures `[Parallelizable]` ao mesmo tempo |
+| `-list` | | Imprime os testes que a execução rodaria, um `Unidade.Classe.Teste` por linha, e não roda nenhum |
+| `-list:arquivo.json` | | Grava a mesma lista como um array JSON |
+| `-test:Nome` | | Roda só esse teste (`Unidade.Classe.Teste`, `Classe.Teste` ou `Unidade.Classe`); pode repetir |
+| `-events:arquivo.ndjson` | | Grava um objeto JSON por linha enquanto a execução anda |
+| `-rerun-failed` | | Roda só os testes que falharam na última execução |
+| `-allow-empty` | | Uma execução sem nenhum teste termina com 0 em vez de 2 |
+
+### Saída para agentes e CI
+
+`-list` responde "o que rodaria" sem rodar nada: os filtros valem como numa
+execução, e cada `[TestCase]` ou caso gerado é uma linha própria, como
+`Testes.Fatura.TFaturaTests.Soma(1, 10)`. No código: `TTest.Configure.ListOnly` ou
+`TTestRunner.ListTests(Filtro)`.
+
+`-events:arquivo.ndjson` grava a execução enquanto ela acontece, um objeto JSON por
+linha: `run_start` (`total`), `test_start`, `test` (`full_name`, `result` como
+`passed`, `failed`, `skipped`, `timeout` ou `error`, `duration_ms`, `message`,
+`exception`, `stack`, `categories`) e `run_complete` (`total`, `passed`, `failed`,
+`skipped`, `duration_ms`, `succeeded`). Uma fase da fixture que falhou (construtor,
+`[BeforeAll]`, `[AfterAll]`) chega como evento `test` com `stage`. Se a própria
+execução parar, a última linha é `run_error`. Cada linha chega ao arquivo antes de
+o próximo teste começar, então outro processo pode acompanhá-lo. No código:
+`TTest.Configure.ExportToEvents(Arquivo)`.
+
+Cada execução anota suas falhas em `<exe>.failed.txt`, ao lado do executável, e
+apaga o arquivo quando nada falhou. `-rerun-failed` roda só esses testes; sem nada
+anotado, não roda nada e termina com 0. Quando um teste falha, o resumo termina com
+o comando para rodar as falhas de novo. O arquivo reflete só a última execução,
+inclusive uma execução parcial feita com `-test:` ou com filtro.
+
+Códigos de saída:
+
+| Código | Significado |
+| :--- | :--- |
+| 0 | Todo teste que rodou passou (também `-list` e um `-rerun-failed` vazio) |
+| 1 | Pelo menos um teste falhou |
+| 2 | Nenhum teste rodou, e `-allow-empty` não foi passado |
+| 3 | A própria execução não terminou (uma exceção fora dos testes) |
 
 ### Dext CLI
 
