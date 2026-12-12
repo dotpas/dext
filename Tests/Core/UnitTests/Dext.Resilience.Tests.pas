@@ -186,17 +186,20 @@ var
   LA, LB: TEvent;
   LOkA, LOkB: Boolean;
   LDoneA, LDoneB: TEvent;
+  LThreadA, LThreadB: TThread;
 begin
   LPipeline := TResiliencePipelineImpl.Create.AddRetry(0, 0);
   LA := TEvent.Create(nil, True, False, '');
   LB := TEvent.Create(nil, True, False, '');
   LDoneA := TEvent.Create(nil, True, False, '');
   LDoneB := TEvent.Create(nil, True, False, '');
+  LThreadA := nil;
+  LThreadB := nil;
   try
     LOkA := False;
     LOkB := False;
     // Each action waits for the other one: only possible if both run at once.
-    TThread.CreateAnonymousThread(
+    LThreadA := TThread.CreateAnonymousThread(
       procedure
       begin
         LPipeline.Execute(
@@ -206,8 +209,10 @@ begin
             LOkA := LB.WaitFor(3000) = wrSignaled;
           end);
         LDoneA.SetEvent;
-      end).Start;
-    TThread.CreateAnonymousThread(
+      end);
+    LThreadA.FreeOnTerminate := False;
+    LThreadA.Start;
+    LThreadB := TThread.CreateAnonymousThread(
       procedure
       begin
         LPipeline.Execute(
@@ -217,12 +222,21 @@ begin
             LOkB := LA.WaitFor(3000) = wrSignaled;
           end);
         LDoneB.SetEvent;
-      end).Start;
+      end);
+    LThreadB.FreeOnTerminate := False;
+    LThreadB.Start;
     LDoneA.WaitFor(6000);
     LDoneB.WaitFor(6000);
+    // The threads end after they signal: wait for them, so the events are
+    // not freed while a thread still runs and the test does not end with
+    // the pipeline still held by a thread
+    LThreadA.WaitFor;
+    LThreadB.WaitFor;
     Should(LOkA).BeTrue;
     Should(LOkB).BeTrue;
   finally
+    LThreadA.Free;
+    LThreadB.Free;
     LA.Free;
     LB.Free;
     LDoneA.Free;
