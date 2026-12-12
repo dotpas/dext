@@ -83,6 +83,8 @@ Status | Task | Spec | Description
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Landed this Evolution track
+- [x] **OData no DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; filtros legados convivem (`$count` adiado).
+- [x] **OData on DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; legacy filters coexist (`$count` deferred).
 - [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Path/host upstream proxy, per-route FixedWindow limits, trace id (JWT/aggregation/Redis limits deferred).
 - [x] **HybridCache & Health profundo (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + probes Degraded/processo/cache.
 - [x] **HybridCache & Deep Health (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + Degraded/process/cache probes.

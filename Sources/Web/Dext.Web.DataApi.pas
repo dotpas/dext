@@ -34,6 +34,7 @@ uses
   Dext.OpenAPI.Extensions,
   Dext.Web.DataApi.Resolver,
   Dext.Web.DataApi.Utils,
+  Dext.Web.DataApi.OData,
   Dext.Web.ModelBinding,
   Dext.Core.Reflection,
   Dext.Specifications.Base,
@@ -810,6 +811,14 @@ var
 begin
   for Param in Context.Request.Query.ToArray do
   begin
+    // OData ($top, $skip, $filter, $orderby, $select, $expand) — S84
+    if TOdataQuery.TryApplyParam(Param.Key, Param.Value, ASpec,
+      function(const AName: string): string
+      begin
+        Result := ResolvePropertyName(AName);
+      end, FOptions.MaxPageSizeValue) then
+      Continue;
+
     // Reservas de paginação
     if Param.Key = '_limit' then
     begin
@@ -854,6 +863,8 @@ begin
   Result := '';
   Meta := TReflection.GetMetadata(FEntityClass.ClassInfo);
   Handler := Meta.GetHandlerBySnakeCase(ASnakeName);
+  if Handler = nil then
+    Handler := Meta.GetHandler(ASnakeName);
   if Handler <> nil then
     Result := Handler.Name;
 end;
