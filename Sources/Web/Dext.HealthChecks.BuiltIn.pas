@@ -48,6 +48,19 @@ type
     function CheckHealth: THealthCheckResult;
   end;
 
+  /// <summary>
+  ///   Ready check that requires one or more HybridCache tags to be present
+  ///   (warmed entries). Unhealthy when any required tag is missing.
+  /// </summary>
+  TTaggedCacheReadyCheck = class(TInterfacedObject, IHealthCheck)
+  private
+    FHybrid: IHybridCache;
+    FRequiredTags: TArray<string>;
+  public
+    constructor Create(const AHybrid: IHybridCache; const ARequiredTags: TArray<string>);
+    function CheckHealth: THealthCheckResult;
+  end;
+
 implementation
 
 { TProcessHealthCheck }
@@ -106,6 +119,40 @@ begin
     on E: Exception do
       Result := THealthCheckResult.Unhealthy('Cache health failed: ' + E.Message, E);
   end;
+end;
+
+{ TTaggedCacheReadyCheck }
+
+constructor TTaggedCacheReadyCheck.Create(const AHybrid: IHybridCache;
+  const ARequiredTags: TArray<string>);
+begin
+  inherited Create;
+  FHybrid := AHybrid;
+  FRequiredTags := Copy(ARequiredTags);
+end;
+
+function TTaggedCacheReadyCheck.CheckHealth: THealthCheckResult;
+var
+  Tag: string;
+  Missing: string;
+begin
+  if FHybrid = nil then
+    Exit(THealthCheckResult.Unhealthy('IHybridCache not registered'));
+  if Length(FRequiredTags) = 0 then
+    Exit(THealthCheckResult.Degraded('No required cache tags configured'));
+
+  Missing := '';
+  for Tag in FRequiredTags do
+    if not FHybrid.HasTag(Tag) then
+    begin
+      if Missing <> '' then
+        Missing := Missing + ',';
+      Missing := Missing + Tag;
+    end;
+
+  if Missing <> '' then
+    Exit(THealthCheckResult.Unhealthy('Missing warmed cache tags: ' + Missing));
+  Result := THealthCheckResult.Healthy('Required cache tags present');
 end;
 
 end.

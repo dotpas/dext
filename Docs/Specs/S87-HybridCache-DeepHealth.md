@@ -15,11 +15,14 @@ Unify L1 (memory) + L2 (Redis/custom) behind one API (.NET 9 HybridCache style),
 - `AddHybridCache` DI / `Services.AddHybridCache` — done
 - `THealthCheckResult.Degraded` — done
 - Built-in `TProcessHealthCheck`, `TCacheHealthCheck` — done
-- Tag-filtered ready checks — deferred
-- Stampede metrics / tag invalidation — deferred
+- Tag-filtered ready checks — done (`TTaggedCacheReadyCheck`, `HasTag`)
+- Stampede metrics / tag invalidation — done (`GetStampedeMetrics`, `InvalidateByTag`)
 
 ## Acceptance
 
 - [x] GetOrCreate hits L1 on second call without re-running factory
 - [x] L2 hit promotes into L1
 - [x] Process + cache canary health checks
+- [x] Tag invalidation removes associated keys
+- [x] Tag-filtered ready check
+- [x] Stampede / factory / hit metrics
