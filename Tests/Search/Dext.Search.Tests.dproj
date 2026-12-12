@@ -36,6 +36,7 @@
         <DCCReference Include="DextSearchTests.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Attributes.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Core.pas"/>
+        <DCCReference Include="..\..\Sources\Search\Dext.Search.Sqlite.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.pas"/>
     </ItemGroup>

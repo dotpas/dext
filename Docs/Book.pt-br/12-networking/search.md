@@ -1,11 +1,15 @@
 # Dext.Search
 
-Busca full-text unificada. O MVP entrega o fallback obrigatório em memória; providers por dialeto e SQLite FTS5 vêm depois.
+Busca full-text unificada. O fallback em memória está sempre disponível; o primeiro sidecar persistente é **SQLite FTS5** local. Cloud/Atlas PG e outros dialetos ficam adiados.
 
 ```pascal
 uses Dext.Search;
 
-Services.AddDextSearch; // spAuto → fallback em memória hoje
+Services.AddDextSearch; // spAuto → fallback em memória
+
+// Sidecar FTS5 local (arquivo em disco):
+Services.AddDextSearchSqlite('data\search.db');
+// ou: AddDextSearch(Services, spSqliteFts5, 'data\search.db');
 
 var Search: IDextSearch := ...;
 Search.Index.Index('articles', '42', 'Delphi DataAPI and OData filters');
@@ -14,18 +18,12 @@ var Result := Search.Search('articles', 'dataapi odata');
 // Result.Hits[0].DocumentId = '42'
 ```
 
-```pascal
-[Searchable('products')]
-TProduct = class
-  [SearchField(2.0)]
-  property Name: string ...;
-end;
-```
-
 | Provider | Status |
 |----------|--------|
 | `spMemory` / `spAuto` | Índice invertido, query AND |
-| `spSqliteFts5` | Reservado |
+| `spSqliteFts5` | Sidecar SQLite FTS5 local (FireDAC) |
 | PG / SQL Server / MySQL | Adiado |
+
+A mesma API `IDextSearch` / `IDextSearchIndex` vale para todos os providers.
 
 Ver [S82](../../Specs/S82-Dext-Search.md).

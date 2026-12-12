@@ -39,11 +39,11 @@ uses
 type
   /// <summary>Provider selection for <c>AddDextSearch</c>.</summary>
   TDextSearchProvider = (
-    /// <summary>Prefer native dialect later; MVP resolves to memory fallback.</summary>
+    /// <summary>Prefer native dialect later; today resolves to memory fallback.</summary>
     spAuto,
     /// <summary>In-process inverted index (mandatory fallback / tests).</summary>
     spMemory,
-    /// <summary>SQLite FTS5 sidecar (deferred — reserved).</summary>
+    /// <summary>Local SQLite FTS5 sidecar file (no cloud / Atlas).</summary>
     spSqliteFts5
   );
 
@@ -52,6 +52,16 @@ type
     DocumentId: string;
     Score: Double;
     Snippet: string;
+  end;
+
+  /// <summary>Shared tokenization / ranking helpers for memory and FTS5 providers.</summary>
+  TDextSearchText = class
+  public
+    class function Tokenize(const AText: string): TArray<string>; static;
+    /// <summary>Builds an FTS5 MATCH expression (terms joined with AND).</summary>
+    class function BuildFts5Match(const AQuery: string): string; static;
+    class procedure SortHitsByScore(var AHits: TArray<TSearchHit>); static;
+    class function MakeSnippet(const AText: string; AMaxLen: Integer = 120): string; static;
   end;
 
   /// <summary>Paged search outcome.</summary>
@@ -87,8 +97,8 @@ type
   end;
 
   /// <summary>
-  ///   In-memory inverted index used as the mandatory FTS fallback (and the
-  ///   only provider in this MVP). Tokenizes on non-letters/digits; AND query.
+  ///   In-memory inverted index — mandatory FTS fallback when no dialect sidecar
+  ///   is configured. Tokenizes on non-letters/digits; AND query.
   /// </summary>
   TMemorySearchEngine = class(TInterfacedObject, IDextSearch, IDextSearchIndex)
   private
@@ -99,8 +109,6 @@ type
     FInv: IDictionary<string, IDictionary<string, IDictionary<string, Boolean>>>;
     function EnsureDocs(const ACollection: string): IDictionary<string, string>;
     function EnsureInv(const ACollection: string): IDictionary<string, IDictionary<string, Boolean>>;
-    class function Tokenize(const AText: string): TArray<string>; static;
-    class procedure SortHitsByScore(var AHits: TArray<TSearchHit>); static;
     procedure IndexUnlocked(const ACollection, ADocumentId, AText: string);
     procedure RemoveUnlocked(const ACollection, ADocumentId: string);
   public
@@ -128,6 +136,77 @@ class function TSearchOptions.Default: TSearchOptions;
 begin
   Result.Top := 20;
   Result.Skip := 0;
+end;
+
+{ TDextSearchText }
+
+class function TDextSearchText.Tokenize(const AText: string): TArray<string>;
+var
+  Tokens: IList<string>;
+  Current: string;
+  Ch: Char;
+  Seen: IDictionary<string, Boolean>;
+begin
+  Tokens := TCollections.CreateList<string>;
+  Seen := TCollections.CreateDictionary<string, Boolean>;
+  Current := '';
+  for Ch in AText do
+  begin
+    if Ch.IsLetterOrDigit then
+      Current := Current + Ch.ToLower
+    else if Current <> '' then
+    begin
+      if not Seen.ContainsKey(Current) then
+      begin
+        Seen.AddOrSetValue(Current, True);
+        Tokens.Add(Current);
+      end;
+      Current := '';
+    end;
+  end;
+  if (Current <> '') and not Seen.ContainsKey(Current) then
+    Tokens.Add(Current);
+  Result := Tokens.ToArray;
+end;
+
+class function TDextSearchText.BuildFts5Match(const AQuery: string): string;
+var
+  Terms: TArray<string>;
+  Index: Integer;
+begin
+  Terms := Tokenize(AQuery);
+  if Length(Terms) = 0 then
+    Exit('');
+  Result := Terms[0];
+  for Index := 1 to High(Terms) do
+    Result := Result + ' AND ' + Terms[Index];
+end;
+
+class procedure TDextSearchText.SortHitsByScore(var AHits: TArray<TSearchHit>);
+var
+  I, J: Integer;
+  Temp: TSearchHit;
+begin
+  for I := 0 to High(AHits) - 1 do
+    for J := I + 1 to High(AHits) do
+      if (AHits[J].Score > AHits[I].Score) or
+         ((AHits[J].Score = AHits[I].Score) and
+          (CompareText(AHits[J].DocumentId, AHits[I].DocumentId) < 0)) then
+      begin
+        Temp := AHits[I];
+        AHits[I] := AHits[J];
+        AHits[J] := Temp;
+      end;
+end;
+
+class function TDextSearchText.MakeSnippet(const AText: string; AMaxLen: Integer): string;
+begin
+  if AMaxLen <= 0 then
+    AMaxLen := 120;
+  if Length(AText) > AMaxLen then
+    Result := Copy(AText, 1, AMaxLen - 3) + '...'
+  else
+    Result := AText;
 end;
 
 { TMemorySearchEngine }
@@ -169,52 +248,6 @@ begin
   end;
 end;
 
-class function TMemorySearchEngine.Tokenize(const AText: string): TArray<string>;
-var
-  Tokens: IList<string>;
-  Current: string;
-  Ch: Char;
-  Seen: IDictionary<string, Boolean>;
-begin
-  Tokens := TCollections.CreateList<string>;
-  Seen := TCollections.CreateDictionary<string, Boolean>;
-  Current := '';
-  for Ch in AText do
-  begin
-    if Ch.IsLetterOrDigit then
-      Current := Current + Ch.ToLower
-    else if Current <> '' then
-    begin
-      if not Seen.ContainsKey(Current) then
-      begin
-        Seen.AddOrSetValue(Current, True);
-        Tokens.Add(Current);
-      end;
-      Current := '';
-    end;
-  end;
-  if (Current <> '') and not Seen.ContainsKey(Current) then
-    Tokens.Add(Current);
-  Result := Tokens.ToArray;
-end;
-
-class procedure TMemorySearchEngine.SortHitsByScore(var AHits: TArray<TSearchHit>);
-var
-  I, J: Integer;
-  Temp: TSearchHit;
-begin
-  for I := 0 to High(AHits) - 1 do
-    for J := I + 1 to High(AHits) do
-      if (AHits[J].Score > AHits[I].Score) or
-         ((AHits[J].Score = AHits[I].Score) and
-          (CompareText(AHits[J].DocumentId, AHits[I].DocumentId) < 0)) then
-      begin
-        Temp := AHits[I];
-        AHits[I] := AHits[J];
-        AHits[J] := Temp;
-      end;
-end;
-
 procedure TMemorySearchEngine.RemoveUnlocked(const ACollection, ADocumentId: string);
 var
   Docs: IDictionary<string, string>;
@@ -227,7 +260,7 @@ begin
   Inv := EnsureInv(ACollection);
   if not Docs.TryGetValue(ADocumentId, OldText) then
     Exit;
-  for Token in Tokenize(OldText) do
+  for Token in TDextSearchText.Tokenize(OldText) do
   begin
     if Inv.TryGetValue(Token, Posting) then
       Posting.Remove(ADocumentId);
@@ -246,7 +279,7 @@ begin
   Docs := EnsureDocs(ACollection);
   Inv := EnsureInv(ACollection);
   Docs.AddOrSetValue(ADocumentId, AText);
-  for Token in Tokenize(AText) do
+  for Token in TDextSearchText.Tokenize(AText) do
   begin
     if not Inv.TryGetValue(Token, Posting) then
     begin
@@ -337,7 +370,7 @@ var
 begin
   Result.Total := 0;
   SetLength(Result.Hits, 0);
-  Terms := Tokenize(AQuery);
+  Terms := TDextSearchText.Tokenize(AQuery);
   if Length(Terms) = 0 then
     Exit;
 
@@ -380,12 +413,7 @@ begin
       Hit.DocumentId := DocId;
       Hit.Score := Candidates[DocId];
       if Docs.TryGetValue(DocId, Text) then
-      begin
-        if Length(Text) > 120 then
-          Hit.Snippet := Copy(Text, 1, 117) + '...'
-        else
-          Hit.Snippet := Text;
-      end
+        Hit.Snippet := TDextSearchText.MakeSnippet(Text)
       else
         Hit.Snippet := '';
       Hits.Add(Hit);
@@ -393,7 +421,7 @@ begin
 
     Sorted := Hits.ToArray;
     if Length(Sorted) > 1 then
-      SortHitsByScore(Sorted);
+      TDextSearchText.SortHitsByScore(Sorted);
 
     Result.Total := Length(Sorted);
     Skip := Max(0, AOptions.Skip);

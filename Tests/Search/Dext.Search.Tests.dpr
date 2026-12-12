@@ -6,6 +6,10 @@ uses
   System.SysUtils,
   Dext.Utils,
   Dext.Testing,
+  Dext.Search.Core in '..\..\Sources\Search\Dext.Search.Core.pas',
+  Dext.Search.Sqlite in '..\..\Sources\Search\Dext.Search.Sqlite.pas',
+  Dext.Search.Extensions in '..\..\Sources\Search\Dext.Search.Extensions.pas',
+  Dext.Search in '..\..\Sources\Search\Dext.Search.pas',
   DextSearchTests in 'DextSearchTests.pas';
 
 begin

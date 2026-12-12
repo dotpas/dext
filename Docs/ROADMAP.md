@@ -88,7 +88,7 @@ Status | Task | Spec | Description
 - [x] **Cloud Object Storage (S53)**: [S53](Specs/S53-Storage-ObjectStorage.md) S3/Azure + SQS/Service Bus + SES/SendGrid + Cosmos (`UseS3`/`UseAzureBlob`/`UseSqs`/`UseServiceBus`/`UseSes`/`UseSendGrid`/`UseCosmosDb`) — container tests / Mongo (S81) still open.
 - [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) API de documentos + URI Atlas + CRUD/Find em memória (wire/Atlas live ainda aberto).
 - [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) Document API + Atlas URI + in-memory CRUD/Find (wire/Atlas live still open).
-- [x] **Dext.Search (MVP sketch)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + memory FTS fallback (`spSqliteFts5` / dialect providers deferred).
+- [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + memory fallback + local `spSqliteFts5` (other dialects deferred).
 - [x] **Outbox Transacional & Idempotência (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Outbox na mesma TX + relay + Idempotency-Key HTTP (inbox/métricas de lag ainda abertos).
 - [x] **Transactional Outbox & Idempotency (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Same-TX outbox + relay + HTTP Idempotency-Key (inbox/lag metrics still open).
 - [x] **AddDextAI (MVP sketch)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `IDextAIChat` + `MapAIChat` (streaming/CLI/RAG deferred).
@@ -197,7 +197,7 @@ Status | Tarefa | Spec | Descrição
 > **Plano vivo:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — ondas A–E, decisões (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Entregue nesta trilha Evolution
-- [x] **Dext.Search (MVP sketch)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + fallback FTS em memória (`spSqliteFts5` / providers por dialeto adiados).
+- [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + fallback em memória + `spSqliteFts5` local (outros dialetos adiados).
 - [x] **AddDextAI (MVP sketch)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `IDextAIChat` + `MapAIChat` (streaming/CLI/RAG adiados).
 - [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Proxy path/host para upstream, limites FixedWindow por rota, trace id (JWT/agregação/limites Redis adiados).
 - [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) `For(From, To).Process` fluente.

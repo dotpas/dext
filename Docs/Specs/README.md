@@ -93,7 +93,7 @@ ID | Title | Status | Goal
 **S79** | [AddDextAI](S79-AddDextAI.md) | 📝 Draft | One-liner AI DX for apps (Agent/Graph/MCP already exist).
 **S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
 **S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
-**S82** | [Dext.Search](S82-Dext-Search.md) | 📝 Draft | Unified FTS + FTS5 fallback + hybrid/vector later.
+**S82** | [Dext.Search](S82-Dext-Search.md) | 🚧 Implementing | Memory FTS + local SQLite FTS5; other dialects / hybrid deferred.
 **S83** | [Gateway Lite](S83-Gateway-Lite.md) | 📝 Draft | YARP-like microservice gateway (not full APIM).
 **S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
 **S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
@@ -109,7 +109,7 @@ ID | Title | Status | Goal
 **S79** | [AddDextAI](S79-AddDextAI.md) | 📝 Draft | One-liner AI DX for apps (Agent/Graph/MCP already exist).
 **S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
 **S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
-**S82** | [Dext.Search](S82-Dext-Search.md) | 📝 Draft | Unified FTS + FTS5 fallback + hybrid/vector later.
+**S82** | [Dext.Search](S82-Dext-Search.md) | 🚧 Implementing | Memory FTS + local SQLite FTS5; other dialects / hybrid deferred.
 **S83** | [Gateway Lite](S83-Gateway-Lite.md) | 📝 Draft | YARP-like microservice gateway (not full APIM).
 **S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
 **S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.

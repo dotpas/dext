@@ -32,6 +32,11 @@
 
 requires
   rtl,
+  dbrtl,
+  FireDAC,
+  FireDACCommon,
+  FireDACCommonDriver,
+  FireDACSqliteDriver,
   Dext.Core;
 
 contains
@@ -52,6 +57,7 @@ contains
   Dext.Net.Download in '..\..\Sources\Net\Dext.Net.Download.pas',
   Dext.Search.Attributes in '..\..\Sources\Search\Dext.Search.Attributes.pas',
   Dext.Search.Core in '..\..\Sources\Search\Dext.Search.Core.pas',
+  Dext.Search.Sqlite in '..\..\Sources\Search\Dext.Search.Sqlite.pas',
   Dext.Search.Extensions in '..\..\Sources\Search\Dext.Search.Extensions.pas',
   Dext.Search in '..\..\Sources\Search\Dext.Search.pas',
   Dext.Mongo.Attributes in '..\..\Sources\Mongo\Dext.Mongo.Attributes.pas',
