@@ -159,6 +159,8 @@ type
   IDbContext = Dext.Entity.Core.IDbContext;
   ISaveChangesInterceptor = Dext.Entity.Core.ISaveChangesInterceptor;
   TSaveChangesInterceptor = Dext.Entity.Core.TSaveChangesInterceptor;
+  IDbCommandInterceptor = Dext.Entity.Core.IDbCommandInterceptor;
+  TDbCommandInterceptor = Dext.Entity.Core.TDbCommandInterceptor;
   // IDbSet<T: class> = Dext.Entity.Core.IDbSet<T>;
 
   // Dext.Entity.Outbox (S85)
@@ -443,6 +445,14 @@ type
   TDbContextClass = class of TDbContext;
   
   /// <summary>
+  ///   Application seeder for Database:AutoSeed host startup (Front 4).
+  /// </summary>
+  IDbSeeder = interface
+    ['{B2C3D4E5-F6A7-8901-BCDE-F12345678901}']
+    procedure Seed(const Provider: IServiceProvider);
+  end;
+
+  /// <summary>
   ///   Helper for TDextServices to add Persistence features.
   /// </summary>
   TDextPersistenceServicesHelper = record helper for TDextServices
@@ -471,6 +481,17 @@ type
     ///   Registers a DbContext using configuration section.
     /// </summary>
     function AddDbContext<T: TDbContext>(const Configuration: IConfigurationSection): TDextServices; overload;
+
+    /// <summary>
+    ///   Registers a singleton <c>IDextPool&lt;T&gt;</c> of DbContext instances for FastPath / high-RPS.
+    /// </summary>
+    function AddDbContextPool<T: TDbContext, constructor>(Config: TProc<TDbContextOptions>;
+      APoolMax: Integer = 50): TDextServices; overload;
+    function AddDbContextPool<T: TDbContext, constructor>(AConfigurator: TProc<TDbContextOptionsBuilder>;
+      APoolMax: Integer = 50): TDextServices; overload;
+
+    /// <summary>Registers an <see cref="IDbSeeder"/> singleton for AutoSeed.</summary>
+    function AddDbSeeder(const ASeeder: IDbSeeder): TDextServices;
 
     /// <summary>
     ///   Adds logging services to the application.
@@ -502,6 +523,16 @@ type
     ///   Registers a DbContext with the dependency injection container.
     /// </summary>
     class procedure AddDbContext<T: TDbContext>(Services: IServiceCollection; Config: TProc<TDbContextOptions>); overload;
+
+    /// <summary>
+    ///   Registers a singleton context pool (<c>IDextPool&lt;T&gt;</c>) for MapFast / high-RPS reuse.
+    /// </summary>
+    class procedure AddDbContextPool<T: TDbContext, constructor>(Services: IServiceCollection;
+      Config: TProc<TDbContextOptions>; APoolMax: Integer = 50); overload;
+    class procedure AddDbContextPool<T: TDbContext, constructor>(Services: IServiceCollection;
+      AConfigurator: TProc<TDbContextOptionsBuilder>; APoolMax: Integer = 50); overload;
+
+    class procedure AddDbSeeder(Services: IServiceCollection; const ASeeder: IDbSeeder); static;
   end;
 
 /// <summary>
@@ -515,6 +546,7 @@ uses
   System.Rtti,
   Dext.MultiTenancy,
   Dext.Configuration.Binder,
+  Dext.Collections.Pool,
   Dext.Specifications.OrderBy; // Added for IServiceProvider, TServiceType
 
 function DbContextOptions: TDbContextOptionsBuilder;
@@ -556,6 +588,26 @@ begin
       begin
         TConfigurationBinder.Bind(Configuration, Options);
       end));
+end;
+
+function TDextPersistenceServicesHelper.AddDbContextPool<T>(Config: TProc<TDbContextOptions>;
+  APoolMax: Integer): TDextServices;
+begin
+  TPersistence.AddDbContextPool<T>(Self.Unwrap, Config, APoolMax);
+  Result := Self;
+end;
+
+function TDextPersistenceServicesHelper.AddDbContextPool<T>(AConfigurator: TProc<TDbContextOptionsBuilder>;
+  APoolMax: Integer): TDextServices;
+begin
+  TPersistence.AddDbContextPool<T>(Self.Unwrap, AConfigurator, APoolMax);
+  Result := Self;
+end;
+
+function TDextPersistenceServicesHelper.AddDbSeeder(const ASeeder: IDbSeeder): TDextServices;
+begin
+  TPersistence.AddDbSeeder(Self.Unwrap, ASeeder);
+  Result := Self;
 end;
 
 function TDextPersistenceServicesHelper.AddLogging(const AConfigure: TProc<ILoggingBuilder>): TDextServices;
@@ -749,5 +801,179 @@ begin
   end;
 end;
 
+class procedure TPersistence.AddDbContextPool<T>(Services: IServiceCollection;
+  AConfigurator: TProc<TDbContextOptionsBuilder>; APoolMax: Integer);
+var
+  Builder: TDbContextOptionsBuilder;
+  Options: TDbContextOptions;
+begin
+  Builder := TDbContextOptionsBuilder.Create;
+  if Assigned(AConfigurator) then
+    AConfigurator(Builder);
+  Options := Builder.Build;
+  try
+    AddDbContextPool<T>(Services,
+      procedure(O: TDbContextOptions)
+      var
+        Pair: TPair<string, string>;
+      begin
+        O.DriverName := Options.DriverName;
+        O.ConnectionString := Options.ConnectionString;
+        O.ConnectionDefName := Options.ConnectionDefName;
+        O.ConnectionDefString := Options.ConnectionDefString;
+        for Pair in Options.Params do
+          O.Params.AddOrSetValue(Pair.Key, Pair.Value);
+        O.Pooling := Options.Pooling;
+        O.PoolMax := Options.PoolMax;
+        O.Optimizations := Options.Optimizations;
+        O.Dialect := Options.Dialect;
+        O.NamingStrategy := Options.NamingStrategy;
+        O.Naming := Options.Naming;
+        O.OnLog := Options.OnLog;
+        O.BulkBatchSize := Options.BulkBatchSize;
+      end, APoolMax);
+  finally
+    Options.Free;
+  end;
+end;
+
+class procedure TPersistence.AddDbContextPool<T>(Services: IServiceCollection;
+  Config: TProc<TDbContextOptions>; APoolMax: Integer);
+var
+  TemplateOptions: TDbContextOptions;
+  DriverName: string;
+  ConnectionString: string;
+  ConnectionDefName: string;
+  ConnectionDefString: string;
+  Pooling: Boolean;
+  PoolMax: Integer;
+  Optimizations: TFireDACOptimizations;
+  DialectOverride: ISQLDialect;
+  NamingStrategy: INamingStrategy;
+  ParamsText: string;
+  SL: TStringList;
+  Pair: TPair<string, string>;
+  PoolConfig: TDextPoolConfig;
+  Factory: TFunc<T>;
+  ResetAction: TProc<T>;
+  PoolObj: TDextPool<T>;
+begin
+  TemplateOptions := TDbContextOptions.Create;
+  try
+    if Assigned(Config) then
+      Config(TemplateOptions);
+
+    DriverName := TemplateOptions.DriverName;
+    ConnectionString := TemplateOptions.ConnectionString;
+    ConnectionDefName := TemplateOptions.ConnectionDefName;
+    ConnectionDefString := TemplateOptions.ConnectionDefString;
+    Pooling := TemplateOptions.Pooling;
+    if TemplateOptions.PoolMax > 0 then
+      PoolMax := TemplateOptions.PoolMax
+    else
+      PoolMax := APoolMax;
+    if PoolMax <= 0 then
+      PoolMax := 50;
+    Optimizations := TemplateOptions.Optimizations;
+    DialectOverride := TemplateOptions.Dialect;
+    NamingStrategy := TemplateOptions.BuildNamingStrategy;
+
+    SL := TStringList.Create;
+    try
+      for Pair in TemplateOptions.Params do
+        SL.Values[Pair.Key] := Pair.Value;
+      ParamsText := SL.Text;
+    finally
+      SL.Free;
+    end;
+
+    Factory := function: T
+      var
+        Connection: IDbConnection;
+        FDConn: TFDConnection;
+        Dialect: ISQLDialect;
+        DetectedDialect: TDatabaseDialect;
+        DefName: string;
+        LocalParams: TStringList;
+      begin
+        FDConn := TFDConnection.Create(nil);
+        try
+          if ConnectionDefString <> '' then
+          begin
+            DefName := ConnectionDefName;
+            if DefName = '' then
+              DefName := 'DextPoolDef_' + IntToHex(ConnectionDefString.GetHashCode, 8);
+            TDextFireDACManager.Instance.RegisterConnectionDefFromString(DefName, ConnectionDefString);
+            FDConn.ConnectionDefName := DefName;
+          end
+          else if ConnectionDefName <> '' then
+            FDConn.ConnectionDefName := ConnectionDefName
+          else if Pooling then
+          begin
+            LocalParams := TStringList.Create;
+            try
+              LocalParams.Text := ParamsText;
+              DefName := TDextFireDACManager.Instance.RegisterConnectionDef(
+                DriverName, LocalParams, PoolMax);
+              FDConn.ConnectionDefName := DefName;
+            finally
+              LocalParams.Free;
+            end;
+            TDextFireDACManager.Instance.ApplyResourceOptions(FDConn, Optimizations);
+          end
+          else
+          begin
+            if ConnectionString <> '' then
+              FDConn.ConnectionString := ConnectionString
+            else if DriverName <> '' then
+              FDConn.DriverName := DriverName;
+            if ParamsText <> '' then
+              FDConn.Params.Text := FDConn.Params.Text + ParamsText;
+            TDextFireDACManager.Instance.ApplyResourceOptions(FDConn, Optimizations);
+          end;
+          FDConn.Open;
+        except
+          FDConn.Free;
+          raise;
+        end;
+
+        Connection := TFireDACConnection.Create(FDConn, True);
+        Dialect := DialectOverride;
+        if Dialect = nil then
+        begin
+          DetectedDialect := TDialectFactory.DetectDialect(DriverName);
+          if DetectedDialect <> ddUnknown then
+            Dialect := TDialectFactory.CreateDialect(DetectedDialect)
+          else
+            Dialect := TSQLiteDialect.Create;
+        end;
+        Result := T(TDbContextClass(T).Create(Connection, Dialect, NamingStrategy, nil));
+      end;
+
+    ResetAction := procedure(Ctx: T)
+      begin
+        if Ctx <> nil then
+          Ctx.ResetState;
+      end;
+
+    PoolConfig := TDextPoolConfig.Default;
+    PoolConfig.MinSize := 0;
+    PoolConfig.MaxSize := PoolMax;
+    PoolObj := TDextPool<T>.Create(PoolConfig, Factory, ResetAction);
+    // DI holds the TObject; _AddRef keeps the pool alive for IDextPool resolution.
+    PoolObj._AddRef;
+    Services.AddSingleton(TServiceType.FromInterface(TypeInfo(IDextPool<T>)), PoolObj);
+  finally
+    TemplateOptions.Free;
+  end;
+end;
+
+class procedure TPersistence.AddDbSeeder(Services: IServiceCollection; const ASeeder: IDbSeeder);
+begin
+  if (Services = nil) or (ASeeder = nil) then
+    Exit;
+  // Same pattern as TDextServices.AddSingleton<IInterface>(Instance)
+  Services.AddSingleton(TServiceType.FromInterface(TypeInfo(IDbSeeder)), ASeeder as TObject);
+end;
 
 end.

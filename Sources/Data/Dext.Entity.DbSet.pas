@@ -197,6 +197,7 @@ type
     FHydrationPlans: IDictionary<string, THydrationPlan>;
     FIdentityMap: IDictionary<string, T>;
     FIgnoreQueryFilters: Boolean; // Filters control
+    FIgnoredFilterNames: TArray<string>;
     FMap: TEntityMap;
     FOnlyDeleted: Boolean;
     FOrphans: IList<T>; // Stores detached objects until DbSet is destroyed
@@ -396,11 +397,15 @@ type
     /// </summary>
     function AsNoTracking: TFluentQuery<T>;
 
-    // Soft Delete Control
+    // Soft Delete / Query Filter Control
     /// <summary>
-    ///   Ignores global filters (e.g. Soft Delete) in the current query.
+    ///   Ignores all global filters (e.g. Soft Delete) in the current query.
     /// </summary>
-    function IgnoreQueryFilters: IDbSet<T>;
+    function IgnoreQueryFilters: IDbSet<T>; overload;
+    /// <summary>
+    ///   Ignores only the named global filters; unnamed and other named filters stay active.
+    /// </summary>
+    function IgnoreQueryFilters(const AFilterNames: TArray<string>): IDbSet<T>; overload;
     /// <summary>
     ///   Filters only records that suffered logical deletion (Soft Delete).
     /// </summary>
@@ -1203,6 +1208,7 @@ begin
   Result := TSqlGenerator<T>.Create(FContext, FMap, FContext.GetTenantProvider);
   Result.NamingStrategy := FContext.NamingStrategy;
   Result.IgnoreQueryFilters := FIgnoreQueryFilters;
+  Result.IgnoredFilterNames := FIgnoredFilterNames;
   Result.OnlyDeleted := FOnlyDeleted;
   
   if (FContext.GetTenantProvider <> nil) and (FContext.GetTenantProvider.Tenant <> nil) then
@@ -4931,9 +4937,17 @@ begin
     Result := nil;
 end;
 
+function TDbSet<T>.IgnoreQueryFilters(const AFilterNames: TArray<string>): IDbSet<T>;
+begin
+  FIgnoreQueryFilters := False;
+  FIgnoredFilterNames := Copy(AFilterNames);
+  Result := Self;
+end;
+
 function TDbSet<T>.IgnoreQueryFilters: IDbSet<T>;
 begin
   FIgnoreQueryFilters := True;
+  SetLength(FIgnoredFilterNames, 0);
   Result := Self;
 end;
 
@@ -4946,6 +4960,7 @@ end;
 procedure TDbSet<T>.ResetQueryFlags;
 begin
   FIgnoreQueryFilters := False;
+  SetLength(FIgnoredFilterNames, 0);
   FOnlyDeleted := False;
 end;
 

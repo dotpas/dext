@@ -152,6 +152,7 @@
         <DCCReference Include="Dext.Entity.DslLinq.Tests.pas"/>
         <DCCReference Include="Dext.Entity.NestedDto.Tests.pas"/>
         <DCCReference Include="Dext.Entity.Outbox.Tests.pas"/>
+        <DCCReference Include="Dext.Entity.Front4.Tests.pas"/>
         <DCCReference Include="Dext.Grpc.Tests.pas"/>
         <DCCReference Include="..\..\..\Sources\Testing\Dext.Testing.Entity.pas"/>
         <DCCReference Include="..\..\Testing\Dext.Testing.Entity.Tests.pas"/>

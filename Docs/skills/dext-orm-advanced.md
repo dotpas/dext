@@ -634,6 +634,13 @@ The schema (PostgreSQL: `SET search_path`) or the connection is applied before q
 
 Override global filters (Soft Delete, Multi-Tenancy) for a specific query.
 
+### Named filters (Front 4)
+
+```pascal
+Builder.Entity<TUser>.HasQueryFilter('ActiveOnly', Expr);
+Db.Users.IgnoreQueryFilters(['ActiveOnly']).ToList; // others stay on
+```
+
 ### Direct DbSet Call
 
 ```pascal
@@ -754,6 +761,17 @@ Db.Users.UpdateRange(UserArray);
 Db.Users.RemoveRange(UserArray);
 Db.SaveChanges;
 ```
+
+## AddDbContextPool / AutoSeed / IDbCommandInterceptor (Front 4)
+
+```pascal
+App.Services.AddDbContextPool<TAppDbContext>(procedure(O: TDbContextOptions)
+  begin O.UseSQLite('app.db'); end, 50);
+App.Services.AddDbSeeder(TAppSeeder.Create); // + Database:AutoSeed=true
+Db.AddCommandInterceptor(TMySpy.Create);     // wraps CreateCommand
+```
+
+See Book `05-orm/front4-pool-filters-seed.md`.
 
 ## Transactional Outbox (S85)
 

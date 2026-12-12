@@ -252,8 +252,10 @@ type
     /// </summary>
     function AsNoTracking: TFluentQuery<T>;
 
-    // Soft Delete Control
-    function IgnoreQueryFilters: IDbSet<T>;
+    // Soft Delete / Query Filter Control
+    function IgnoreQueryFilters: IDbSet<T>; overload;
+    /// <summary>Skip only the named global filters (others stay active).</summary>
+    function IgnoreQueryFilters(const AFilterNames: TArray<string>): IDbSet<T>; overload;
     function OnlyDeleted: IDbSet<T>;
     function HardDelete(const AEntity: T): IDbSet<T>;
     function Restore(const AEntity: T): IDbSet<T>;
@@ -605,6 +607,32 @@ type
     procedure SaveChangesFailed(const Context: IDbContext; const Error: Exception); virtual;
   end;
 
+  /// <summary>
+  ///   Observes SQL command execution (Front 4). Register via
+  ///   <c>TDbContext.AddCommandInterceptor</c>.
+  /// </summary>
+  IDbCommandInterceptor = interface
+    ['{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}']
+    /// <summary>Called before ExecuteQuery / ExecuteNonQuery / ExecuteScalar / Execute.</summary>
+    procedure CommandExecuting(const Context: IDbContext; var CommandText: string);
+    /// <summary>Called after a successful execute. DurationMs may be 0 when unknown.</summary>
+    procedure CommandExecuted(const Context: IDbContext; const CommandText: string;
+      AffectedRows: Integer; DurationMs: Int64);
+    /// <summary>Called when execute raises; re-raise or swallow after observing.</summary>
+    procedure CommandFailed(const Context: IDbContext; const CommandText: string;
+      const Error: Exception);
+  end;
+
+  /// <summary>Base class with empty methods for command interceptors.</summary>
+  TDbCommandInterceptor = class(TInterfacedObject, IDbCommandInterceptor)
+  public
+    procedure CommandExecuting(const Context: IDbContext; var CommandText: string); virtual;
+    procedure CommandExecuted(const Context: IDbContext; const CommandText: string;
+      AffectedRows: Integer; DurationMs: Int64); virtual;
+    procedure CommandFailed(const Context: IDbContext; const CommandText: string;
+      const Error: Exception); virtual;
+  end;
+
 /// <summary>
 ///   Unwraps Nullable&lt;T&gt; values and validates if FK is valid (non-zero for integers, non-empty for strings)
 /// </summary>
@@ -625,6 +653,23 @@ end;
 
 procedure TSaveChangesInterceptor.SaveChangesFailed(const Context: IDbContext;
   const Error: Exception);
+begin
+end;
+
+{ TDbCommandInterceptor }
+
+procedure TDbCommandInterceptor.CommandExecuting(const Context: IDbContext;
+  var CommandText: string);
+begin
+end;
+
+procedure TDbCommandInterceptor.CommandExecuted(const Context: IDbContext;
+  const CommandText: string; AffectedRows: Integer; DurationMs: Int64);
+begin
+end;
+
+procedure TDbCommandInterceptor.CommandFailed(const Context: IDbContext;
+  const CommandText: string; const Error: Exception);
 begin
 end;
 

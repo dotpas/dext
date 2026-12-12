@@ -66,6 +66,7 @@ uses
   Dext.Entity.NestedDto.Tests in 'Dext.Entity.NestedDto.Tests.pas',
   Dext.Entity.ExpressionFunctions.Tests in 'Dext.Entity.ExpressionFunctions.Tests.pas',
   Dext.Entity.Outbox.Tests in 'Dext.Entity.Outbox.Tests.pas',
+  Dext.Entity.Front4.Tests in 'Dext.Entity.Front4.Tests.pas',
   Dext.Grpc.Tests in 'Dext.Grpc.Tests.pas',
   Dext.Testing.Entity in '..\..\..\Sources\Testing\Dext.Testing.Entity.pas',
   Dext.Testing.Entity.Tests in '..\..\Testing\Dext.Testing.Entity.Tests.pas';
@@ -156,6 +157,7 @@ begin
         TExpressionFunctionsTPropTests,
         TMappedColumnTests,
         TDextOutboxTests,
+        TDextEntityFront4Tests,
         TGrpcTests,
         TMockDbSetTests
       ]));
