@@ -52,6 +52,7 @@ Um painel web local (rodando junto com o AppHost) para visualizar o estado do si
 Componentes "opinativos" que já vêm configurados com resiliência, health checks e telemetria.
 
 ### 1. Message Brokers
+- [x] **AWS SQS / Azure Service Bus** ([S53](../Specs/S53-Storage-ObjectStorage.md)): `IDextQueueProvider` + `UseSqs` / `UseServiceBus`.
 - [ ] **Dext.Messaging.RabbitMQ**: Wrapper sobre RabbitMQ com retries, circuit breaker e tracing configurados.
 - [ ] **Dext.Messaging.Kafka**: Suporte a Kafka para streaming de eventos.
 

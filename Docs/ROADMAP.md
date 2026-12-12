@@ -83,6 +83,7 @@ Status | Task | Spec | Description
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Landed this Evolution track
+- [x] **Cloud Object Storage (S53)**: [S53](Specs/S53-Storage-ObjectStorage.md) S3/Azure + SQS/Service Bus + SES/SendGrid + Cosmos (`UseS3`/`UseAzureBlob`/`UseSqs`/`UseServiceBus`/`UseSes`/`UseSendGrid`/`UseCosmosDb`) — container tests / Mongo (S81) still open.
 - [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) API de documentos + URI Atlas + CRUD/Find em memória (wire/Atlas live ainda aberto).
 - [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) Document API + Atlas URI + in-memory CRUD/Find (wire/Atlas live still open).
 - [x] **Dext.Search (MVP sketch)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + memory FTS fallback (`spSqliteFts5` / dialect providers deferred).

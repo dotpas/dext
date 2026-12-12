@@ -1,11 +1,13 @@
 # 📑 S53: Cloud Object Storage & Essential Services Specification
 
-**Status:** 📝 Draft  
+**Status:** 🟢 Delivered MVP (S3 + Azure + queues + email + Cosmos); container live tests still open  
 **Owner:** Cesar Romero & Engineering Team  
 **Reviewers:** Architecture Team, Community  
 **Created:** 2026-07-08  
-**Last Updated:** 2026-07-08  
-**Dependencies:** S20 (Fluent REST & HTTP Engine)
+**Last Updated:** 2026-12-12  
+**Dependencies:** S20 (Fluent REST & HTTP Engine)  
+**Branch:** `feature/cloud-object-storage`  
+**GitHub:** Fixes [#148](https://github.com/dotpas/dext/issues/148) — `IDextStorageProvider` + SigV4 S3-compatible client (AWS/MinIO), path-style and virtual-hosted, `UseS3` / `UseMinIO`
 
 ---
 
@@ -132,12 +134,56 @@ The following abstractions are planned for future waves:
 
 ---
 
-## 5. Verification Plan
+## 5. Implementation status (2026-11-15)
+
+### Delivered (MVP)
+| Unit | Role |
+|------|------|
+| `Sources/Cloud/Dext.Cloud.Storage.pas` | `IDextStorageProvider`, `TDextS3Config`, exceptions |
+| `Sources/Cloud/Dext.Cloud.Aws.SigV4.pas` | SigV4 sign + presign |
+| `Sources/Cloud/Dext.Cloud.Storage.S3.pas` | S3-compatible provider |
+| `Sources/Cloud/Dext.Cloud.Storage.Extensions.pas` | `AddS3Storage` / `UseS3` / `UseMinIO` on `TDextServices` |
+| `Tests/Cloud/Dext.Cloud.SigV4.Tests.*` | SigV4 + config unit tests |
+
+API note: async surface uses Dext `TAsyncBuilder<T>` (Await/Start/ThenBy), not `ITask<T>` from the original sketch.
+
+```pascal
+Services.UseS3(AccessKey, SecretKey, 'sa-east-1');
+// or
+Services.UseMinIO(AccessKey, SecretKey, 'localhost:9000');
+// or
+Services.AddS3Storage(
+  procedure(var C: TDextS3Config)
+  begin
+    C := TDextS3Config.ForAws('AKIA…', 'secret', 'sa-east-1');
+  end);
+
+Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
+```
+
+### Done in this wave
+- [x] Transparent S3 multipart (`MultipartThresholdBytes` / `MultipartPartSizeBytes`)
+- [x] Azure Blob provider (`TDextAzureBlobProvider`, Shared Key, SAS, `UseAzureBlob`)
+- [x] Azure Put Block / Put Block List for large uploads (same thresholds as S3)
+- [x] Queue contract + AWS SQS (`IDextQueueProvider`, `TDextSqsQueueProvider`, `UseSqs`)
+- [x] Transactional email + AWS SES (`IDextEmailProvider`, `TDextSesEmailProvider`, `UseSes`)
+- [x] SendGrid email (`TDextSendGridEmailProvider`, `UseSendGrid`)
+- [x] Azure Service Bus queue (`TDextServiceBusQueueProvider`, SAS, `UseServiceBus`)
+- [x] Document DB contract + Cosmos NoSQL REST (`IDextDocumentDbProvider`, `UseCosmosDb`)
+- [x] Entra ID JWT auth already shipped via `UseEntraIdAuthentication` (S06 / Web Auth)
+
+### Still open
+- [ ] MinIO / Azurite / LocalStack container integration tests
+- [ ] Mongo Atlas wire (tracked under [S81](S81-Dext-Mongo.md))
+
+Operator install / subscribe matrix (env vars and what is gated): [Book — External cloud resources](../Book/08-testing/external-cloud-resources.md).
+
+## 6. Verification Plan
 
 ### Automated Tests
-- Mock integration tests validating AWS Signature V4 generator.
-- Local integration tests using MinIO container.
-- Oracle Cloud OCI Object Storage compatibility tests.
+- [x] Unit tests validating AWS Signature V4 generator (`Tests/Cloud`).
+- [ ] Local integration tests using MinIO container (see external-cloud-resources).
+- [ ] Oracle Cloud OCI Object Storage compatibility tests.
 
 ### Manual Verification
 - Benchmarking upload speeds of bulk files (fiscal PDFs/XMLs) comparing Dext 

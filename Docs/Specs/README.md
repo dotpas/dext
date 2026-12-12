@@ -58,7 +58,7 @@ ID | Title | Status | Goal
 **S50** | [Linux Epoll Server Engine Evolution](S50-Linux-Epoll-Evolution.md) | ✅ Finalized | CPU Pinning, TCP_DEFER_ACCEPT, TFO, zero-copy sendfile, lock-free buffer pooling, and keep-alive timing wheels.
 **S51** | [EntityDataSet Remote Sync](S51-EntityDataSet-Remote-Sync.md) | ✅ Finalized | Remote tracking, delta packaging, and transport decompression.
 **S52** | [SOCKS5 Proxy Client & Server](S52-Net-Proxy-Socks5.md) | 📝 Draft | Support SOCKS5 client tunnels, Socks over TLS, and SOCKS5 server backlog.
-**S53** | [Cloud Object Storage](S53-Storage-ObjectStorage.md) | 📝 Draft | Unified object storage API (S3-Compatible, AWS, OCI, MinIO) and cloud backlog (Queues, Email, Document DBs).
+**S53** | [Cloud Object Storage](S53-Storage-ObjectStorage.md) | 🟡 Implementing | S3/Azure storage + SQS/Service Bus + SES/SendGrid + Cosmos. Container tests / Mongo (S81) still open. |
 **S54** | [Direct Codecs & Static Code Generation](S54-Codegen-Direct-Codecs.md) | ✅ Runtime Finalized | Shared direct-offset and generated-code codec architecture for gRPC, REST/JSON, ORM, and EntityDataSet. IDE Expert DX is deferred to S15/S54.
 **S55** | [Base Path Support (#182)](S55-Base-Path-Support.md) | ✅ Finalized | HTTP.sys URL prefix path binding, TDextPathBaseMiddleware, and Request.ToAppUrl builder.
 **S57** | [FastPath ORM Hydration & Streaming Optimization](S57-FastPath-Orm-Hydration-Optimization.md) | ✅ Finalized | Zero-alloc struct/record hydration, DbSet `ExecuteToUtf8Proc` streaming, and pre-compiled RTTI mappers.
@@ -82,6 +82,22 @@ ID | Title | Status | Goal
 **S91** | [Async Retry](S91-Async-Retry.md) | 🟡 Implementing | Fluent `.Retry(Count, DelayMs)` on `TAsyncBuilder` (cancellation never retried).
 **S88** | [Async WhenAll / WhenAny](S88-Async-WhenAll-WhenAny.md) | 🟡 Implementing | Fork/join composition over `TAsyncTask` / `ITask`.
 **S90** | [Migrations Composite FK](S90-Migrations-Composite-FK.md) | 🟡 Implementing | Multi-column foreign keys in Builder + migration codegen.
+
+## 🌱 Evolution Drafts (2026+)
+
+Product bets from [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md). All start as **Draft**.
+
+ID | Title | Status | Goal
+:---: | :--- | :---: | :---
+**S78** | [Observability Hub](S78-Observability-Hub.md) | 📝 Draft | Local APM Hub UI consolidating S03/S24/S27.
+**S79** | [AddDextAI](S79-AddDextAI.md) | 📝 Draft | One-liner AI DX for apps (Agent/Graph/MCP already exist).
+**S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
+**S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
+**S82** | [Dext.Search](S82-Dext-Search.md) | 📝 Draft | Unified FTS + FTS5 fallback + hybrid/vector later.
+**S83** | [Gateway Lite](S83-Gateway-Lite.md) | 📝 Draft | YARP-like microservice gateway (not full APIM).
+**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
+**S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
+**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 📝 Draft | Flutter-inspired DSL; VCL/FMX/Skia/Web renderers.
 
 ## 🌱 Evolution Drafts (2026+)
 

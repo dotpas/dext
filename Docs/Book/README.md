@@ -91,6 +91,7 @@
 - [Snapshots](08-testing/snapshots.md) - JSON snapshot testing
 - [Non-Dext projects](08-testing/non-dext-projects.md) - DUnit* in Explorer without rewrite
 - [Test Explorer](08-testing/test-explorer.md) - Build the DLL, install, DUnit and Google Test projects, coverage on Win64x only
+- [External cloud resources](08-testing/external-cloud-resources.md) ⭐ **NEW** - MinIO / Azurite / LocalStack / Lambda role / SendGrid / Cosmos / Atlas
 
 #### [9. CLI Tool](09-cli/README.md)
 
@@ -123,7 +124,7 @@
 - [REST Client](12-networking/rest-client.md) - Fluent HTTP Client
 - [TCP/UDP Sockets](12-networking/low-level-sockets.md) - Low-level networking and connection handling
 - [MQTT Client & Broker](12-networking/mqtt.md) - Pub/sub message routing and MQTT protocol
-- [MongoDB Document API](12-networking/mongo.md) ⭐ **NEW** - `Dext.Mongo` CRUD/Find + Atlas URI
+- [Cloud Object Storage (S53)](12-networking/cloud-object-storage.md) ⭐ **NEW** - S3-compatible storage (`IDextStorageProvider`)
 
 #### [13. AI Assistants & MCP](13-ai-assistants/README.md) ⭐ NEW
 
