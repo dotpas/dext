@@ -167,7 +167,10 @@ type
   TDiagnosticOutboxPublisher = Dext.Entity.Outbox.TDiagnosticOutboxPublisher;
   TOutboxSignal = Dext.Entity.Outbox.TOutboxSignal;
   TOutboxInterceptor = Dext.Entity.Outbox.TOutboxInterceptor;
+  TOutboxLagSnapshot = Dext.Entity.Outbox.TOutboxLagSnapshot;
   TOutbox = Dext.Entity.Outbox.TOutbox;
+  TInboxMessage = Dext.Entity.Outbox.TInboxMessage;
+  TInbox = Dext.Entity.Outbox.TInbox;
   TOutboxRelayService = Dext.Entity.Outbox.Relay.TOutboxRelayService;
   // Generic aliases not supported on all Delphi versions
 

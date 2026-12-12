@@ -760,15 +760,23 @@ Db.SaveChanges;
 Enqueue domain events in the **same** `SaveChanges` transaction, then relay asynchronously.
 
 ```pascal
-uses Dext.Entity; // TOutbox, TOutboxInterceptor, TOutboxRelayService, IOutboxPublisher
+uses Dext.Entity; // TOutbox, TInbox, TOutboxInterceptor, TOutboxRelayService, IOutboxPublisher
 
 Db.AddInterceptor(TOutboxInterceptor.Create);
 Db.Orders.Add(Order);
 TOutbox.Enqueue(Db, 'OrderCreated', '{"id":1}');
 Db.SaveChanges;
 
-// Relay (hosted service or on demand)
+// Relay (hosted service or on demand) — also emits outbox.pending.count / outbox.lag.* metrics
 TOutbox.ProcessPending(Db, Publisher); // marks OutboxPublished / OutboxFailed
+Lag := TOutbox.MeasureLag(Db);         // PendingCount + MaxLagMs
+
+// Consumer dedup (local dext_inbox): claim once per (MessageId, Consumer)
+if TInbox.TryAccept(Db, Msg.MessageId, 'OrderProjector', Msg.EventType) then
+begin
+  // handle once
+  Db.SaveChanges;
+end;
 ```
 
 Pair with HTTP idempotency: `App.UseIdempotency` (see `dext-api-features`).

@@ -44,6 +44,28 @@ Published := TOutbox.ProcessPending(Db, Publisher);
 
 Status: `OutboxPending` → `OutboxPublished` (ou `OutboxFailed` após 5 tentativas).
 
+## Métricas de lag
+
+`TOutbox.ProcessPending` grava gauges `outbox.pending.count` e `outbox.lag.max_ms`, histograma `outbox.lag.ms` por mensagem publicada, e DiagnosticSource `Outbox.Lag`. Para health check sem publicar:
+
+```pascal
+Lag := TOutbox.MeasureLag(Db);
+// Lag.PendingCount, Lag.MaxLagMs, Lag.OldestCreatedAt
+```
+
+## Inbox (deduplicação no consumidor)
+
+No consumidor, reivindique cada `MessageId` do outbox uma vez por handler. Mapeie `TInboxMessage` (`dext_inbox`) e chame `TryAccept` antes dos efeitos colaterais:
+
+```pascal
+if not TInbox.TryAccept(Db, Msg.MessageId, 'OrderProjector', Msg.EventType) then
+  Exit; // já processado
+// aplique a projeção...
+Db.SaveChanges;
+```
+
+Consumidores diferentes podem aceitar o mesmo `MessageId`; o mesmo consumidor não.
+
 ## Idempotency-Key HTTP
 
 Combine o outbox com idempotência no request para POSTs de financeiro/ERP:
