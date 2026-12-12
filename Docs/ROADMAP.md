@@ -83,6 +83,8 @@ Status | Task | Spec | Description
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Landed this Evolution track
+- [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) `For(From, To).Process` fluente.
+- [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) fluent `For(From, To).Process`.
 - [x] **Async Progress**: [S93](Specs/S93-Async-Progress.md) `IDextProgress<T>` e `RunWithProgress`.
 - [x] **Async Progress**: [S93](Specs/S93-Async-Progress.md) `IDextProgress<T>` and `RunWithProgress`.
 - [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) fluent `.Timeout(Ms)` raising `EAsyncTimeoutException`.
