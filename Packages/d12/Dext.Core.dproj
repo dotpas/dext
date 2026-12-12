@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -87,6 +87,7 @@
         <DCCReference Include="..\..\Sources\Core\Base\Dext.Core.Activator.pas"/>
         <DCCReference Include="..\..\Sources\Core\Base\Dext.Core.Memory.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Threading.CancellationToken.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Base\Dext.Core.FastItoa.pas"/>
         <DCCReference Include="..\..\Sources\Core\Base\Dext.Core.ValueConverters.pas"/>
         <DCCReference Include="..\..\Sources\Core\Base\Dext.Utils.pas"/>
         <DCCReference Include="..\..\Sources\Core\Base\Dext.Types.Nullable.pas"/>

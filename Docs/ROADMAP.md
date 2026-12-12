@@ -82,6 +82,9 @@ Status | Task | Spec | Description
 
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
+### Landed this Evolution track
+- [x] **FastItoa (scalar MVP)**: [S29](Specs/S29-Simd-Fast-Itoa.md) Base-100 zero-alloc writers + `TByteSpan` / ValueConverters (AVX2/NEON batch deferred).
+
 ### Wave A–C bets (draft specs)
 - [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) local APM UI (CodeSite/Datadog-like) on S03/S24/S27.
 - [ ] **Cloud Object Storage & Services**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-compatible + queues/email/secrets.
@@ -170,6 +173,10 @@ Status | Tarefa | Spec | Descrição
 ## 🔮 Futuro / Pós-V1
 
 > **Plano vivo:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — ondas A–E, decisões (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
+
+### Entregue nesta trilha Evolution
+- [x] **FastItoa (MVP escalar)**: [S29](Specs/S29-Simd-Fast-Itoa.md) writers Base-100 zero-alloc + `TByteSpan` / ValueConverters (batch AVX2/NEON adiado).
+
 
 ### Apostas ondas A–C (specs draft)
 - [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) APM local (estilo CodeSite/Datadog) sobre S03/S24/S27.

@@ -34,7 +34,7 @@ ID | Title | Status | Goal
 **S26** | [Interactive Test Runner](S26-Sidecar-Test-Runner.md) | 🔴 Superseded | Superseded by S36.
 **S27** | [Database & HTTP Profiler](S27-Sidecar-DB-HTTP-Profiler.md) | ✅ Finalized | Capturing database queries (SQL) and Rest Client outbound calls.
 **S28** | [Conditional Query Parameters](S28-Conditional-Query-Parameters.md) | ✅ Finalized | Fluent chaining of dynamic/optional query parameters in TRestRequest builder.
-**S29** | [SIMD and Fast Integer-to-String Conversion](S29-Simd-Fast-Itoa.md) | 📝 Proposed | Zero-allocation division-free integer formatting for high-speed JSON APIs.
+**S29** | [SIMD and Fast Integer-to-String Conversion](S29-Simd-Fast-Itoa.md) | 🟡 Implementing | Zero-allocation Base-100 FastItoa + `TByteSpan` writers (AVX2/NEON batch reserved).
 **S30** | [DbContext Auto-Hydration](S30-DbContext-AutoHydration.md) | ✅ Finalized | Eliminate generic IDbSet boilerplate getters.
 **S31** | [Fluent Validation API & Smart Property Integration](S31-Validation.md) | ✅ Finalized | Strong-typed fluent validation engine integrated with Prop<T> and Web model binding.
 **S32** | [Resilience Pipeline & Fault Handling](S32-Resilience-Pipeline.md) | ✅ Finalized | Polly-style transient-fault handling (Retry, Circuit Breaker, Fallback, Timeout) for generic I/O.

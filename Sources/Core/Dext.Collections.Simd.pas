@@ -3,7 +3,8 @@ unit Dext.Collections.Simd;
 interface
 
 uses
-  System.SysUtils;
+  System.SysUtils,
+  Dext.Core.FastItoa;
 
 type
   /// <summary>
@@ -29,6 +30,14 @@ type
     class function IndexOfByte(Data: Pointer; Count: Integer; Value: Byte): Integer;
     /// <summary>Compares two byte buffers for equality using SIMD acceleration when available.</summary>
     class function EqualsBytes(Left, Right: Pointer; Count: Integer): Boolean;
+
+    /// <summary>
+    ///   S29: format a batch of Int64 values as decimal UTF-8 into Dest.
+    ///   Values are written sequentially (each number followed by ASeparator, except the last).
+    ///   Current spike uses the scalar FastItoa path; AVX2/NEON batch paths are reserved.
+    /// </summary>
+    class procedure FormatInt64Batch(Source: PInt64; Count: Integer; Dest: PByte;
+      DestCapacity: Integer; ASeparator: Byte; out BytesWritten: Integer); static;
   end;
 
 implementation
@@ -530,6 +539,40 @@ begin
   {$ENDIF}
   begin
     Result := EqualsBytes_Pascal(Left, Right, Count);
+  end;
+end;
+
+class procedure TDextSimd.FormatInt64Batch(Source: PInt64; Count: Integer; Dest: PByte;
+  DestCapacity: Integer; ASeparator: Byte; out BytesWritten: Integer);
+var
+  Index: Integer;
+  Written: Integer;
+  Cursor: PByte;
+  Remaining: Integer;
+begin
+  BytesWritten := 0;
+  if (Source = nil) or (Dest = nil) or (Count <= 0) or (DestCapacity <= 0) then
+    Exit;
+
+  Cursor := Dest;
+  Remaining := DestCapacity;
+  for Index := 0 to Count - 1 do
+  begin
+    if not TFastItoa.TryWriteInt64(PInt64(NativeUInt(Source) + NativeUInt(Index) * SizeOf(Int64))^,
+      Cursor, Remaining, Written) then
+      Exit;
+    Inc(Cursor, Written);
+    Dec(Remaining, Written);
+    Inc(BytesWritten, Written);
+    if Index < Count - 1 then
+    begin
+      if Remaining < 1 then
+        Exit;
+      Cursor^ := ASeparator;
+      Inc(Cursor);
+      Dec(Remaining);
+      Inc(BytesWritten);
+    end;
   end;
 end;
 

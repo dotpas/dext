@@ -111,6 +111,7 @@
 - [Resilience Pipeline (S32)](10-advanced/resilience.md) ⭐ **NEW** - Polly-style fault handling (Retry, Circuit Breaker, Fallback, Timeout)
 - [Delphi64RTL Optimization (Win64)](10-advanced/performance-delphi64rtl.md) ⭐ **NEW** - Using optimized assembly and SIMD
 - [Direct Codecs & Static Generation](10-advanced/direct-codecs-static-generation.md) ⭐ **NEW** - Direct-offset and generated codec paths
+- [Fast Integer Formatting (S29)](10-advanced/fast-itoa.md) - Zero-alloc Base-100 itoa
 
 #### [11. Desktop UI (Dext.UI)](11-desktop-ui/README.md) ⭐ NEW
 
