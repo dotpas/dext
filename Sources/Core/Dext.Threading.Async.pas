@@ -197,10 +197,17 @@ type
     FToExclusive: Integer;
     FBody: TProc<Integer>;
     FToken: ICancellationToken;
+    FMaxDegreeOfParallelism: Integer;
+    procedure ExecuteRange;
   public
     constructor Create(AFromInclusive, AToExclusive: Integer);
     function Process(const ABody: TProc<Integer>): TAsyncForBuilder;
     function WithCancellation(const AToken: ICancellationToken): TAsyncForBuilder;
+    /// <summary>
+    ///   Caps worker count. <c>1</c> runs sequentially (deterministic tests);
+    ///   <c>&lt;= 0</c> uses the default <c>TParallel.For</c> pool.
+    /// </summary>
+    function MaxDegreeOfParallelism(AValue: Integer): TAsyncForBuilder;
     function Start: IAsyncTask;
     procedure Await;
   end;
@@ -754,6 +761,7 @@ begin
   FToExclusive := AToExclusive;
   FBody := nil;
   FToken := nil;
+  FMaxDegreeOfParallelism := 0;
 end;
 
 function TAsyncForBuilder.Process(const ABody: TProc<Integer>): TAsyncForBuilder;
@@ -769,57 +777,121 @@ begin
   Result := Self;
 end;
 
-procedure TAsyncForBuilder.Await;
+function TAsyncForBuilder.MaxDegreeOfParallelism(AValue: Integer): TAsyncForBuilder;
+begin
+  FMaxDegreeOfParallelism := AValue;
+  Result := Self;
+end;
+
+procedure TAsyncForBuilder.ExecuteRange;
 var
   Body: TProc<Integer>;
   Token: ICancellationToken;
+  FromInclusive, ToExclusive, MaxDOP: Integer;
+  NextIndex: Integer;
+  Lock: TCriticalSection;
+  Workers: TArray<ITask>;
+  WorkerCount: Integer;
+  I: Integer;
+  Idx: Integer;
 begin
   Body := FBody;
   Token := FToken;
+  FromInclusive := FFromInclusive;
+  ToExclusive := FToExclusive;
+  MaxDOP := FMaxDegreeOfParallelism;
   if not Assigned(Body) then
     Exit;
-  if FToExclusive <= FFromInclusive then
+  if ToExclusive <= FromInclusive then
     Exit;
   if (Token <> nil) and Token.IsCancellationRequested then
     Token.ThrowIfCancellationRequested;
-  // TParallel.For uses an inclusive high bound; our API is half-open [From, To).
-  TParallel.&For(FFromInclusive, FToExclusive - 1,
-    procedure(Index: Integer)
+
+  if MaxDOP = 1 then
+  begin
+    for Idx := FromInclusive to ToExclusive - 1 do
     begin
       if (Token <> nil) and Token.IsCancellationRequested then
         Token.ThrowIfCancellationRequested;
-      Body(Index);
-    end);
+      Body(Idx);
+    end;
+  end
+  else if MaxDOP > 1 then
+  begin
+    WorkerCount := MaxDOP;
+    if WorkerCount > (ToExclusive - FromInclusive) then
+      WorkerCount := ToExclusive - FromInclusive;
+    NextIndex := FromInclusive;
+    Lock := TCriticalSection.Create;
+    try
+      SetLength(Workers, WorkerCount);
+      for I := 0 to WorkerCount - 1 do
+        Workers[I] := TTask.Run(
+          procedure
+          var
+            LocalIndex: Integer;
+          begin
+            while True do
+            begin
+              Lock.Enter;
+              try
+                if NextIndex >= ToExclusive then
+                  Exit;
+                LocalIndex := NextIndex;
+                Inc(NextIndex);
+              finally
+                Lock.Leave;
+              end;
+              if (Token <> nil) and Token.IsCancellationRequested then
+                Token.ThrowIfCancellationRequested;
+              Body(LocalIndex);
+            end;
+          end);
+      TTask.WaitForAll(Workers);
+    finally
+      Lock.Free;
+    end;
+  end
+  else
+  begin
+    // TParallel.For uses an inclusive high bound; our API is half-open [From, To).
+    TParallel.&For(FromInclusive, ToExclusive - 1,
+      procedure(Index: Integer)
+      begin
+        if (Token <> nil) and Token.IsCancellationRequested then
+          Token.ThrowIfCancellationRequested;
+        Body(Index);
+      end);
+  end;
+
   if (Token <> nil) and Token.IsCancellationRequested then
     Token.ThrowIfCancellationRequested;
 end;
 
+procedure TAsyncForBuilder.Await;
+begin
+  ExecuteRange;
+end;
+
 function TAsyncForBuilder.Start: IAsyncTask;
 var
-  FromInclusive, ToExclusive: Integer;
+  FromInclusive, ToExclusive, MaxDOP: Integer;
   Body: TProc<Integer>;
   Token: ICancellationToken;
 begin
   FromInclusive := FFromInclusive;
   ToExclusive := FToExclusive;
+  MaxDOP := FMaxDegreeOfParallelism;
   Body := FBody;
   Token := FToken;
   Result := TAsyncTask.Run(
     procedure
+    var
+      B: TAsyncForBuilder;
     begin
-      if not Assigned(Body) then
-        Exit;
-      if ToExclusive <= FromInclusive then
-        Exit;
-      if (Token <> nil) and Token.IsCancellationRequested then
-        Token.ThrowIfCancellationRequested;
-      TParallel.&For(FromInclusive, ToExclusive - 1,
-        procedure(Index: Integer)
-        begin
-          if (Token <> nil) and Token.IsCancellationRequested then
-            Token.ThrowIfCancellationRequested;
-          Body(Index);
-        end);
+      B := TAsyncForBuilder.Create(FromInclusive, ToExclusive);
+      B := B.Process(Body).WithCancellation(Token).MaxDegreeOfParallelism(MaxDOP);
+      B.ExecuteRange;
     end).Start;
 end;
 

@@ -14,11 +14,16 @@ Fluent parallel loop over an integer range — `TAsyncTask.For(0, N).Process(...
 - `TAsyncForBuilder.Process` / `WithCancellation` / `Start` / `Await` — done
 - Empty range is a no-op — done
 
+## Local wave
+
+- `MaxDegreeOfParallelism` on `TAsyncForBuilder` (`1` = sequential) — done
+- `Dext.Threading.Async.Scheduler` (`TTestScheduler` virtual clock) — done
+
 ## Deferred
 
-- Chunk size / degree-of-parallelism controls
+- Chunk size controls
 - Aggregating `For` with typed results
-- Deterministic test scheduler
+- Wire test scheduler into Retry/Timeout delays
 
 ## Acceptance
 
