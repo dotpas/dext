@@ -98,6 +98,7 @@
         <DCCReference Include="..\..\Sources\Testing\Dext.Testing.Fluent.pas"/>
         <DCCReference Include="..\..\Sources\Testing\Dext.Testing.History.pas"/>
         <DCCReference Include="..\..\Sources\Testing\Dext.Testing.Report.pas"/>
+        <DCCReference Include="..\..\Sources\Testing\Dext.Testing.Memory.pas"/>
         <DCCReference Include="..\..\Sources\Testing\Dext.Testing.Runner.pas"/>
         <DCCReference Include="..\..\Sources\Testing\Dext.Testing.StackTrace.pas"/>
         <DCCReference Include="..\..\Sources\Testing\Dext.Testing.CodeCoverage.Tool.pas"/>

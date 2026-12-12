@@ -157,6 +157,7 @@ type
   PriorityAttribute = Dext.Testing.Attributes.PriorityAttribute;
   ParallelizableAttribute = Dext.Testing.Attributes.ParallelizableAttribute;
   NonParallelizableAttribute = Dext.Testing.Attributes.NonParallelizableAttribute;
+  IgnoreMemoryLeaksAttribute = Dext.Testing.Attributes.IgnoreMemoryLeaksAttribute;
   PlatformAttribute = Dext.Testing.Attributes.PlatformAttribute;
   ValuesAttribute = Dext.Testing.Attributes.ValuesAttribute;
   RangeAttribute = Dext.Testing.Attributes.RangeAttribute;

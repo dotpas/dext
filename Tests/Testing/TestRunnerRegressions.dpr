@@ -753,6 +753,187 @@ begin
     Format('passed=%d failed=%d', [TTestRunner.Summary.Passed, TTestRunner.Summary.Failed]));
 end;
 
+type
+  // A cache filled on first use, with an object of its own inside
+  TCacheDeTeste = class
+  public
+    Itens: TStringList;
+    constructor Create;
+    destructor Destroy; override;
+  end;
+
+var
+  GCache: TCacheDeTeste;
+
+constructor TCacheDeTeste.Create;
+begin
+  inherited Create;
+  Itens := TStringList.Create;
+  Itens.Add('primeiro uso');
+end;
+
+destructor TCacheDeTeste.Destroy;
+begin
+  Itens.Free;
+  inherited;
+end;
+
+type
+  [TestFixture('Vazamento')]
+  [Category('vazamento')]
+  TVazamentoTests = class
+  private
+    FLista: TStringList;
+  public
+    // A fixed array: growing a dynamic one would be a block of its own
+    class var Vazados: array[0..15] of TObject;
+    class var QtdVazados: Integer;
+    class var Esperado: TObject;
+    [Setup] procedure Prepara;
+    [TearDown] procedure Limpa;
+    [Test] procedure Vaza_Um_Objeto;
+    [Test] procedure Libera_Tudo;
+    [Test] [IgnoreMemoryLeaks] procedure Vaza_Mas_Ignora;
+    [Test] procedure Excecao_Tratada;
+    [Test] [Timeout(5000)] procedure Com_Timeout;
+    [Test] [TestCase(1, 2)] procedure Com_Caso(A, B: Integer);
+    [Test] [RepeatTest(2)] procedure Contexto_Silencioso(Context: ITestContext);
+    [Test] [RepeatTest(2)] procedure Com_Contexto(Context: ITestContext);
+    [Test] procedure Vazamento_Esperado;
+    [Test] procedure Preenche_Um_Cache;
+  end;
+
+procedure TVazamentoTests.Preenche_Um_Cache;
+begin
+  if GCache = nil then
+    GCache := TCacheDeTeste.Create;
+end;
+
+procedure TVazamentoTests.Prepara;
+begin
+  FLista := TStringList.Create;
+  FLista.Add('preparado');
+end;
+
+procedure TVazamentoTests.Limpa;
+begin
+  FreeAndNil(FLista);
+end;
+
+procedure TVazamentoTests.Vaza_Um_Objeto;
+begin
+  // Kept in a class var only so the exe can free it after the check
+  Vazados[QtdVazados] := TObject.Create;
+  Inc(QtdVazados);
+end;
+
+procedure TVazamentoTests.Libera_Tudo;
+var
+  Lista: TStringList;
+  Texto: string;
+begin
+  Lista := TStringList.Create;
+  try
+    Lista.Add('a');
+    Texto := Lista.Text + IntToStr(Lista.Count);
+    Should(Texto).NotBeEmpty;
+  finally
+    Lista.Free;
+  end;
+end;
+
+procedure TVazamentoTests.Vaza_Mas_Ignora;
+begin
+  Vazados[QtdVazados] := TObject.Create;
+  Inc(QtdVazados);
+end;
+
+procedure TVazamentoTests.Excecao_Tratada;
+begin
+  try
+    raise EInvalidOpException.Create('tratada');
+  except
+    on E: EInvalidOpException do
+      Should(E.Message).Be('tratada');
+  end;
+end;
+
+procedure TVazamentoTests.Com_Timeout;
+begin
+  Should(FLista.Count).Be(1);
+end;
+
+procedure TVazamentoTests.Com_Caso(A, B: Integer);
+begin
+  Should(A + B).Be(3);
+end;
+
+procedure TVazamentoTests.Contexto_Silencioso(Context: ITestContext);
+begin
+  if Context = nil then
+    raise Exception.Create('sem contexto');
+end;
+
+procedure TVazamentoTests.Com_Contexto(Context: ITestContext);
+begin
+  Context.WriteLine('com contexto');
+end;
+
+procedure TVazamentoTests.Vazamento_Esperado;
+begin
+  Esperado := TObject.Create;
+  RegisterExpectedMemoryLeak(Esperado);
+end;
+
+procedure CheckLeaks;
+var
+  Ok: Boolean;
+  Coletor: TColetorNomes;
+  I: Integer;
+begin
+  Coletor := TColetorNomes.Create;
+  try
+    TTestRunner.OnTestComplete := Coletor.Coleta;
+    Ok := TTest.Configure
+      .RegisterFixture(TVazamentoTests)
+      .FilterByCategory('vazamento')
+      .DetectMemoryLeaks
+      .IgnoreMemoryLeaksOf([TCacheDeTeste])
+      .Run;
+    TTestRunner.OnTestComplete := nil;
+    Check(not Ok and (TTestRunner.Summary.TotalTests = 12) and (TTestRunner.Summary.Failed = 1) and
+      Coletor.Erros.Contains('Vaza_Um_Objeto: Memory leak: 1 object(s) created by the test were not freed after [TearDown]: TObject x 1;'),
+      'DetectMemoryLeaks fails only the test that leaves an object alive, and names its class; a cache from IgnoreMemoryLeaksOf and what it holds are not a leak',
+      Format('total=%d failed=%d errors=%s', [TTestRunner.Summary.TotalTests,
+        TTestRunner.Summary.Failed, Coletor.Erros]));
+
+    Ok := TTest.Configure
+      .FilterByCategory('vazamento')
+      .Run;
+    Check(Ok, 'without DetectMemoryLeaks the same tests pass', Format('failed=%d', [TTestRunner.Summary.Failed]));
+
+    TRegistro.Reinicia;
+    Ok := TTest.Configure
+      .FilterByCategories(['vazamento', 'paralelo'])
+      .DetectMemoryLeaks
+      .MaxParallelism(4)
+      .Run;
+    Check(Ok, 'DetectMemoryLeaks is off in a parallel run', Format('failed=%d', [TTestRunner.Summary.Failed]));
+  finally
+    TTestRunner.OnTestComplete := nil;
+    Coletor.Free;
+    for I := 0 to TVazamentoTests.QtdVazados - 1 do
+      TVazamentoTests.Vazados[I].Free;
+    TVazamentoTests.QtdVazados := 0;
+    FreeAndNil(GCache);
+    if TVazamentoTests.Esperado <> nil then
+    begin
+      UnregisterExpectedMemoryLeak(TVazamentoTests.Esperado);
+      TVazamentoTests.Esperado.Free;
+    end;
+  end;
+end;
+
 function LerLinhas(const Arquivo: string): TArray<string>;
 var
   Linha: string;
@@ -979,6 +1160,7 @@ begin
   CheckConstructors;
   CheckParallel;
   CheckAgentOutput;
+  CheckLeaks;
 
   WriteLn;
   WriteLn(Format('%d failures', [Failures]));

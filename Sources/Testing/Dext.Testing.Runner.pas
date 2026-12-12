@@ -165,6 +165,8 @@ type
     ///   failed with this message instead of being invoked.
     /// </summary>
     CaseError: string;
+    /// <summary>[IgnoreMemoryLeaks] on the method.</summary>
+    IgnoreLeaks: Boolean;
   end;
 
   /// <summary>
@@ -184,6 +186,7 @@ type
     FMeta: IDictionary<TRttiMethod, TTestMethodMeta>;
     FParallelizable: Boolean;
     FParallelGroup: string;
+    FIgnoreLeaks: Boolean;
   public
     constructor Create(ARttiType: TRttiType);
     destructor Destroy; override;
@@ -200,6 +203,8 @@ type
     property TestMethods: IList<TRttiMethod> read FTestMethods;
     /// <summary>[Parallelizable] on the class: may run beside other fixtures.</summary>
     property Parallelizable: Boolean read FParallelizable;
+    /// <summary>[IgnoreMemoryLeaks] on the class.</summary>
+    property IgnoreLeaks: Boolean read FIgnoreLeaks;
     /// <summary>Fixtures of the same group never run at the same time.</summary>
     property ParallelGroup: string read FParallelGroup;
   end;
@@ -242,6 +247,12 @@ type
   end;
 
   /// <summary>
+  ///   A test passed but left memory blocks allocated after [TearDown]
+  ///   (TTest.Configure.DetectMemoryLeaks or -leaks).
+  /// </summary>
+  ETestMemoryLeak = class(Exception);
+
+  /// <summary>
   ///   Main test runner that discovers and executes attribute-based tests.
   /// </summary>
   TTestRunner = class
@@ -259,6 +270,8 @@ type
     class var FSelectedTests: TArray<string>;
     class var FAllowEmptyRun: Boolean;
     class var FMaxParallelism: Integer;
+    class var FDetectLeaks: Boolean;
+    class var FLeakCheckActive: Boolean;
 
     // Assembly-level hooks (execute once for entire test suite)
     class var FAssemblyInitMethod: TRttiMethod;
@@ -393,6 +406,16 @@ type
     ///   one at a time. Command line: -parallel:N.
     /// </summary>
     class procedure SetMaxParallelism(AValue: Integer);
+
+    /// <summary>
+    ///   Fails a test that passes but leaves memory blocks allocated after
+    ///   [TearDown]. The runner counts the blocks of the memory manager in use
+    ///   before [Setup] and after [TearDown]; [IgnoreMemoryLeaks] on a test or
+    ///   fixture leaves it out. Off in a parallel run, where the count of one
+    ///   test would include the others. Command line: -leaks.
+    /// </summary>
+    class procedure SetDetectMemoryLeaks(AValue: Boolean);
+    class function DetectMemoryLeaks: Boolean;
     class function MaxParallelism: Integer;
 
     /// <summary>
@@ -535,6 +558,7 @@ uses
   Dext.Logging.Global,
   Dext.Testing.Report,
   Dext.Testing.StackTrace,
+  Dext.Testing.Memory,
   System.SyncObjs,
   System.Generics.Collections,
   Dext.Core.Reflection,
@@ -1037,7 +1061,9 @@ begin
     begin
       FParallelizable := True;
       FParallelGroup := ParallelizableAttribute(Attr).Group;
-    end;
+    end
+    else if Attr is IgnoreMemoryLeaksAttribute then
+      FIgnoreLeaks := IgnoreMemoryLeaksAttribute(Attr).Ignore;
   end;
   // [NonParallelizable] wins, whatever the order of the attributes
   for Attr in ARttiType.GetAttributes do
@@ -1381,7 +1407,9 @@ begin
     else if Attr is PlatformAttribute then
       Result.RunsOnPlatform := PlatformAttribute(Attr).ShouldRun
     else if (Attr is TestCaseAttribute) or (Attr is TestCaseSourceAttribute) then
-      Result.HasTestCases := True;
+      Result.HasTestCases := True
+    else if Attr is IgnoreMemoryLeaksAttribute then
+      Result.IgnoreLeaks := IgnoreMemoryLeaksAttribute(Attr).Ignore;
   end;
   for Name in FixtureCategories do
     if not Cats.Contains(Name) then
@@ -1964,10 +1992,24 @@ begin
   // The serial run, exactly as before
   if Parallel.Count < 2 then
   begin
-    for Fixture in FFixtures do
-      ExecuteFixture(Fixture);
+    FLeakCheckActive := FDetectLeaks and not FDiscoveryMode;
+    if FLeakCheckActive then
+      TMemoryLeakMonitor.Install;
+    try
+      for Fixture in FFixtures do
+        ExecuteFixture(Fixture);
+    finally
+      if FLeakCheckActive then
+        TMemoryLeakMonitor.Uninstall;
+      FLeakCheckActive := False;
+    end;
     Exit;
   end;
+
+  // The block count is global: in parallel, one test would be charged with
+  // the blocks of the others
+  if FDetectLeaks then
+    RunnerWriteLn('Memory leak detection is off in a parallel run (-parallel:N).');
 
   // Each fixture keeps its own results, merged afterwards in the serial
   // order, so the reports list the tests as a serial run does
@@ -2035,6 +2077,16 @@ begin
   finally
     Scheduler.Free;
   end;
+end;
+
+class procedure TTestRunner.SetDetectMemoryLeaks(AValue: Boolean);
+begin
+  FDetectLeaks := AValue;
+end;
+
+class function TTestRunner.DetectMemoryLeaks: Boolean;
+begin
+  Result := FDetectLeaks;
 end;
 
 class procedure TTestRunner.SetMaxParallelism(AValue: Integer);
@@ -2210,6 +2262,56 @@ begin
   end;
 end;
 
+/// <summary>
+///   The invoke arguments with the ITestContext first. A function of its own
+///   so the TValue temporaries die here, not at the end of ExecuteTest, where
+///   the memory leak check would count them.
+/// </summary>
+function ContextArgs(const Context: ITestContext; const Values: TArray<TValue>): TArray<TValue>;
+var
+  P: Integer;
+begin
+  SetLength(Result, Length(Values) + 1);
+  Result[0] := TValue.From<ITestContext>(Context);
+  for P := 0 to High(Values) do
+    Result[P + 1] := Values[P];
+end;
+
+/// <summary>
+///   Invokes the test method, with the ITestContext when it declares one and
+///   on a thread of its own under [Timeout]. A procedure of its own so the
+///   context, the arguments and their temporaries are freed when it returns,
+///   before the memory leak check counts the blocks.
+/// </summary>
+procedure InvokeTestMethod(Method: TRttiMethod; Instance: TObject; NeedsContext: Boolean;
+  const FixtureName, DisplayName: string; const TestCaseValues: TArray<TValue>;
+  TimeoutMs: Integer; out Abandoned: Boolean);
+var
+  TestContext: ITestContext;
+  InvokeArgs: TArray<TValue>;
+  Body: TProc;
+begin
+  Abandoned := False;
+  if NeedsContext then
+  begin
+    TestContext := TTestContext.Create(FixtureName, DisplayName);
+    InvokeArgs := ContextArgs(TestContext, TestCaseValues);
+  end
+  else
+    InvokeArgs := TestCaseValues;
+
+  if TimeoutMs > 0 then
+  begin
+    Body := procedure
+      begin
+        Method.Invoke(Instance, InvokeArgs);
+      end;
+    RunWithTimeout(Body, TimeoutMs, Abandoned);
+  end
+  else
+    Method.Invoke(Instance, InvokeArgs);
+end;
+
 class procedure TTestRunner.ExecuteTest(Fixture: TTestFixtureInfo;
   Method: TRttiMethod; Meta: TTestMethodMeta; Instance: TObject;
   const TestCaseValues: TArray<TValue>;
@@ -2219,11 +2321,11 @@ var
   Stopwatch: TStopwatch;
   I: Integer;
   Abandoned: Boolean;
-  Body: TProc;
-  TestContext: ITestContext;
-  InvokeArgs: TArray<TValue>;
-  P: Integer;
   Scope: IDisposable;
+  CheckLeaks: Boolean;
+  Leaked: Integer;
+  LeakKinds: string;
+  ElapsedMs: Int64;
 begin
   Info.FixtureName := Fixture.Name;
   Info.UnitName := Fixture.FixtureClass.UnitName;
@@ -2297,8 +2399,12 @@ begin
       Info.ExceptionName := '';
       Info.StackTrace := '';
       Abandoned := False;
+      ElapsedMs := 0;
+      CheckLeaks := FLeakCheckActive and not Meta.IgnoreLeaks and not Fixture.IgnoreLeaks;
 
       Stopwatch := TStopwatch.StartNew;
+      if CheckLeaks then
+        TMemoryLeakMonitor.BeginTracking;
       try
         // Setup
         if Assigned(Fixture.SetupMethod) then
@@ -2309,44 +2415,35 @@ begin
           if (Meta.CaseError <> '') and (TestCaseValues = nil) then
             raise EArgumentException.Create(Meta.CaseError);
 
-          // Build invoke arguments (ITestContext injected when declared)
-          if Meta.NeedsContext then
-          begin
-            TestContext := TTestContext.Create(Fixture.Name, Info.DisplayName);
-            SetLength(InvokeArgs, Length(TestCaseValues) + 1);
-            InvokeArgs[0] := TValue.From<ITestContext>(TestContext);
-            for P := 0 to High(TestCaseValues) do
-              InvokeArgs[P + 1] := TestCaseValues[P];
-          end
-          else
-            InvokeArgs := TestCaseValues;
-
-          if Meta.TimeoutMs > 0 then
-          begin
-            Body := procedure
-              begin
-                Method.Invoke(Instance, InvokeArgs);
-              end;
-            RunWithTimeout(Body, Meta.TimeoutMs, Abandoned);
-          end
-          else
-            Method.Invoke(Instance, InvokeArgs);
+          InvokeTestMethod(Method, Instance, Meta.NeedsContext, Fixture.Name,
+            Info.DisplayName, TestCaseValues, Meta.TimeoutMs, Abandoned);
 
           Info.Result := trPassed;
-
-          // Check MaxTime warning
-          if (Meta.MaxTime > 0) and (Stopwatch.ElapsedMilliseconds > Meta.MaxTime) then
-          begin
-            Info.ErrorMessage := Format('Test passed but exceeded MaxTime (%dms > %dms)',
-              [Stopwatch.ElapsedMilliseconds, Meta.MaxTime]);
-            Log.Warn('Test exceeded MaxTime: {Message}', [Info.ErrorMessage]);
-          end;
+          // The MaxTime clock includes [Setup] and the method, not [TearDown]
+          ElapsedMs := Stopwatch.ElapsedMilliseconds;
         finally
           // TearDown must not run while an abandoned test thread still uses the fixture
           if Abandoned then
             GFixtureInstanceAbandoned := True
           else if Assigned(Fixture.TearDownMethod) then
             InvokeLifecycle(Fixture.TearDownMethod, Instance, Fixture.FixtureClass);
+        end;
+
+        if CheckLeaks then
+        begin
+          Leaked := TMemoryLeakMonitor.EndTracking(LeakKinds);
+          if (Info.Result = trPassed) and (Leaked > 0) then
+            raise ETestMemoryLeak.CreateFmt(
+              'Memory leak: %d object(s) created by the test were not freed after [TearDown]: %s',
+              [Leaked, LeakKinds]);
+        end;
+
+        // Check MaxTime warning
+        if (Info.Result = trPassed) and (Meta.MaxTime > 0) and (ElapsedMs > Meta.MaxTime) then
+        begin
+          Info.ErrorMessage := Format('Test passed but exceeded MaxTime (%dms > %dms)',
+            [ElapsedMs, Meta.MaxTime]);
+          Log.Warn('Test exceeded MaxTime: {Message}', [Info.ErrorMessage]);
         end;
 
         if Info.Result = trPassed then
@@ -2371,6 +2468,10 @@ begin
           TInterlocked.Increment(FSummary.Failed);
         end;
       end;
+
+      // A test that raised never reached EndTracking
+      if CheckLeaks then
+        TMemoryLeakMonitor.StopTracking;
 
       Stopwatch.Stop;
       Info.Duration := Stopwatch.Elapsed;

@@ -378,6 +378,20 @@ type
   NonParallelizableAttribute = class(TCustomAttribute);
 
   /// <summary>
+  ///   On a test or a fixture: the memory leak check of the run
+  ///   (TTest.Configure.DetectMemoryLeaks or -leaks) does not apply. For code
+  ///   that keeps memory on purpose, such as a cache filled on first use.
+  ///   [IgnoreMemoryLeaks(False)] keeps the check, as in DUnitX.
+  /// </summary>
+  IgnoreMemoryLeaksAttribute = class(TCustomAttribute)
+  private
+    FIgnore: Boolean;
+  public
+    constructor Create(AIgnore: Boolean = True);
+    property Ignore: Boolean read FIgnore;
+  end;
+
+  /// <summary>
   ///   Limits test execution to specific platforms.
   /// </summary>
   PlatformAttribute = class(TCustomAttribute)
@@ -754,6 +768,14 @@ begin
     {$ENDIF}
   end;
   Result := False;
+end;
+
+{ IgnoreMemoryLeaksAttribute }
+
+constructor IgnoreMemoryLeaksAttribute.Create(AIgnore: Boolean);
+begin
+  inherited Create;
+  FIgnore := AIgnore;
 end;
 
 { ParallelizableAttribute }

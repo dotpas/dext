@@ -75,6 +75,7 @@ type
     FEventsFile: string;
     FRerunFailed: Boolean;
     FSelectedTests: TArray<string>;
+    FDetectLeaks: Boolean;
   public
     /// <summary>
     ///   Enables verbose output with detailed test information.
@@ -192,6 +193,20 @@ type
     ///   instead. Filters apply as in a run. Command line: -list, -list:file.
     /// </summary>
     function ListOnly(const FileName: string = ''): TTestConfigurator;
+
+    /// <summary>
+    ///   Fails a test that passes but leaves memory blocks allocated after
+    ///   [TearDown]. [IgnoreMemoryLeaks] on a test or fixture leaves it out.
+    ///   Off in a parallel run. Command line: -leaks.
+    /// </summary>
+    function DetectMemoryLeaks: TTestConfigurator;
+
+    /// <summary>
+    ///   Classes whose instances are a cache filled on first use: an instance
+    ///   a test creates, and every block it points to, is not a leak. The RTTI
+    ///   pool and the RTL default comparers are left out already.
+    /// </summary>
+    function IgnoreMemoryLeaksOf(const Classes: array of TClass): TTestConfigurator;
 
     /// <summary>
     ///   Writes one JSON object per line (NDJSON) as the run goes: run_start,
@@ -317,6 +332,7 @@ uses
   System.Classes,
   System.JSON,
   Dext.Testing.Integration,
+  Dext.Testing.Memory,
   Dext.Testing.Report,
   //Dext.Testing.Dashboard,
 
@@ -746,6 +762,21 @@ begin
   Result := Self;
 end;
 
+function TTestConfigurator.DetectMemoryLeaks: TTestConfigurator;
+begin
+  FDetectLeaks := True;
+  Result := Self;
+end;
+
+function TTestConfigurator.IgnoreMemoryLeaksOf(const Classes: array of TClass): TTestConfigurator;
+var
+  Cls: TClass;
+begin
+  for Cls in Classes do
+    TMemoryLeakMonitor.IgnoreClass(Cls);
+  Result := Self;
+end;
+
 function TTestConfigurator.ExportToEvents(const FileName: string): TTestConfigurator;
 begin
   FEventsFile := FileName;
@@ -868,11 +899,14 @@ begin
       FEventsFile := P.Substring(8).DeQuotedString('"')
     else if (P = '-rerun-failed') or (P = '/rerun-failed') then
       FRerunFailed := True
+    else if (P = '-leaks') or (P = '/leaks') then
+      FDetectLeaks := True
     else if P.StartsWith('-test:', True) or P.StartsWith('/test:', True) then
       FSelectedTests := FSelectedTests + [P.Substring(6).DeQuotedString('"')];
   end;
   TTestRunner.SetAllowEmptyRun(FAllowEmptyRun);
   TTestRunner.SetMaxParallelism(FMaxParallelism);
+  TTestRunner.SetDetectMemoryLeaks(FDetectLeaks);
 
   // Start External UI
   if FUseExternalUI and not TTestRunner.IsExternalUIActive then
