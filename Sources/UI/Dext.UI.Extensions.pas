@@ -36,7 +36,9 @@ uses
   Dext.DI.Interfaces,
   Dext.DI.Core,
   Dext.UI.Renderer,
-  Dext.UI.Renderer.Fmx
+  Dext.UI.Renderer.Fmx,
+  Dext.UI.Renderer.Skia,
+  Dext.UI.Renderer.Web
 {$IFDEF DEXT_UI_VCL}
   , Dext.UI.Renderer.Vcl
 {$ENDIF}
@@ -51,6 +53,8 @@ type
     function UseMemory: TDextUiOptions;
     function UseVcl: TDextUiOptions;
     function UseFmx: TDextUiOptions;
+    function UseSkia: TDextUiOptions;
+    function UseWeb: TDextUiOptions;
   end;
 
   /// <summary>Service collection helpers for the multi-renderer UI DSL.</summary>
@@ -97,6 +101,18 @@ begin
   Result.Backend := ubFmx;
 end;
 
+function TDextUiOptions.UseSkia: TDextUiOptions;
+begin
+  Result := Self;
+  Result.Backend := ubSkia;
+end;
+
+function TDextUiOptions.UseWeb: TDextUiOptions;
+begin
+  Result := Self;
+  Result.Backend := ubWeb;
+end;
+
 { TDextUiServiceExtensions }
 
 class function TDextUiServiceExtensions.AddDextUI(const AServices: IServiceCollection;
@@ -125,6 +141,14 @@ begin
       AServices.AddSingleton(
         TServiceType.FromInterface(TypeInfo(IDextUiRenderer)),
         TFmxUiRenderer);
+    ubSkia:
+      AServices.AddSingleton(
+        TServiceType.FromInterface(TypeInfo(IDextUiRenderer)),
+        TSkiaUiRenderer);
+    ubWeb:
+      AServices.AddSingleton(
+        TServiceType.FromInterface(TypeInfo(IDextUiRenderer)),
+        TWebUiRenderer);
   else
     AServices.AddSingleton(
       TServiceType.FromInterface(TypeInfo(IDextUiRenderer)),

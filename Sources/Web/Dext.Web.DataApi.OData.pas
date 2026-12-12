@@ -69,6 +69,11 @@ type
       var AWantCount: Boolean): Boolean; overload; static;
     class function TryApplyParam(const AKey, AValue: string; const ASpec: ISpecification;
       const AResolve: TOdataPropertyResolver; AMaxPageSize: Integer): Boolean; overload; static;
+    /// <summary>
+    ///   Parses nested <c>$expand</c> into Include paths
+    ///   (e.g. <c>Orders($expand=Items)</c> → <c>Orders</c>, <c>Orders.Items</c>).
+    /// </summary>
+    class function ExpandPaths(const AExpand: string): TArray<string>; static;
   end;
 
   /// <summary>Minimal CSDL / <c>$metadata</c> document builder (MVP).</summary>
@@ -106,6 +111,116 @@ uses
 function ReplaceWord(const AText, AWord, AReplacement: string): string;
 begin
   Result := TRegEx.Replace(AText, '\b' + AWord + '\b', AReplacement, [roIgnoreCase]);
+end;
+
+function SplitExpandSegments(const AValue: string): TArray<string>;
+var
+  Parts: TList<string>;
+  I, Depth, Start: Integer;
+  Ch: Char;
+  S: string;
+begin
+  Parts := TList<string>.Create;
+  try
+    S := AValue;
+    Start := 1;
+    Depth := 0;
+    for I := 1 to Length(S) do
+    begin
+      Ch := S[I];
+      if Ch = '(' then
+        Inc(Depth)
+      else if Ch = ')' then
+      begin
+        if Depth > 0 then
+          Dec(Depth);
+      end
+      else if (Ch = ',') and (Depth = 0) then
+      begin
+        Parts.Add(Trim(Copy(S, Start, I - Start)));
+        Start := I + 1;
+      end;
+    end;
+    if Start <= Length(S) then
+      Parts.Add(Trim(Copy(S, Start, MaxInt)));
+    Result := Parts.ToArray;
+  finally
+    Parts.Free;
+  end;
+end;
+
+function ExpandRootName(const ASegment: string): string;
+var
+  P: Integer;
+begin
+  P := Pos('(', ASegment);
+  if P > 0 then
+    Result := Trim(Copy(ASegment, 1, P - 1))
+  else
+    Result := Trim(ASegment);
+end;
+
+function NestedExpandInner(const ASegment: string): string;
+var
+  Open, Close, I: Integer;
+  Inner: string;
+  Marker: string;
+  P: Integer;
+begin
+  Result := '';
+  Open := Pos('(', ASegment);
+  if Open <= 0 then
+    Exit;
+  Close := 0;
+  for I := Length(ASegment) downto Open + 1 do
+    if ASegment[I] = ')' then
+    begin
+      Close := I;
+      Break;
+    end;
+  if Close <= Open then
+    Exit;
+  Inner := Copy(ASegment, Open + 1, Close - Open - 1).Trim;
+  Marker := '$expand=';
+  P := Pos(Marker.ToLower, Inner.ToLower);
+  if P <= 0 then
+    Exit;
+  Result := Trim(Copy(Inner, P + Length(Marker), MaxInt));
+end;
+
+procedure CollectExpandPaths(const APrefix, AExpand: string; const AOut: TList<string>);
+var
+  Segs: TArray<string>;
+  Seg, Root, Nested, Path: string;
+begin
+  Segs := SplitExpandSegments(AExpand);
+  for Seg in Segs do
+  begin
+    Root := ExpandRootName(Seg);
+    if Root = '' then
+      Continue;
+    if APrefix <> '' then
+      Path := APrefix + '.' + Root
+    else
+      Path := Root;
+    AOut.Add(Path);
+    Nested := NestedExpandInner(Seg);
+    if Nested <> '' then
+      CollectExpandPaths(Path, Nested, AOut);
+  end;
+end;
+
+class function TOdataQuery.ExpandPaths(const AExpand: string): TArray<string>;
+var
+  List: TList<string>;
+begin
+  List := TList<string>.Create;
+  try
+    CollectExpandPaths('', AExpand, List);
+    Result := List.ToArray;
+  finally
+    List.Free;
+  end;
 end;
 
 function ExpandStringFunction(const AFilter, AFuncName, ALeftWild, ARightWild: string): string;
@@ -268,7 +383,8 @@ begin
   end
   else if SameText(Key, '$expand') then
   begin
-    Parts := AValue.Split([',']);
+    // Nesting: Orders($expand=Items),Customer → Include Orders, Orders.Items, Customer
+    Parts := ExpandPaths(AValue);
     for Part in Parts do
     begin
       Field := Trim(Part);

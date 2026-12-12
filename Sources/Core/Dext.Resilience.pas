@@ -81,8 +81,18 @@ type
     MaxDelayMs: Integer;
     Jitter: Boolean;
     ShouldRetry: TRetryPredicate;
+    /// <summary>Optional delay scheduler (test / custom clocks).</summary>
+    Scheduler: IInterface; // IAsyncScheduler when wired
     class function Create(AMaxRetries: Integer;
       ABackoffMs: Integer = 100): TRetryOptions; static;
+  end;
+
+  /// <summary>Timeout options; HardAbort returns to caller immediately on expiry.</summary>
+  TTimeoutOptions = record
+    TimeoutMs: Integer;
+    HardAbort: Boolean;
+    class function Create(ATimeoutMs: Integer;
+      AHardAbort: Boolean = True): TTimeoutOptions; static;
   end;
 
   /// <summary>Represents a single policy stage inside a resilience pipeline.</summary>
@@ -110,7 +120,8 @@ type
     /// </summary>
     function AddFallback(const AFallbackFunc: TFunc<TValue>): IResiliencePipeline; overload;
     function AddFallback(const AFallbackProc: TProc): IResiliencePipeline; overload;
-    function AddTimeout(ATimeoutMs: Integer): IResiliencePipeline;
+    function AddTimeout(ATimeoutMs: Integer): IResiliencePipeline; overload;
+    function AddTimeout(const AOptions: TTimeoutOptions): IResiliencePipeline; overload;
 
     function Execute(const Action: TFunc<TValue>): TValue; overload;
     procedure Execute(const Action: TProc); overload;
@@ -191,9 +202,10 @@ type
   /// </summary>
   TTimeoutPolicy = class(TInterfacedObject, IResiliencePolicy)
   private
-    FTimeoutMs: Integer;
+    FOptions: TTimeoutOptions;
   public
-    constructor Create(ATimeoutMs: Integer);
+    constructor Create(ATimeoutMs: Integer); overload;
+    constructor Create(const AOptions: TTimeoutOptions); overload;
     function Execute(const Action: TFunc<ICancellationToken, TValue>;
       const AToken: ICancellationToken): TValue;
   end;
@@ -221,7 +233,8 @@ type
       const AOnStateChange: TCircuitStateChanged): IResiliencePipeline; overload;
     function AddFallback(const AFallbackFunc: TFunc<TValue>): IResiliencePipeline; overload;
     function AddFallback(const AFallbackProc: TProc): IResiliencePipeline; overload;
-    function AddTimeout(ATimeoutMs: Integer): IResiliencePipeline;
+    function AddTimeout(ATimeoutMs: Integer): IResiliencePipeline; overload;
+    function AddTimeout(const AOptions: TTimeoutOptions): IResiliencePipeline; overload;
 
     function Execute(const Action: TFunc<TValue>): TValue; overload;
     procedure Execute(const Action: TProc); overload;
@@ -248,7 +261,8 @@ type
     function AddFallback<T>(const AFallbackFunc: TFunc<T>): TResiliencePipeline; overload;
     function AddFallback(const AFallbackFunc: TFunc<TValue>): TResiliencePipeline; overload;
     function AddFallback(const AFallbackProc: TProc): TResiliencePipeline; overload;
-    function AddTimeout(ATimeoutMs: Integer): TResiliencePipeline;
+    function AddTimeout(ATimeoutMs: Integer): TResiliencePipeline; overload;
+    function AddTimeout(const AOptions: TTimeoutOptions): TResiliencePipeline; overload;
 
     function Execute<T>(const Action: TFunc<T>): T; overload;
     procedure Execute(const Action: TProc); overload;
@@ -269,7 +283,8 @@ uses
   Winapi.Windows,
   {$ENDIF}
   System.Threading,
-  System.Diagnostics;
+  System.Diagnostics,
+  Dext.Threading.Async.Scheduler;
 
 function GetTickCount64: UInt64;
 begin
@@ -317,6 +332,14 @@ begin
   Result.MaxDelayMs := 0;
   Result.Jitter := False;
   Result.ShouldRetry := nil;
+  Result.Scheduler := nil;
+end;
+
+class function TTimeoutOptions.Create(ATimeoutMs: Integer;
+  AHardAbort: Boolean): TTimeoutOptions;
+begin
+  Result.TimeoutMs := ATimeoutMs;
+  Result.HardAbort := AHardAbort;
 end;
 
 { TRetryPolicy }
@@ -368,9 +391,34 @@ begin
 end;
 
 procedure TRetryPolicy.Pause(ADelayMs: Integer; const AToken: ICancellationToken);
+var
+  Sched: IAsyncScheduler;
+  Done: TEvent;
 begin
   if ADelayMs <= 0 then
     Exit;
+  if Supports(FOptions.Scheduler, IAsyncScheduler, Sched) then
+  begin
+    Done := TEvent.Create(nil, True, False, '');
+    try
+      Sched.PostDelayed(ADelayMs,
+        procedure
+        begin
+          Done.SetEvent;
+        end);
+      if AToken <> nil then
+      begin
+        while Done.WaitFor(50) = wrTimeout do
+          if AToken.IsCancellationRequested then
+            raise CancelledError;
+      end
+      else
+        Done.WaitFor(INFINITE);
+    finally
+      Done.Free;
+    end;
+    Exit;
+  end;
   if AToken <> nil then
   begin
     // The wait belongs to the token: a cancellation wakes it up at once.
@@ -647,6 +695,19 @@ type
     function WaitSignal(ATimeoutMs: Cardinal): TWaitResult;
   end;
 
+  /// <summary>
+  ///   Keeps a cancellation source alive while caller and worker both hold the
+  ///   interface. Hard-abort can drop the caller's ref without freeing early.
+  /// </summary>
+  TTimeoutSourceHolder = class(TInterfacedObject)
+  strict private
+    FSource: TCancellationTokenSource;
+  public
+    constructor Create(ASource: TCancellationTokenSource);
+    destructor Destroy; override;
+    property Source: TCancellationTokenSource read FSource;
+  end;
+
 constructor TTimeoutRun.Create;
 begin
   inherited Create;
@@ -694,17 +755,63 @@ begin
   Result := FSignal.WaitFor(ATimeoutMs);
 end;
 
-constructor TTimeoutPolicy.Create(ATimeoutMs: Integer);
+constructor TTimeoutSourceHolder.Create(ASource: TCancellationTokenSource);
 begin
   inherited Create;
-  if ATimeoutMs < 0 then
-    ATimeoutMs := 0;
-  FTimeoutMs := ATimeoutMs;
+  FSource := ASource;
+end;
+
+destructor TTimeoutSourceHolder.Destroy;
+begin
+  FSource.Free;
+  inherited;
+end;
+
+/// <summary>
+///   Queues the timed action on a worker. Const interface params are captured
+///   into the closure with their own AddRef so HardAbort can drop the caller's
+///   holder without freeing the source under the worker.
+/// </summary>
+procedure QueueTimeoutWork(const AHold: IInterface; const AToken: ICancellationToken;
+  const ARun: ITimeoutRun; const AAction: TFunc<ICancellationToken, TValue>);
+begin
+  TTask.Run(
+    procedure
+    var
+      LValue: TValue;
+      LFailure: TObject;
+    begin
+      // Reference AHold so the closure retains it for the action lifetime.
+      LFailure := nil;
+      try
+        if AHold = nil then
+          raise EArgumentException.Create('timeout source holder required');
+        LValue := AAction(AToken);
+      except
+        LFailure := AcquireExceptionObject;
+      end;
+      ARun.Complete(LValue, LFailure);
+    end);
+end;
+
+constructor TTimeoutPolicy.Create(ATimeoutMs: Integer);
+begin
+  Create(TTimeoutOptions.Create(ATimeoutMs, True));
+end;
+
+constructor TTimeoutPolicy.Create(const AOptions: TTimeoutOptions);
+begin
+  inherited Create;
+  FOptions := AOptions;
+  if FOptions.TimeoutMs < 0 then
+    FOptions.TimeoutMs := 0;
 end;
 
 function TTimeoutPolicy.Execute(const Action: TFunc<ICancellationToken, TValue>;
   const AToken: ICancellationToken): TValue;
 var
+  LHolder: TTimeoutSourceHolder;
+  LOwner: IInterface;
   LSource: TCancellationTokenSource;
   LToken: ICancellationToken;
   LRun: ITimeoutRun;
@@ -714,29 +821,16 @@ begin
   if AToken <> nil then
     AToken.ThrowIfCancellationRequested;
 
-  // The action receives a token that follows the caller's token AND is
-  // cancelled by this policy when the time is up.
-  LSource := TCancellationTokenSource.CreateLinked([AToken]);
+  // Refcounted holder: caller and worker both keep the source alive. HardAbort
+  // can return at once while the worker still uses the token safely.
+  LHolder := TTimeoutSourceHolder.Create(
+    TCancellationTokenSource.CreateLinked([AToken]));
+  LOwner := LHolder;
+  LSource := LHolder.Source;
   try
     LToken := LSource.Token;
     LRun := TTimeoutRun.Create;
-
-    TTask.Run(
-      procedure
-      var
-        LValue: TValue;
-        LFailure: TObject;
-      begin
-        LFailure := nil;
-        try
-          LValue := Action(LToken);
-        except
-          // Ownership passes to the run object: it frees the exception if
-          // the caller already gave up.
-          LFailure := AcquireExceptionObject;
-        end;
-        LRun.Complete(LValue, LFailure);
-      end);
+    QueueTimeoutWork(LOwner, LToken, LRun, Action);
 
     // A cancellation of the caller's token wakes the wait below.
     LReg := LToken.Register(
@@ -745,7 +839,7 @@ begin
         LRun.Wake;
       end);
     try
-      LRun.WaitSignal(Cardinal(FTimeoutMs));
+      LRun.WaitSignal(Cardinal(FOptions.TimeoutMs));
     finally
       LReg.Unregister;
     end;
@@ -758,15 +852,20 @@ begin
       Exit(LRun.Value);
     end;
 
-    // Time is up (or the caller cancelled): ask the action to stop. It may
-    // keep running until it looks at its token.
+    // Time is up (or the caller cancelled): ask the action to stop. HardAbort
+    // returns immediately to the caller (action may still wind down on cancel).
     LSource.Cancel;
     if (AToken <> nil) and AToken.IsCancellationRequested then
       raise CancelledError
+    else if FOptions.HardAbort then
+      raise ETimeoutException.Create('Operation timed out (hard-abort).')
     else
+    begin
+      LRun.WaitSignal(INFINITE);
       raise ETimeoutException.Create('Operation timed out.');
+    end;
   finally
-    LSource.Free;
+    LOwner := nil;
   end;
 end;
 
@@ -849,6 +948,12 @@ end;
 function TResiliencePipelineImpl.AddTimeout(ATimeoutMs: Integer): IResiliencePipeline;
 begin
   Result := Add(TTimeoutPolicy.Create(ATimeoutMs));
+end;
+
+function TResiliencePipelineImpl.AddTimeout(
+  const AOptions: TTimeoutOptions): IResiliencePipeline;
+begin
+  Result := Add(TTimeoutPolicy.Create(AOptions));
 end;
 
 function TResiliencePipelineImpl.Run(const APolicies: TArray<IResiliencePolicy>;
@@ -968,6 +1073,13 @@ end;
 function TResiliencePipeline.AddTimeout(ATimeoutMs: Integer): TResiliencePipeline;
 begin
   FInstance.AddTimeout(ATimeoutMs);
+  Result := Self;
+end;
+
+function TResiliencePipeline.AddTimeout(
+  const AOptions: TTimeoutOptions): TResiliencePipeline;
+begin
+  FInstance.AddTimeout(AOptions);
   Result := Self;
 end;
 

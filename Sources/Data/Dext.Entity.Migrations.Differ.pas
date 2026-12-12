@@ -53,8 +53,9 @@ var
   Ops: IList<TMigrationOperation>;
   CurrTable, PrevTable: TSnapshotTable;
   CurrCol, PrevCol: TSnapshotColumn;
-  CurrFK: TSnapshotForeignKey;
+  CurrFK, PrevFK: TSnapshotForeignKey;
   CreateOp: TCreateTableOperation;
+  AddFkOp: TAddForeignKeyOperation;
   PKs: IList<string>;
   C: TSnapshotColumn;
   StillExists: Boolean;
@@ -132,9 +133,12 @@ begin
         // Add FKs (as separate operations usually, to avoid circular deps)
         for CurrFK in CurrTable.ForeignKeys do
         begin
-          Ops.Add(TAddForeignKeyOperation.Create(
-            CurrTable.Name, CurrFK.Name, CurrFK.Columns, 
-            CurrFK.ReferencedTable, CurrFK.ReferencedColumns));
+          AddFkOp := TAddForeignKeyOperation.Create(
+            CurrTable.Name, CurrFK.Name, CurrFK.Columns,
+            CurrFK.ReferencedTable, CurrFK.ReferencedColumns);
+          AddFkOp.OnDelete := CurrFK.OnDelete;
+          AddFkOp.OnUpdate := CurrFK.OnUpdate;
+          Ops.Add(AddFkOp);
         end;
       end
       else
@@ -194,8 +198,48 @@ begin
           end;
         end;
         
-        // D. FK Changes (Simplified: Add/Drop)
-        // TODO: Implement FK diffing logic
+        // D. FK Changes — discover add/drop; preserve OnDelete/OnUpdate
+        for CurrFK in CurrTable.ForeignKeys do
+        begin
+          StillExists := False;
+          for PrevFK in PrevTable.ForeignKeys do
+            if SameText(PrevFK.Name, CurrFK.Name) then
+            begin
+              StillExists := True;
+              if not CurrFK.Equals(PrevFK) then
+              begin
+                Ops.Add(TDropForeignKeyOperation.Create(CurrTable.Name, PrevFK.Name));
+                AddFkOp := TAddForeignKeyOperation.Create(
+                  CurrTable.Name, CurrFK.Name, CurrFK.Columns,
+                  CurrFK.ReferencedTable, CurrFK.ReferencedColumns);
+                AddFkOp.OnDelete := CurrFK.OnDelete;
+                AddFkOp.OnUpdate := CurrFK.OnUpdate;
+                Ops.Add(AddFkOp);
+              end;
+              Break;
+            end;
+          if not StillExists then
+          begin
+            AddFkOp := TAddForeignKeyOperation.Create(
+              CurrTable.Name, CurrFK.Name, CurrFK.Columns,
+              CurrFK.ReferencedTable, CurrFK.ReferencedColumns);
+            AddFkOp.OnDelete := CurrFK.OnDelete;
+            AddFkOp.OnUpdate := CurrFK.OnUpdate;
+            Ops.Add(AddFkOp);
+          end;
+        end;
+        for PrevFK in PrevTable.ForeignKeys do
+        begin
+          StillExists := False;
+          for CurrFK in CurrTable.ForeignKeys do
+            if SameText(CurrFK.Name, PrevFK.Name) then
+            begin
+              StillExists := True;
+              Break;
+            end;
+          if not StillExists then
+            Ops.Add(TDropForeignKeyOperation.Create(CurrTable.Name, PrevFK.Name));
+        end;
       end;
     end;
   end;
