@@ -138,6 +138,7 @@
         <DCCReference Include="..\..\Sources\Core\Dext.Specifications.Types.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Threading.Progress.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Threading.Async.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Threading.Async.Scheduler.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Resilience.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Validation.pas"/>
         <DCCReference Include="..\..\Sources\Core\Base\Dext.Core.DateUtils.pas"/>

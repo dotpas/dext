@@ -6,20 +6,22 @@ uses
   System.SysUtils,
   Dext.Utils,
   Dext.Testing,
-  DextAsyncParallelForTests in 'UnitTests\DextAsyncParallelForTests.pas';
+  DextAsyncParallelForTests in 'UnitTests\DextAsyncParallelForTests.pas',
+  DextAsyncSchedulerTests in 'UnitTests\DextAsyncSchedulerTests.pas';
 
 begin
   SetConsoleCharSet();
   try
     SafeWriteLn;
-    SafeWriteLn('Dext Async Parallel For Unit Tests');
-    SafeWriteLn('==================================');
+    SafeWriteLn('Dext Async Parallel For / Scheduler Unit Tests');
+    SafeWriteLn('==============================================');
     SafeWriteLn;
     RunTests(TTest
       .Configure
       .Verbose
       .RegisterFixtures([
-        TDextAsyncParallelForTests
+        TDextAsyncParallelForTests,
+        TDextAsyncSchedulerTests
       ]));
   except
     on E: Exception do

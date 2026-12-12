@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -138,6 +138,7 @@
         <DCCReference Include="..\..\Sources\Core\Dext.Specifications.Types.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Threading.Progress.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Threading.Async.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Threading.Async.Scheduler.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Resilience.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Validation.pas"/>
         <DCCReference Include="..\..\Sources\Core\Base\Dext.Core.DateUtils.pas"/>

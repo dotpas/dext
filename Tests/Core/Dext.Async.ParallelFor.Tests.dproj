@@ -34,6 +34,8 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="UnitTests\DextAsyncParallelForTests.pas"/>
+        <DCCReference Include="UnitTests\DextAsyncSchedulerTests.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Threading.Async.Scheduler.pas"/>
     </ItemGroup>
     <Import Project="$(BDS)\Bin\CodeGear.Delphi.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')"/>
 </Project>

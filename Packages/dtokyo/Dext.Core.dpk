@@ -89,6 +89,7 @@ contains
   Dext.Specifications.Types in '..\..\Sources\Core\Dext.Specifications.Types.pas',
   Dext.Threading.Progress in '..\..\Sources\Core\Dext.Threading.Progress.pas',
   Dext.Threading.Async in '..\..\Sources\Core\Dext.Threading.Async.pas',
+  Dext.Threading.Async.Scheduler in '..\..\Sources\Core\Dext.Threading.Async.Scheduler.pas',
   Dext.Resilience in '..\..\Sources\Core\Dext.Resilience.pas',
   Dext.Validation in '..\..\Sources\Core\Dext.Validation.pas',
   Dext.I18n in '..\..\Sources\Core\Dext.I18n.pas',
