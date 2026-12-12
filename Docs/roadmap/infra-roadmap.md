@@ -180,6 +180,11 @@ Facilitar o setup do ambiente e seleção de módulos.
 
 Ferramenta para geração de sites estáticos de documentação a partir do código fonte (AST).
 
+- [x] **XMLDoc estruturado** (`summary`/`param`/`returns`/`remarks`) — local-wave #12b
+- [x] **Export Markdown + OpenAPI type catalog** (`--markdown` / `--openapi`) — local-wave #12b
+- [x] **Generics em assinaturas** (`TBox<string>`) — local-wave #12b
+- [ ] DocExpert / `dext index` tie-in; helpers como first-class; theming completo
+
 ### 1. Customization & Theming
 
 - [ ] **Metadata Customization**: Opções CLI/Config para definir Título do Site, Autor, Copyright e Footer personalizado.

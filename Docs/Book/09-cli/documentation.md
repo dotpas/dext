@@ -29,10 +29,17 @@ This will:
 
 *   `--input <path>`: Specify the root source directory (defaults to current dir).
 *   `--output <path>`: Specify the output directory (defaults to `Docs/Output`).
+*   `--title <name>`: Project title in the HTML chrome.
+*   `--markdown` / `--md` / `--format md`: Also write Markdown under `md/` (per-unit + `index.md`).
+*   `--openapi` / `--format openapi`: Also write `openapi-types.json` (Delphi type catalog as OpenAPI `components/schemas`, preserving names like `TBox<T>`).
+*   `--format all`: HTML + Markdown + OpenAPI catalog.
 
 ```bash
 dext doc --input ./Sources --output ./MyDocs
+dext doc --input ./Sources --output ./MyDocs --markdown --openapi
 ```
+
+XMLDoc comments (`/// <summary>`, `<param>`, `<returns>`, `<remarks>`) are parsed in declaration order. Generic type arguments on signatures (for example `TBox<string>`) are preserved in HTML, Markdown, and the OpenAPI catalog.
 
 ## Generated Output
 
@@ -41,7 +48,9 @@ The command generates a standalone static site. You can deploy this folder to Gi
 *   `index.html`: The main entry point.
 *   `theme.css` / `layout.css`: Customizable styles.
 *   `viewer.js`: Client-side logic for search, theming, and diagrams.
-*   `API/*.html`: Individual pages for each parsed unit.
+*   `*.html`: Individual pages for each parsed unit.
+*   `md/*.md` (optional): Markdown export.
+*   `openapi-types.json` (optional): Type catalog for tooling.
 
 ## Diagram Features
 

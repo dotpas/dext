@@ -50,7 +50,7 @@ flowchart LR
 | AI | Experimental→1.0.1 | Agent, Graph, MCP, OpenAI/Anthropic/Ollama | `AddDextAI`, templates, embeddings/RAG DX |
 | Full-text search | None | — | No `IDextSearch`; dialect FTS not exposed |
 | Performance / SIMD | Stable + proposed | Collections SIMD, JSON SSE2, FastPath, pools | S29 itoa; S16 Quad Search; more HTTP/JSON hot paths |
-| `dext doc` | Evolving | AST→HTML, Mermaid, search | XMLDoc, Markdown/OpenAPI export, generics quality |
+| `dext doc` | Evolving | AST→HTML, Mermaid, search; XMLDoc/MD/OpenAPI MVP (#12b) | DocExpert tie-in, theming, helpers-as-first-class |
 | IDE | Evolving / Red | Test Explorer (S36), design-time scaffolding | Dext Studio (S15) not started |
 | Desktop UI | Alpha | Navigator, Magic Binding, MVVM | Multi-renderer DSL (VCL/FMX/Skia/Web) |
 
@@ -206,6 +206,8 @@ Next: **S29 itoa**, SIMD HTTP header/routing/UTF-8 validation, S16 Quad Search s
 ## Front 6 — `dext doc`
 
 XMLDoc stability; Markdown/OpenAPI export; generics/records/helpers; tie-in to `dext index` + DocExpert; richer CLI flags.
+
+**MVP (local-wave #12b):** structured XMLDoc (`summary`/`param`/`returns`/`remarks`); generic type args in signatures; `--markdown` / `--openapi` exports; tests on `Tests/Samples/DocGen`. Still open: DocExpert tie-in, full theming, helpers-as-first-class.
 
 ---
 
