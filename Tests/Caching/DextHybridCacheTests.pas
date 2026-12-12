@@ -33,6 +33,12 @@ type
     procedure Health_DegradedFactory_AndProcessCheck;
     [Test]
     procedure CacheHealthCheck_WithHybrid_IsHealthy;
+    [Test]
+    procedure InvalidateByTag_RemovesTaggedKeys;
+    [Test]
+    procedure TaggedReadyCheck_RequiresWarmedTags;
+    [Test]
+    procedure StampedeMetrics_CountHitsAndFactoryRuns;
   end;
 
 implementation
@@ -102,6 +108,68 @@ begin
   Check := TCacheHealthCheck.Create(Hybrid);
   Res := Check.CheckHealth;
   Dext.Assertions.Should(Ord(Res.Status)).Be(Ord(Healthy));
+end;
+
+procedure TDextHybridCacheTests.InvalidateByTag_RemovesTaggedKeys;
+var
+  Cache: IHybridCache;
+  Value: string;
+begin
+  Cache := THybridCache.Create;
+  Cache.SetValue('a', '1', ['products', 'catalog']);
+  Cache.SetValue('b', '2', ['catalog']);
+  Cache.SetValue('c', '3', ['other']);
+  Dext.Assertions.Should(Cache.HasTag('catalog')).BeTrue;
+  Cache.InvalidateByTag('catalog');
+  Dext.Assertions.Should(Cache.TryGet('a', Value)).BeFalse;
+  Dext.Assertions.Should(Cache.TryGet('b', Value)).BeFalse;
+  Dext.Assertions.Should(Cache.TryGet('c', Value)).BeTrue;
+  Dext.Assertions.Should(Cache.HasTag('catalog')).BeFalse;
+  Dext.Assertions.Should(Cache.HasTag('other')).BeTrue;
+end;
+
+procedure TDextHybridCacheTests.TaggedReadyCheck_RequiresWarmedTags;
+var
+  Cache: IHybridCache;
+  Check: IHealthCheck;
+  Res: THealthCheckResult;
+begin
+  Cache := THybridCache.Create;
+  Check := TTaggedCacheReadyCheck.Create(Cache, ['ready', 'warm']);
+  Res := Check.CheckHealth;
+  Dext.Assertions.Should(Ord(Res.Status)).Be(Ord(Unhealthy));
+  Cache.SetValue('k1', 'v', ['ready']);
+  Res := Check.CheckHealth;
+  Dext.Assertions.Should(Ord(Res.Status)).Be(Ord(Unhealthy));
+  Cache.SetValue('k2', 'v', ['warm']);
+  Res := Check.CheckHealth;
+  Dext.Assertions.Should(Ord(Res.Status)).Be(Ord(Healthy));
+end;
+
+procedure TDextHybridCacheTests.StampedeMetrics_CountHitsAndFactoryRuns;
+var
+  Cache: IHybridCache;
+  Metrics: THybridCacheStampedeMetrics;
+  Calls: Integer;
+begin
+  Calls := 0;
+  Cache := THybridCache.Create;
+  Cache.GetOrCreate('m1',
+    function: string
+    begin
+      Inc(Calls);
+      Result := 'x';
+    end, ['m']);
+  Cache.GetOrCreate('m1',
+    function: string
+    begin
+      Inc(Calls);
+      Result := 'y';
+    end);
+  Metrics := Cache.GetStampedeMetrics;
+  Dext.Assertions.Should(Calls).Be(1);
+  Dext.Assertions.Should(Metrics.FactoryRuns).Be(1);
+  Dext.Assertions.Should(Metrics.CacheHits).Be(1);
 end;
 
 end.
