@@ -27,9 +27,13 @@ type
     [Test]
     procedure FilterTranslator_MapsODataOperators;
     [Test]
+    procedure FilterTranslator_MapsContainsStartswithEndswith;
+    [Test]
     procedure TryApply_TopSkipOrderBySelectExpand;
     [Test]
     procedure TryApply_FilterBuildsExpression;
+    [Test]
+    procedure TryApply_CountFlagAndWrapPayload;
     [Test]
     procedure TryApply_IgnoresNonODataKeys;
   end;
@@ -46,6 +50,22 @@ begin
   Dext.Assertions.Should(Legacy.Contains('=')).BeTrue;
   Dext.Assertions.Should(Legacy.ToUpper.Contains('AND')).BeTrue;
   Dext.Assertions.Should(not Legacy.ToLower.Contains(' eq ')).BeTrue;
+end;
+
+procedure TDextODataTests.FilterTranslator_MapsContainsStartswithEndswith;
+var
+  Legacy: string;
+begin
+  Legacy := TOdataFilterTranslator.ToLegacyFilter('contains(Name,''Ada'')');
+  Dext.Assertions.Should(Legacy.ToUpper.Contains('LIKE')).BeTrue;
+  Dext.Assertions.Should(Legacy.Contains('%Ada%')).BeTrue;
+
+  Legacy := TOdataFilterTranslator.ToLegacyFilter('startswith(Name,''Ad'')');
+  Dext.Assertions.Should(Legacy.Contains('Ad%')).BeTrue;
+  Dext.Assertions.Should(not Legacy.Contains('%Ad%')).BeTrue;
+
+  Legacy := TOdataFilterTranslator.ToLegacyFilter('endswith(City,''on'')');
+  Dext.Assertions.Should(Legacy.Contains('%on''')).BeTrue;
 end;
 
 procedure TDextODataTests.TryApply_TopSkipOrderBySelectExpand;
@@ -92,6 +112,26 @@ begin
   Spec := TSpecification<TObject>.Create;
   Dext.Assertions.Should(TOdataQuery.TryApplyParam('$filter', 'Age gt 21', Spec, nil, 100)).BeTrue;
   Dext.Assertions.Should(Spec.Expression <> nil).BeTrue;
+end;
+
+procedure TDextODataTests.TryApply_CountFlagAndWrapPayload;
+var
+  Spec: ISpecification;
+  WantCount: Boolean;
+  Payload: string;
+begin
+  Spec := TSpecification<TObject>.Create;
+  WantCount := False;
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('$count', 'true', Spec, nil, 100, WantCount)).BeTrue;
+  Dext.Assertions.Should(WantCount).BeTrue;
+
+  WantCount := False;
+  Dext.Assertions.Should(TOdataQuery.TryApplyParam('$count', 'false', Spec, nil, 100, WantCount)).BeTrue;
+  Dext.Assertions.Should(WantCount).BeFalse;
+
+  Payload := TOdataQuery.WrapCountPayload(42, '[{"id":1}]');
+  Dext.Assertions.Should(Payload.Contains('"@odata.count":42')).BeTrue;
+  Dext.Assertions.Should(Payload.Contains('"value":[{"id":1}]')).BeTrue;
 end;
 
 procedure TDextODataTests.TryApply_IgnoresNonODataKeys;

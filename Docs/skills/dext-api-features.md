@@ -124,6 +124,7 @@ App.UseGateway(
   procedure(var Builder: TGatewayBuilder)
   begin
     Builder
+      .RequireJwt('shared-secret')  // optional edge JWT
       .Map('orders', '/orders', 'http://orders.local:8081', 100, 60)
       .Map('catalog', '/catalog', 'http://catalog.local:8082')
       .TraceHeader('X-Trace-Id');
@@ -133,7 +134,9 @@ App.UseGateway(
 - Matched path prefix is stripped; remainder is appended to the upstream base URL.
 - Unmatched paths call `Next`.
 - Per-route FixedWindow when `PermitLimit > 0`.
+- `RequireJwt` validates Bearer, sets `User`, forwards `Authorization`.
 - Inject `TMemoryGatewayUpstream` via `.Upstream(...)` in tests.
+- Deferred: Redis limits, `gateway.yaml`, Hub proxy.
 
 ## Response Caching
 
@@ -396,7 +399,8 @@ App.Builder.UseMiddleware(TCompressionMiddleware);
 
 ```http
 GET /api/customers?$filter=Age gt 21&$orderby=Name desc&$top=20
+GET /api/customers?$filter=contains(Name,'Ada')&$count=true
 GET /api/customers?age_gt=21&_limit=20
 ```
 
-OData keys and legacy filters coexist on the same list endpoint. `$count` is deferred.
+OData keys and legacy filters coexist. `$count=true` wraps `{"@odata.count":N,"value":[…]}`. `contains` / `startswith` / `endswith` map to `LIKE`. CSDL/`$metadata`/batch deferred.

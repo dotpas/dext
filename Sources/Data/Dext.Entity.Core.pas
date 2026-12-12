@@ -104,6 +104,8 @@ type
     // Non-generic query support
     function ListObjects(const AExpression: IExpression): IList<TObject>; overload;
     function ListObjects(const ASpec: ISpecification): IList<TObject>; overload;
+    /// <summary>COUNT(*) for the specification (paging on the spec is ignored).</summary>
+    function CountObjects(const ASpec: ISpecification): Integer;
 
     // Eager loading of Include paths over entities that are already loaded
     procedure LoadIncludesFor(const AEntities: TArray<TObject>; const AIncludes: TArray<string>);

@@ -269,7 +269,7 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
   - **DeveloperExceptionPage (`TDeveloperExceptionPageMiddleware`)** — Rich exception page and stack trace viewer for development mode.
   - **CORS (`TCorsMiddleware`)** — Strict CORS preflight checking (`OPTIONS` with `Origin` and `Access-Control-Request-Method`), allowlist validation for Origin, Method, and Headers returning `403 Forbidden` on invalid preflights, startup fail-fast against `AllowAnyOrigin + AllowCredentials`, and clean `Vary: Origin` header merging.
   - **Rate Limiting (`TRateLimitMiddleware`)** — Traffic control emitting standard **RFC 9333** headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`) on both allowed and HTTP 429 rejected requests.
-  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Path/host routing to an upstream base URL, pluggable `IGatewayUpstream` (HTTP + memory), per-route FixedWindow limits, `X-Trace-Id` propagate-or-create, fluent `App.UseGateway` / `TGatewayBuilder`.
+  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Path/host routing to an upstream base URL, pluggable `IGatewayUpstream` (HTTP + memory), per-route FixedWindow limits, `X-Trace-Id` propagate-or-create, edge JWT via `RequireJwt`, fluent `App.UseGateway` / `TGatewayBuilder`.
   - **Response Caching (`TResponseCacheMiddleware`)** — Server-side HTTP response caching with strict protection against caching authenticated requests (`Authorization`, session/auth cookies), rejection of responses with `Set-Cookie` or `private`/`no-store`/`no-cache` directives, and automatic reconstruction of `Cache-Control: public, max-age=N` headers on cache HITs.
   - **Idempotency-Key (`TIdempotencyMiddleware`, S85)** — Replays the first successful 2xx response for duplicate POST/PUT/PATCH when the client sends `Idempotency-Key` (memory or Redis via `ICacheStore`). Fluent `App.UseIdempotency` / `TIdempotencyBuilder`.
   - **Compression (`TCompressionMiddleware`)** — Response compression via GZip.
@@ -375,6 +375,7 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 #### Dynamic Specification Mapping (QueryString Filters)
 - **11 Operators** automatically parsed from URL: `_eq`, `_neq`, `_gt`, `_gte`, `_lt`, `_lte`, `_cont` (LIKE %x%), `_sw` (LIKE x%), `_ew` (LIKE %x), `_in` (IN), `_null` (IS NULL).
 - **Pagination** — `?_limit=20&_offset=40` with **MaxPageSize** cap (default 100; fluent `.MaxPageSize(N)`, `0` disables) — S68.
+- **OData query options (S84)** — `$filter` (incl. `contains`/`startswith`/`endswith`), `$top`/`$skip`/`$orderby`/`$select`/`$expand`, `$count=true` → `@odata.count` wrapper.
 - **Sorting** — `?_orderby=price desc,name asc`.
 - **Name Resolution** — `ResolvePropertyName` via `TReflection.GetMetadata().GetHandlerBySnakeCase` to convert URL snake_case to Delphi property PascalCase.
 - Each filter generates an `IExpression` via `TStringExpressionParser.Parse` and is injected into the `ISpecification` — the same AST used by Smart Properties.

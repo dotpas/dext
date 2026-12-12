@@ -82,6 +82,7 @@ contains
   Dext.Web.Controllers in '..\..\Sources\Web\Dext.Web.Controllers.pas',
   Dext.Web.ControllerScanner in '..\..\Sources\Web\Dext.Web.ControllerScanner.pas',
   Dext.Web.Cors in '..\..\Sources\Web\Dext.Web.Cors.pas',
+  Dext.Web.Gateway.Jwt in '..\..\Sources\Web\Dext.Web.Gateway.Jwt.pas',
   Dext.Web.Gateway in '..\..\Sources\Web\Dext.Web.Gateway.pas',
   Dext.Web.DataApi in '..\..\Sources\Web\Dext.Web.DataApi.pas',
   Dext.Web.DataApi.Resolver in '..\..\Sources\Web\Dext.Web.DataApi.Resolver.pas',

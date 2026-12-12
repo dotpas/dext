@@ -92,9 +92,9 @@ Status | Task | Spec | Description
 - [x] **Outbox Transacional & Idempotência (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Outbox na mesma TX + relay + Idempotency-Key HTTP (inbox/métricas de lag ainda abertos).
 - [x] **Transactional Outbox & Idempotency (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Same-TX outbox + relay + HTTP Idempotency-Key (inbox/lag metrics still open).
 - [x] **AddDextAI (local MVP)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `ChatStream` + SSE `MapAIChatStream` + `dext new ai-agent` (Hubs/MCP-bridge/RAG deferred).
-- [x] **OData no DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; filtros legados convivem (`$count` adiado).
-- [x] **OData on DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; legacy filters coexist (`$count` deferred).
-- [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Path/host upstream proxy, per-route FixedWindow limits, trace id (JWT/aggregation/Redis limits deferred).
+- [x] **OData no DataAPI (extras locais)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/`contains`/`startswith`/`endswith`; CSDL/batch adiados.
+- [x] **OData on DataAPI (local extras)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/`contains`/`startswith`/`endswith`; CSDL/batch deferred.
+- [x] **Gateway Lite (local extras)**: [S83](Specs/S83-Gateway-Lite.md) Path/host proxy + edge JWT + FixedWindow + trace (Redis/yaml/Hubs deferred).
 - [x] **HybridCache & Health profundo (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + probes Degraded/processo/cache.
 - [x] **HybridCache & Deep Health (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + Degraded/process/cache probes.
 - [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) fluent `For(From, To).Process`.
@@ -117,8 +117,8 @@ Status | Task | Spec | Description
 - [ ] **Unified Full-Text Search**: [S82](Specs/S82-Dext-Search.md) multi-dialect + FTS5 fallback + hybrid later.
 
 ### Wave E / platform
-- [ ] **Gateway Lite**: [S83](Specs/S83-Gateway-Lite.md) YARP-like (not full APIM).
-- [ ] **OData on DataAPI**: [S84](Specs/S84-OData-DataAPI.md) before GraphQL.
+- [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT edge shipped; Redis/yaml/Hubs still open.
+- [x] **OData on DataAPI (local)**: [S84](Specs/S84-OData-DataAPI.md) `$count` + string functions; CSDL still open.
 - [ ] **GraphQL**: Thin/native layer only with proven demand.
 - [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) memory+VCL product slice shipped; FMX/Skia/Web still open.
 - [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
@@ -199,7 +199,7 @@ Status | Tarefa | Spec | Descrição
 ### Entregue nesta trilha Evolution
 - [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + fallback em memória + `spSqliteFts5` local (outros dialetos adiados).
 - [x] **AddDextAI (MVP local)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `ChatStream` + SSE + `dext new ai-agent` (Hubs/MCP-bridge/RAG adiados).
-- [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Proxy path/host para upstream, limites FixedWindow por rota, trace id (JWT/agregação/limites Redis adiados).
+- [x] **Gateway Lite (extras locais)**: [S83](Specs/S83-Gateway-Lite.md) Proxy path/host + JWT na borda + FixedWindow + trace (Redis/yaml/Hubs adiados).
 - [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) `For(From, To).Process` fluente.
 - [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) `.Timeout(Ms)` fluente com `EAsyncTimeoutException`.
 - [x] **Async Retry**: [S91](Specs/S91-Async-Retry.md) `.Retry(Count, DelayMs)` fluente em `TAsyncBuilder` (cancelamento nunca retentado).
@@ -219,8 +219,8 @@ Status | Tarefa | Spec | Descrição
 - [ ] **Full-Text Search unificado**: [S82](Specs/S82-Dext-Search.md) multi-dialeto + fallback FTS5 + hybrid depois.
 
 ### Onda E / plataforma
-- [ ] **Gateway Lite**: [S83](Specs/S83-Gateway-Lite.md) estilo YARP (não APIM completo).
-- [ ] **OData no DataAPI**: [S84](Specs/S84-OData-DataAPI.md) antes de GraphQL.
+- [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT na borda; Redis/yaml/Hubs abertos.
+- [x] **OData no DataAPI (local)**: [S84](Specs/S84-OData-DataAPI.md) `$count` + funções; CSDL aberto.
 - [ ] **GraphQL**: camada thin só com demanda comprovada.
 - [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) fatia memory+VCL enviada; FMX/Skia/Web ainda abertos.
 - [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).

@@ -9,6 +9,7 @@ App.UseGateway(
   procedure(var Builder: TGatewayBuilder)
   begin
     Builder
+      .RequireJwt('my-shared-secret')   // optional edge JWT (401 if missing/invalid)
       .Map('orders', '/orders', 'http://orders.local:8081', 100, 60)
       .Map('catalog', '/catalog', 'http://catalog.local:8082')
       .TraceHeader('X-Trace-Id');
@@ -20,6 +21,7 @@ App.UseGateway(
 - Per-route FixedWindow limit (`PermitLimit` / `WindowSeconds`); `0` = unlimited
 - Creates or forwards `X-Trace-Id` (configurable via `TraceHeader`)
 - Response header `X-Gateway-Route` names the matched route
+- `RequireJwt` validates `Authorization: Bearer` with `TJwtTokenHandler`, sets `IHttpContext.User`, then forwards the same header upstream
 
 ## Testing with a fake upstream
 
@@ -35,3 +37,5 @@ App.UseGateway(
 ```
 
 Production default upstream is `THttpGatewayUpstream` (`System.Net.HttpClient`, XE8+).
+
+Redis-backed limits, `gateway.yaml`, Hub/WebSocket proxy, and response aggregation remain deferred — see [S83](../../Specs/S83-Gateway-Lite.md).

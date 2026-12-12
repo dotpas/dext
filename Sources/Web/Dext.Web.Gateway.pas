@@ -37,6 +37,8 @@ uses
   Dext.Collections.Dict,
   Dext.Web.Builder,
   Dext.Web.Interfaces,
+  Dext.Auth.JWT,
+  Dext.Web.Gateway.Jwt,
   Dext.RateLimiting.Core,
   Dext.RateLimiting.Limiters,
   Dext.Logging.Tracing,
@@ -75,13 +77,17 @@ type
       APermitLimit: Integer = 0; AWindowSeconds: Integer = 60): TGatewayRoute; static;
   end;
 
-  /// <summary>Gateway options (routes + trace header).</summary>
+  /// <summary>Gateway options (routes + trace header + optional edge JWT).</summary>
   TGatewayOptions = record
     Routes: TArray<TGatewayRoute>;
     /// <summary>Header used for distributed tracing (default X-Trace-Id).</summary>
     TraceHeaderName: string;
     /// <summary>Upstream transport (nil = HTTP client).</summary>
     Upstream: IGatewayUpstream;
+    /// <summary>When True, matched routes require a valid Bearer JWT (401 otherwise).</summary>
+    RequireJwt: Boolean;
+    /// <summary>JWT validation options used when <see cref="RequireJwt"/> is True.</summary>
+    Jwt: TJwtOptions;
     class function Default: TGatewayOptions; static;
   end;
 
@@ -93,6 +99,9 @@ type
     class function Create: TGatewayBuilder; static;
     function TraceHeader(const AName: string): TGatewayBuilder;
     function Upstream(const AUpstream: IGatewayUpstream): TGatewayBuilder;
+    /// <summary>Require a valid HS256 Bearer JWT on every matched route.</summary>
+    function RequireJwt(const AOptions: TJwtOptions): TGatewayBuilder; overload;
+    function RequireJwt(const ASecretKey: string): TGatewayBuilder; overload;
     function Map(const AName, APathPrefix, AUpstreamBaseUrl: string;
       APermitLimit: Integer = 0; AWindowSeconds: Integer = 60): TGatewayBuilder; overload;
     function Map(const ARoute: TGatewayRoute): TGatewayBuilder; overload;
@@ -131,10 +140,12 @@ type
     FOptions: TGatewayOptions;
     FUpstream: IGatewayUpstream;
     FLimiters: IDictionary<string, IRateLimiter>;
+    FTokenHandler: IJwtTokenHandler;
     function MatchRoute(AContext: IHttpContext; out ARoute: TGatewayRoute;
       out ARemainder: string): Boolean;
     function EnsureTraceId(AContext: IHttpContext): string;
     function TryRateLimit(const ARoute: TGatewayRoute; AContext: IHttpContext): Boolean;
+    function TryAuthenticateJwt(AContext: IHttpContext): Boolean;
     procedure Proxy(AContext: IHttpContext; const ARoute: TGatewayRoute;
       const ARemainder, ATraceId: string);
   public
@@ -193,6 +204,8 @@ begin
   SetLength(Result.Routes, 0);
   Result.TraceHeaderName := 'X-Trace-Id';
   Result.Upstream := nil;
+  Result.RequireJwt := False;
+  Result.Jwt := TJwtOptions.Create;
 end;
 
 { TGatewayBuilder }
@@ -213,6 +226,18 @@ function TGatewayBuilder.Upstream(const AUpstream: IGatewayUpstream): TGatewayBu
 begin
   Result := Self;
   Result.FOptions.Upstream := AUpstream;
+end;
+
+function TGatewayBuilder.RequireJwt(const AOptions: TJwtOptions): TGatewayBuilder;
+begin
+  Result := Self;
+  Result.FOptions.RequireJwt := True;
+  Result.FOptions.Jwt := AOptions;
+end;
+
+function TGatewayBuilder.RequireJwt(const ASecretKey: string): TGatewayBuilder;
+begin
+  Result := RequireJwt(TJwtOptions.Create(ASecretKey));
 end;
 
 function TGatewayBuilder.Map(const AName, APathPrefix, AUpstreamBaseUrl: string;
@@ -365,6 +390,13 @@ begin
   else
     FUpstream := THttpGatewayUpstream.Create;
   FLimiters := TCollections.CreateDictionary<string, IRateLimiter>;
+  FTokenHandler := nil;
+  if FOptions.RequireJwt then
+    FTokenHandler := TJwtTokenHandler.Create(
+      FOptions.Jwt.SecretKey,
+      FOptions.Jwt.Issuer,
+      FOptions.Jwt.Audience,
+      FOptions.Jwt.ExpirationMinutes);
 end;
 
 function TGatewayMiddleware.MatchRoute(AContext: IHttpContext; out ARoute: TGatewayRoute;
@@ -402,6 +434,28 @@ begin
   if Result = '' then
     Result := TUUID.NewV7.ToString;
   AContext.Response.AddHeader(FOptions.TraceHeaderName, Result);
+end;
+
+function TGatewayMiddleware.TryAuthenticateJwt(AContext: IHttpContext): Boolean;
+var
+  Principal: IClaimsPrincipal;
+  ErrorJson: string;
+begin
+  Result := False;
+  if FTokenHandler = nil then
+    Exit(True);
+
+  if not TGatewayJwtAuth.TryValidate(FTokenHandler,
+    AContext.Request.GetHeader('Authorization'), Principal, ErrorJson) then
+  begin
+    AContext.Response.SetStatusCode(401);
+    AContext.Response.SetContentType('application/json');
+    AContext.Response.Write(ErrorJson);
+    Exit;
+  end;
+
+  AContext.User := Principal;
+  Result := True;
 end;
 
 function TGatewayMiddleware.TryRateLimit(const ARoute: TGatewayRoute;
@@ -500,6 +554,8 @@ begin
   end;
 
   TraceId := EnsureTraceId(AContext);
+  if FOptions.RequireJwt and not TryAuthenticateJwt(AContext) then
+    Exit;
   if not TryRateLimit(Route, AContext) then
     Exit;
 

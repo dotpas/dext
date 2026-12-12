@@ -94,8 +94,8 @@ ID | Title | Status | Goal
 **S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
 **S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
 **S82** | [Dext.Search](S82-Dext-Search.md) | 🚧 Implementing | Memory FTS + local SQLite FTS5; other dialects / hybrid deferred.
-**S83** | [Gateway Lite](S83-Gateway-Lite.md) | 📝 Draft | YARP-like microservice gateway (not full APIM).
-**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
+**S83** | [Gateway Lite](S83-Gateway-Lite.md) | ✅ Local extras | Path/host proxy + edge JWT (Redis/yaml deferred).
+**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | ✅ Local extras | `$filter`/`$count`/`contains`/`startswith` (CSDL deferred).
 **S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
 **S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 🚧 Implementing | Widget DSL + memory/VCL product slice; FMX/Skia/Web deferred.
 
@@ -110,8 +110,8 @@ ID | Title | Status | Goal
 **S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
 **S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
 **S82** | [Dext.Search](S82-Dext-Search.md) | 🚧 Implementing | Memory FTS + local SQLite FTS5; other dialects / hybrid deferred.
-**S83** | [Gateway Lite](S83-Gateway-Lite.md) | 📝 Draft | YARP-like microservice gateway (not full APIM).
-**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
+**S83** | [Gateway Lite](S83-Gateway-Lite.md) | ✅ Local extras | Path/host proxy + edge JWT (Redis/yaml deferred).
+**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | ✅ Local extras | `$filter`/`$count`/`contains`/`startswith` (CSDL deferred).
 **S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
 **S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 🚧 Implementing | Widget DSL + memory/VCL product slice; FMX/Skia/Web deferred.
 **S95** | [IDextSecretStore + Windows Credential Manager](S95-SecretStore-Windows-Credential-Manager.md) | 🟡 Implementing | CredMan (and optional DPAPI) on the S67 configuration pipeline; test targets under `DextTestSecret/` only.
