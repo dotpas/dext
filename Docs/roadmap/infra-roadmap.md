@@ -174,6 +174,7 @@ Facilitar o setup do ambiente e seleção de módulos.
 - [ ] **Modularity Web UI**: Gerador de projetos onde o dev seleciona os bancos e middlewares desejados.
 - [ ] **Library Path Manager**: Ferramenta CLI para configurar caminhos do Delphi automaticamente.
 - [ ] **Modern CLI Argument Parser**: Criar uma classe robusta para parsing de argumentos de linha de comando (CLI), inspirada nos padrões do .NET (`System.CommandLine` / `CommandLineParser`). O atual `FindCmdLineSwitch` da RTL é limitado.
+- [x] **`dext generate client`** (OpenAPI → Delphi RestClient) — MVP local-wave #12a; typed responses / auth / YAML later.
 
 ## 📚 Documentation Generator (dext doc)
 

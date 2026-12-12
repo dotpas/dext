@@ -31,6 +31,9 @@ dext test --html
 # Scaffolding
 dext scaffold -c "mydb.db" -d sqlite -o Entities.pas
 
+# OpenAPI → Delphi REST client
+dext generate client -i openapi.json -o ApiClient.pas
+
 # Dashboard — DextSidecar.exe (tray), not dext ui
 
 # Documentation
