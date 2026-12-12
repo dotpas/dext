@@ -17,15 +17,18 @@ Loaded := TDextStudioSchema.LoadFromFile('dext-schema.yaml');
 // or TDextStudioSchema.ParseYaml(YamlText)
 ```
 
-## Visual mapper MVP
+## Visual mapper (OTA Expert)
 
 ```pascal
 uses Dext.Studio.Mapper;
 
 Session := TStudioMapperSession.Create(Schema);
 Session.SelectTable('customers', True);
-Session.ApplySelectionsToSchema;
-Count := Session.SelectedCount;
+Session.SelectColumn('customers', 'CLI_NOME', 'CustomerName', 'string');
+Session.SetTableLayout('customers', 80, 40);
+Session.SuggestGlossary('CLI_NOME', 'CustomerName');
+Session.ApplyColumnsToSchema;
+Preview := Session.PreviewEntities; // side-panel entity stub text
 ```
 
-`TStudioMapperSession` toggles which DB tables are included in the schema — the OTA Expert visual surface builds on this MVP.
+`TStudioMapperSession` drives table/column inclusion, canvas layout coords, glossary hints, and a Pascal preview for the OTA Expert surface.

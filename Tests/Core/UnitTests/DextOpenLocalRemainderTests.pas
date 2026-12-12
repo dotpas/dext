@@ -298,13 +298,27 @@ end;
 procedure TDextOpenLocalRemainderTests.StudioMapper_ApplySelections;
 var
   M: TStudioMapperSession;
+  Layout: TStudioMapperLayout;
+  Preview: string;
 begin
   M := TStudioMapperSession.Create;
   try
     M.SelectTable('TB_ORDERS', True);
-    M.ApplySelectionsToSchema;
+    M.SelectColumn('TB_ORDERS', 'ORD_ID', 'Id', 'Integer');
+    M.SelectColumn('TB_ORDERS', 'ORD_TOTAL', 'Total', 'Currency');
+    M.SetTableLayout('TB_ORDERS', 120, 80);
+    M.SuggestGlossary('ORD_TOTAL', 'Total');
+    M.ApplyColumnsToSchema;
     Dext.Assertions.Should(M.Schema.FindTable('TB_ORDERS') <> nil).BeTrue;
+    Dext.Assertions.Should(M.Schema.FindTable('TB_ORDERS').Columns.Count).Be(2);
     Dext.Assertions.Should(M.SelectedCount).Be(1);
+    Dext.Assertions.Should(M.SelectedColumnCount).Be(2);
+    Dext.Assertions.Should(M.GetTableLayout('TB_ORDERS', Layout)).BeTrue;
+    Dext.Assertions.Should(Layout.X).Be(120);
+    Dext.Assertions.Should(M.Schema.Glossary.ContainsKey('ORD_TOTAL')).BeTrue;
+    Preview := M.PreviewEntities;
+    Dext.Assertions.Should(Preview).Contain('TB_ORDERS');
+    Dext.Assertions.Should(Preview).Contain('property Id');
   finally
     M.Free;
   end;
