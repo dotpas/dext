@@ -75,7 +75,7 @@ flowchart LR
 - **`Dext.Search` FTS** (unified API + PG + SQLite FTS5 fallback) — [S82](../Specs/S82-Dext-Search.md)
 - Embeddings / RAG via Search (pgvector and/or Atlas Vector)
 - Azure Functions custom handler; Mongo aggregation/bulk
-- Basic i18n; `dext generate client` (OpenAPI)
+- Basic i18n; `dext generate client` (OpenAPI) — **MVP shipped** local-wave #12a (typed responses / auth / YAML later)
 
 ### Wave D — Metal
 - S29 fast itoa + SIMD on HTTP/JSON hot paths

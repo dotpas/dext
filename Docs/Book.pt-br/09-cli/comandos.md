@@ -49,6 +49,17 @@ Gera classes de entidade a partir de um banco de dados existente.
 dext scaffold -c "Server=localhost;Database=Vendas" -d mssql
 ```
 
+## Generate Client (`generate client`)
+
+OpenAPI 3.x JSON → cliente REST Delphi (esqueleto) em `Dext.Net.RestClient` (MVP).
+
+```bash
+dext generate client -i petstore.openapi.json -o PetstoreClient.pas -u PetstoreClient
+```
+
+Opções: `-i/--input`, `-o/--output`, `-u/--unit`, `-c/--class`, `--base-url`.
+Amostra: `Tests/Samples/OpenApi.GenerateClient/`.
+
 ## Facade (`facade`)
  
 Gera uma "Unit Facade" (unit coringa) que re-exporta tipos e constantes de um conjunto de units de origem. Isso simplifica a cláusula `uses` para os usuários finais.
