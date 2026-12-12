@@ -5,6 +5,14 @@ description: Create and configure MCP (Model Context Protocol) servers, tools, r
 
 # Dext MCP Server
 
+## AddDextAI (S79) — default chat DX
+
+```pascal
+uses Dext.AI;
+TDextAIServiceExtensions.AddDextAI(Services, 'ollama:llama3.2');
+TDextAIWebExtensions.MapAIChat(App); // POST /ai/chat {"message":"..."}
+```
+
 Dext includes native support for the **Model Context Protocol (MCP) v2025-03-26**, allowing you to expose your Delphi applications (databases, business logic, tools) to AI models (like Gemini and Claude) locally or over HTTP.
 
 ## Core Imports

@@ -83,6 +83,7 @@ Status | Task | Spec | Description
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Landed this Evolution track
+- [x] **AddDextAI (MVP sketch)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `IDextAIChat` + `MapAIChat` (streaming/CLI/RAG deferred).
 - [x] **OData no DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; filtros legados convivem (`$count` adiado).
 - [x] **OData on DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; legacy filters coexist (`$count` deferred).
 - [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Path/host upstream proxy, per-route FixedWindow limits, trace id (JWT/aggregation/Redis limits deferred).
@@ -188,6 +189,7 @@ Status | Tarefa | Spec | Descrição
 > **Plano vivo:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — ondas A–E, decisões (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Entregue nesta trilha Evolution
+- [x] **AddDextAI (MVP sketch)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `IDextAIChat` + `MapAIChat` (streaming/CLI/RAG adiados).
 - [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Proxy path/host para upstream, limites FixedWindow por rota, trace id (JWT/agregação/limites Redis adiados).
 - [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) `For(From, To).Process` fluente.
 - [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) `.Timeout(Ms)` fluente com `EAsyncTimeoutException`.
