@@ -1,11 +1,11 @@
 ---
 name: dext-networking
-description: Make HTTP, REST, TCP, UDP, MQTT, and Redis connections from Delphi using the Dext NET client/server stack. Use when implementing low-level socket communication, custom protocols, MQTT messaging, or Redis caching/PubSub.
+description: Make HTTP, REST, TCP, UDP, MQTT, Redis, and Search connections from Delphi using the Dext NET client/server stack. Use when implementing low-level socket communication, custom protocols, MQTT messaging, Redis caching/PubSub, or unified FTS.
 ---
 
-# Dext Networking (REST, Sockets, MQTT, and Redis)
+# Dext Networking (REST, Sockets, MQTT, Redis, Search)
 
-Fluent REST client, high-performance low-level TCP/UDP sockets, native MQTT v3.1.1 messaging, and native Redis client.
+Fluent REST client, high-performance low-level TCP/UDP sockets, native MQTT v3.1.1 messaging, native Redis client, and unified search (S82).
 
 ## Core Import
 
@@ -356,6 +356,18 @@ For gRPC/protobuf DTOs, prefer the S54 codec tiers:
 Supported generated shapes include native scalars, `string`, `TBytes`, `TGUID`, `TUUID`, nested `[GrpcMessage]` classes, `IList<T>`, `Nullable<T>`, `Prop<T>`, `Nullable<IList<T>>`, `IList<Nullable<T>>`, and `IList<Prop<T>>`. Keep unsupported wrappers, unclear ownership, custom accessors, and `Lazy<T>` out of generated paths until diagnostics explicitly allow them.
 
 ---
+
+## Unified Search (S82)
+
+```pascal
+uses Dext.Search;
+
+Services.AddDextSearch; // spAuto → memory FTS fallback
+Search.Index.Index('docs', '1', 'Delphi DataAPI');
+Hits := Search.Search('docs', 'dataapi');
+```
+
+`spSqliteFts5` and dialect providers are reserved.
 
 ## Native TLS/SSL Architecture (`Dext.Net.Security`)
 

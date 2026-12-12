@@ -1,38 +1,29 @@
-# S82: Dext.Search — Unified Full-Text (and later Hybrid)
+﻿# S82: Dext.Search — Unified Full-Text (and later Hybrid)
 
-**Status:** Draft  
-**Depends on:** ORM dialects, S81 (Mongo text), S79 (RAG)  
+**Status:** Implementing (MVP sketch)  
+**Depends on:** Core DI / Collections; later ORM dialects, S81, S79 (RAG)  
 **Wave:** C  
 **See also:** [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md)
 
 ## Goal
 
-One search API for all Dext apps. Native FTS providers per capable database; **mandatory fallback** (SQLite FTS5 sidecar) when the dialect cannot.
+One search API for all Dext apps. Native FTS providers per capable database; **mandatory fallback** when the dialect cannot.
 
-## Public API (sketch)
+## Scope (sketch / done)
 
-```pascal
-IDextSearch.Search<TEntity>(query, options): TSearchResult<TEntity>;
-IDextSearchIndex.Index / Remove / Rebuild;
-// Attributes: [Searchable], [SearchField(Boost := 2)]
-```
+- `IDextSearch` / `IDextSearchIndex` — done
+- In-memory inverted index (`TMemorySearchEngine`, `spMemory` / `spAuto`) — done
+- `[Searchable]` / `[SearchField]` attributes — done
+- `AddDextSearch` DI — done
+- AND tokenization query + Top/Skip — done
 
-`AddDextSearch` with `spAuto` + `Fallback := sfSqliteFts5` (or Meilisearch/Typesense/ES).
+## Deferred
 
-## Native providers
-
-| Backend | Engine |
-|---------|--------|
-| PostgreSQL | tsvector / GIN |
-| SQL Server | Full-Text |
-| MySQL | FULLTEXT |
-| SQLite | FTS5 |
-| Mongo/Atlas | text → Atlas Search |
-| Firebird / InterBase | fallback only |
-
-## Later
-
-`SearchMode: FullText | Vector | Hybrid` — same contract for RAG (pgvector / Atlas Vector).
+- SQLite FTS5 sidecar (`spSqliteFts5`)
+- PostgreSQL tsvector / SQL Server / MySQL FULLTEXT providers
+- `SearchMode: FullText | Vector | Hybrid`
+- DataAPI `?q=` integration
+- Attribute-driven entity indexing
 
 ## Non-goals
 
@@ -41,5 +32,6 @@ IDextSearchIndex.Index / Remove / Rebuild;
 
 ## Acceptance
 
+- [x] Same `IDextSearch` API indexes and searches via memory fallback
 - [ ] Same app code searches on PostgreSQL natively and on Firebird via FTS5 fallback
 - [ ] DataAPI/`?q=` optional integration documented

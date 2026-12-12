@@ -53,9 +53,7 @@
 - [Rate Limiting](04-api-features/rate-limiting.md) - Request throttling
 - [CORS](04-api-features/cors.md) - Cross-origin requests
 - [Response Caching](04-api-features/caching.md) - Cache headers
-- [HybridCache & Deep Health](04-api-features/hybrid-cache.md) ⭐ **NEW** - L1+L2 cache + Degraded probes
 - [Health Checks](04-api-features/health-checks.md) - `/health` endpoint
-- [Gateway Lite](04-api-features/gateway-lite.md) - Path/host upstream proxy (S83)
 
 ---
 
@@ -73,7 +71,6 @@
 - [Migrations](05-orm/migrations.md) - Schema versioning
 - [Scaffolding](05-orm/scaffolding.md) - DB-first code generation
 - [Multi-Tenancy](05-orm/multi-tenancy.md) - Schema/DB/Column isolation
-- [Transactional Outbox](05-orm/transactional-outbox.md) ⭐ **NEW** - Same-TX events, relay, Idempotency-Key
 
 #### [6. Database as API](06-database-as-api/README.md)
 
@@ -106,17 +103,14 @@
 #### [10. Advanced Topics](10-advanced/README.md)
 
 - [Dependency Injection](10-advanced/dependency-injection.md)
-- [Keyed DI (S89)](10-advanced/keyed-di.md) - Multiple implementations by key
 - [Background Services](10-advanced/background-services.md)
 - [Configuration](10-advanced/configuration.md) - `IOptions<T>` (JSON, YAML)
 - [Async API](10-advanced/async-api.md) - `TAsyncTask`
-- [Async WhenAll / WhenAny (S88)](10-advanced/async-when-all.md) - Fork/join composition
 - [Template Engine (S09)](10-advanced/templating.md) ⭐ **NEW** - Razor-style AST engine
 - [Serialization & Globalization](10-advanced/serialization-globalization.md) ⭐ **NEW** - Handling locales and JSON formats
 - [Resilience Pipeline (S32)](10-advanced/resilience.md) ⭐ **NEW** - Polly-style fault handling (Retry, Circuit Breaker, Fallback, Timeout)
 - [Delphi64RTL Optimization (Win64)](10-advanced/performance-delphi64rtl.md) ⭐ **NEW** - Using optimized assembly and SIMD
 - [Direct Codecs & Static Generation](10-advanced/direct-codecs-static-generation.md) ⭐ **NEW** - Direct-offset and generated codec paths
-- [Fast Integer Formatting (S29)](10-advanced/fast-itoa.md) - Zero-alloc Base-100 itoa
 
 #### [11. Desktop UI (Dext.UI)](11-desktop-ui/README.md) ⭐ NEW
 
@@ -129,18 +123,12 @@
 - [REST Client](12-networking/rest-client.md) - Fluent HTTP Client
 - [TCP/UDP Sockets](12-networking/low-level-sockets.md) - Low-level networking and connection handling
 - [MQTT Client & Broker](12-networking/mqtt.md) - Pub/sub message routing and MQTT protocol
-- [AddDextAI](12-networking/add-dext-ai.md) - LLM chat DX (`AddDextAI` / `MapAIChat`, S79)
+- [Search](12-networking/search.md) - Unified FTS (`IDextSearch`, S82)
 
 #### [13. AI Assistants & MCP](13-ai-assistants/README.md) ⭐ NEW
 
 - [AI Skills](13-ai-assistants/README.md) - Native AI integration skills
 - [MCP Server](15-mcp-server/README.md) - Model Context Protocol implementation
-
-#### [14. Observability](14-observability/telemetry.md)
-
-- [Telemetry & Live Tracing](14-observability/telemetry.md) - `TDiagnosticSource`
-- [Logging](14-observability/logging.md) - `ILogger`, Seq, OTLP
-- [Observability Hub (S78)](14-observability/observability-hub.md) - `UseDextObservability` / `/_dext/dashboard`
 
 #### [16. AI Agents & Orchestration](16-ai-agents/README.md) ⭐ NEW
 

@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -109,6 +109,10 @@
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Security.pas"/>
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas"/>
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Download.pas"/>
+        <DCCReference Include="..\..\Sources\Search\Dext.Search.Attributes.pas"/>
+        <DCCReference Include="..\..\Sources\Search\Dext.Search.Core.pas"/>
+        <DCCReference Include="..\..\Sources\Search\Dext.Search.Extensions.pas"/>
+        <DCCReference Include="..\..\Sources\Search\Dext.Search.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

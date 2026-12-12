@@ -45,9 +45,7 @@
 - [Rate Limiting](04-recursos-api/rate-limiting.md) - Limitação de requisições
 - [CORS](04-recursos-api/cors.md) - Requisições cross-origin
 - [Cache de Resposta](04-recursos-api/cache.md) - Headers de cache
-- [HybridCache e Health profundo](04-recursos-api/hybrid-cache.md) ⭐ **NOVO** - L1+L2 + probes Degraded
 - [Health Checks](04-recursos-api/health-checks.md) - Endpoint `/health`
-- [Gateway Lite](04-recursos-api/gateway-lite.md) - Proxy path/host para upstream (S83)
 
 ---
 
@@ -65,7 +63,6 @@
 - [Migrations](05-orm/migrations.md) - Versionamento de schema
 - [Scaffolding](05-orm/scaffolding.md) - Geração de código DB-first
 - [Multi-Tenancy](05-orm/multi-tenancy.md) - Isolamento por Schema/DB/Coluna
-- [Outbox Transacional](05-orm/transactional-outbox.md) ⭐ **NOVO** - Eventos na mesma TX, relay, Idempotency-Key
 
 #### [6. Database as API](06-database-as-api/README.md)
 
@@ -98,16 +95,13 @@
 #### [10. Tópicos Avançados](10-avancado/README.md)
 
 - [Injeção de Dependência](10-avancado/injecao-dependencia.md)
-- [Keyed DI (S89)](10-avancado/keyed-di.md) - Várias implementações por chave
 - [Background Services](10-avancado/background-services.md)
 - [Configuração](10-avancado/configuracao.md) - `IOptions<T>` (JSON, YAML)
 - [API Assíncrona](10-avancado/async-api.md) - `TAsyncTask`
-- [Async WhenAll / WhenAny (S88)](10-avancado/async-when-all.md) - Composição fork/join
 - [Serialização e Globalização](10-avancado/serializacao-globalizacao.md) ⭐ **NOVO** - Lidar com locales e formatos JSON
 - [Pipeline de Resiliência (S32)](10-avancado/resiliencia.md) ⭐ **NOVO** - Tratamento de falhas estilo Polly (Retry, Circuit Breaker, Fallback, Timeout)
 - [Otimização com Delphi64RTL (Win64)](10-avancado/performance-delphi64rtl.md) ⭐ **NOVO** - Usando assembly otimizado e SIMD
 - [Codecs Diretos & Geração Estática](10-avancado/codecs-diretos-geracao-estatica.md) ⭐ **NOVO** - Caminhos por offset direto e codecs gerados
-- [Formatação rápida de inteiros (S29)](10-avancado/fast-itoa.md) - itoa Base-100 zero-alloc
 
 #### [11. Desktop UI (Dext.UI)](11-desktop-ui/README.md) ⭐ NOVO
 
@@ -120,18 +114,12 @@
 - [Cliente REST](12-networking/rest-client.md) - Cliente HTTP Fluente
 - [Servidores TCP/UDP](12-networking/low-level-sockets.md) - Exposição e controle de sockets de baixo nível
 - [Cliente e Broker MQTT](12-networking/mqtt.md) - Roteamento de mensagens e protocolo MQTT v3.1.1
-- [AddDextAI](12-networking/add-dext-ai.md) - DX de chat LLM (`AddDextAI` / `MapAIChat`, S79)
+- [Search](12-networking/search.md) - FTS unificado (`IDextSearch`, S82)
 
 #### [13. Assistentes de IA & MCP](13-ai-assistants/README.md) ⭐ NOVO
 
 - [Skills de IA](13-ai-assistants/README.md) - Instruções nativas para integração de IA
 - [Servidor MCP](15-mcp-server/README.md) - Implementação nativa do Model Context Protocol
-
-#### [14. Observabilidade](14-observability/observabilidade.md)
-
-- [Telemetria](14-observability/observabilidade.md) - `TDiagnosticSource`
-- [Logging](14-observability/logging.md) - `ILogger`, Seq, OTLP
-- [Observability Hub (S78)](14-observability/observability-hub.md) - `UseDextObservability` / `/_dext/dashboard`
 
 #### [16. Agentes de IA & Orquestração](16-ai-agents/README.md) ⭐ NOVO
 
