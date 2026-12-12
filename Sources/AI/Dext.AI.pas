@@ -24,6 +24,7 @@ uses
   Dext.AI.Agent.Runner,
   Dext.AI.Chat,
   Dext.AI.Streaming,
+  Dext.AI.Embeddings,
   Dext.AI.Extensions,
   Dext.AI.Web;
 
@@ -43,6 +44,10 @@ type
 
   TAITokenCallback = Dext.AI.Streaming.TAITokenCallback;
   TDextAIStream = Dext.AI.Streaming.TDextAIStream;
+
+  IDextEmbeddings = Dext.AI.Embeddings.IDextEmbeddings;
+  THashEmbeddings = Dext.AI.Embeddings.THashEmbeddings;
+  TDextEmbeddingsExtensions = Dext.AI.Embeddings.TDextEmbeddingsExtensions;
 
   TDextAIConfig = Dext.AI.Extensions.TDextAIConfig;
   TDextAIServiceExtensions = Dext.AI.Extensions.TDextAIServiceExtensions;

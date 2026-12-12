@@ -28,7 +28,8 @@ uses
   System.SysUtils,
   Dext.Utils,
   Dext.Testing,
-  TestMCP.Server in 'TestMCP.Server.pas';
+  TestMCP.Server in 'TestMCP.Server.pas',
+  TestMCP.Bridge in 'TestMCP.Bridge.pas';
 
 begin
   SetConsoleCharSet;
@@ -41,7 +42,8 @@ begin
       TTest.Configure
         .Verbose
         .RegisterFixtures([
-          TMCPDispatchTests
+          TMCPDispatchTests,
+          TMCPBridgeTests
         ]));
   except
     on E: Exception do

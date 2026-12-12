@@ -84,6 +84,8 @@
             <MainSource>MainSource</MainSource>
         </DelphiCompile>
         <DCCReference Include="TestMCP.Server.pas"/>
+        <DCCReference Include="TestMCP.Bridge.pas"/>
+        <DCCReference Include="..\..\..\Sources\AI\MCP\Dext.AI.MCP.Bridge.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

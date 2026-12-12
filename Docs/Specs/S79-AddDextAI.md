@@ -17,13 +17,17 @@ Make AI integration a few lines in a Dext app — providers already exist; ergon
 - Inject custom `ILLMProvider` for tests (no cloud account)
 - CLI: `dext new ai-agent` (also `web` / `console` templates)
 
+## Local stubs (this wave)
+
+- MCP domain/DataAPI bridge with auth policy (`Dext.AI.MCP.Bridge`)
+- Embeddings + RAG stub (`Dext.AI.Embeddings`, `Dext.Search.Vector`, `Dext.AI.Rag`)
+
 ## Deferred
 
 - `dext add mcp-tools`
 - Hub-based token streaming (SSE shipped)
 - Native provider token streams (Ollama/OpenAI NDJSON) — MVP chunks the completed answer
-- MCP bridge from application services / DataAPI with auth policy
-- Embeddings registration into `Dext.Search` vector mode (S82)
+- Live embedding providers / Atlas Vector Search
 
 ## Non-goals
 
