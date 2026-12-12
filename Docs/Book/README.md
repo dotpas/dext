@@ -55,6 +55,7 @@
 - [Response Caching](04-api-features/caching.md) - Cache headers
 - [HybridCache & Deep Health](04-api-features/hybrid-cache.md) ⭐ **NEW** - L1+L2 cache + Degraded probes
 - [Health Checks](04-api-features/health-checks.md) - `/health` endpoint
+- [Gateway Lite](04-api-features/gateway-lite.md) - Path/host upstream proxy (S83)
 
 ---
 

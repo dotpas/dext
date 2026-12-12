@@ -47,6 +47,7 @@
 - [Cache de Resposta](04-recursos-api/cache.md) - Headers de cache
 - [HybridCache e Health profundo](04-recursos-api/hybrid-cache.md) ⭐ **NOVO** - L1+L2 + probes Degraded
 - [Health Checks](04-recursos-api/health-checks.md) - Endpoint `/health`
+- [Gateway Lite](04-recursos-api/gateway-lite.md) - Proxy path/host para upstream (S83)
 
 ---
 

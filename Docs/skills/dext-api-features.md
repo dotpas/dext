@@ -1,6 +1,6 @@
 ---
 name: dext-api-features
-description: Configure cross-cutting API features in Dext — CORS, rate limiting, response caching, health checks, OpenAPI/Swagger, and custom middleware. Use when setting up the HTTP pipeline, protecting endpoints, or documenting APIs.
+description: Configure cross-cutting API features in Dext — CORS, rate limiting, Gateway Lite, response caching, health checks, OpenAPI/Swagger, and custom middleware. Use when setting up the HTTP pipeline, protecting endpoints, or documenting APIs.
 ---
 
 # Dext API Features
