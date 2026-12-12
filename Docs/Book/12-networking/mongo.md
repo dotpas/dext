@@ -66,7 +66,19 @@ if Stream.TryNext(Ev) then
 Stream.Close;
 ```
 
-`TMemoryMongoStore` implements `IMongoChangeStreamHub` and publishes insert/update/delete. Live Atlas `$changeStream` stays Cesar-gated (DFE-26). Atlas Vector Search is a separate feature branch. Live Atlas hello/CRUD is Cesar-gated (DFE-26).
+`TMemoryMongoStore` implements `IMongoChangeStreamHub` and publishes insert/update/delete. Live Atlas hello/CRUD, `$changeStream`, and Vector Search stay Cesar-gated (DFE-26).
+
+## Atlas Vector Search (memory cosine)
+
+```pascal
+uses Dext.Mongo.VectorSearch;
+
+Opts := TMongoVectorSearchOptions.Create('default', 'embedding', 10);
+Pipeline := TMongoVectorSearch.BuildPipeline(QueryVector, Opts);
+Docs := Col.Aggregate(Pipeline);
+```
+
+Memory Aggregate ranks by cosine similarity when the pipeline includes `$vectorSearch`. Live Atlas Vector Search indexes stay Cesar-gated (DFE-26).
 
 ## Typed POCOs
 
