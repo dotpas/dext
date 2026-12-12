@@ -214,6 +214,7 @@ type
     FNamingStrategy: INamingStrategy;
     // Properties to control filtering
     FIgnoreQueryFilters: Boolean;
+    FIgnoredFilterNames: TArray<string>;
     FOnlyDeleted: Boolean;
     FCorrelated: Boolean;
     FSchema: string;
@@ -233,7 +234,7 @@ type
     function GetHierarchyRoot: TEntityMap;
     function GetSubtypeMaps(ARoot: TEntityMap): TArray<TEntityMap>;
     function GetHierarchyColumns: TArray<string>;
-    function GetQueryFiltersSQL: string;
+    function FilterNameIsIgnored(const AName: string): Boolean;
     
     function GetDialectEnum: TDatabaseDialect;
     function GetJoinTypeSQL(AType: TJoinType): string;
@@ -257,6 +258,9 @@ type
     destructor Destroy; override;
     
     property IgnoreQueryFilters: Boolean read FIgnoreQueryFilters write FIgnoreQueryFilters;
+    property IgnoredFilterNames: TArray<string> read FIgnoredFilterNames write FIgnoredFilterNames;
+    /// <summary>SQL fragment for active (non-ignored) global query filters.</summary>
+    function GetQueryFiltersSQL: string;
     property OnlyDeleted: Boolean read FOnlyDeleted write FOnlyDeleted;
     /// <summary>True when the SELECT is a subquery of another statement: the
     ///   columns are qualified with their table.</summary>
@@ -2059,36 +2063,64 @@ begin
     Result := ddUnknown;
 end;
 
+function TSQLGenerator<T>.FilterNameIsIgnored(const AName: string): Boolean;
+var
+  N: string;
+begin
+  Result := False;
+  if AName = '' then
+    Exit;
+  for N in FIgnoredFilterNames do
+    if SameText(N, AName) then
+      Exit(True);
+end;
+
 function TSQLGenerator<T>.GetQueryFiltersSQL: string;
 var
   Filter: IExpression;
   WhereGen: TSQLWhereGenerator;
   SB: TStringBuilder;
   Pair: TPair<string, TValue>;
+  Named: TPair<string, IExpression>;
+  HasUnnamed, HasNamed: Boolean;
 begin
   Result := '';
   if FIgnoreQueryFilters then Exit;
-  if (FMap = nil) or (FMap.QueryFilters.Count = 0) then Exit;
+  if FMap = nil then Exit;
+  HasUnnamed := FMap.QueryFilters.Count > 0;
+  HasNamed := (FMap.NamedQueryFilters <> nil) and (FMap.NamedQueryFilters.Count > 0);
+  if (not HasUnnamed) and (not HasNamed) then Exit;
 
   SB := TStringBuilder.Create;
   try
     WhereGen := TSQLWhereGenerator.Create(FDialect, TSQLColumnMapper<T>.Create(FNamingStrategy));
     try
-      // Pass the current parameter count to avoid collisions
       WhereGen.ParamCount := FParamCount;
-      
+
       for Filter in FMap.QueryFilters do
       begin
-        if SB.Length > 0 then SB.Append(' AND ');
+        if Filter = nil then
+          Continue;
+        if SB.Length > 0 then
+          SB.Append(' AND ');
         SB.Append(WhereGen.Generate(Filter));
-        
-        // Merge Params
         for Pair in WhereGen.Params do
           FParams.AddOrSetValue(Pair.Key, Pair.Value);
-          
-        // Update local count
         FParamCount := WhereGen.ParamCount;
       end;
+
+      if HasNamed then
+        for Named in FMap.NamedQueryFilters do
+          if (not FilterNameIsIgnored(Named.Key)) and (Named.Value <> nil) then
+          begin
+            if SB.Length > 0 then
+              SB.Append(' AND ');
+            SB.Append(WhereGen.Generate(Named.Value));
+            for Pair in WhereGen.Params do
+              FParams.AddOrSetValue(Pair.Key, Pair.Value);
+            FParamCount := WhereGen.ParamCount;
+          end;
+
       Result := SB.ToString;
     finally
       WhereGen.Free;

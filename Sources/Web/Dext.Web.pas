@@ -701,6 +701,11 @@ type
     /// </summary>
     function AddDbContext<T: TDbContext>(Config: TProc<TDbContextOptions>): TDextServices; overload;
     function AddDbContext<T: TDbContext>(const AConfig: IConfigurationSection): TDextServices; overload;
+    function AddDbContextPool<T: TDbContext, constructor>(Config: TProc<TDbContextOptions>;
+      APoolMax: Integer = 50): TDextServices; overload;
+    function AddDbContextPool<T: TDbContext, constructor>(AConfigurator: TProc<TDbContextOptionsBuilder>;
+      APoolMax: Integer = 50): TDextServices; overload;
+    function AddDbSeeder(const ASeeder: Dext.Entity.IDbSeeder): TDextServices;
     {$ENDIF}
 
     /// <summary>
@@ -2199,6 +2204,26 @@ begin
       Dext.Configuration.Binder.TConfigurationBinder.Bind(AConfig, Options);
     end
   );
+  Result := Self;
+end;
+
+function TWebServicesHelper.AddDbContextPool<T>(Config: TProc<TDbContextOptions>;
+  APoolMax: Integer): TDextServices;
+begin
+  Dext.Entity.TPersistence.AddDbContextPool<T>(Self.Unwrap, Config, APoolMax);
+  Result := Self;
+end;
+
+function TWebServicesHelper.AddDbContextPool<T>(AConfigurator: TProc<TDbContextOptionsBuilder>;
+  APoolMax: Integer): TDextServices;
+begin
+  Dext.Entity.TPersistence.AddDbContextPool<T>(Self.Unwrap, AConfigurator, APoolMax);
+  Result := Self;
+end;
+
+function TWebServicesHelper.AddDbSeeder(const ASeeder: Dext.Entity.IDbSeeder): TDextServices;
+begin
+  Dext.Entity.TPersistence.AddDbSeeder(Self.Unwrap, ASeeder);
   Result := Self;
 end;
 {$ENDIF}

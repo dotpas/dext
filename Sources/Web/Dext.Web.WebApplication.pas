@@ -157,6 +157,7 @@ uses
   Dext.Hosting.AppState,
   Dext.Options.Extensions
   {$IFDEF DEXT_ENABLE_ENTITY},
+  Dext.Entity,
   Dext.Entity.Core,
   Dext.Entity.Migrations.Runner,
   Dext.Entity.Drivers.FireDAC.Manager
@@ -411,9 +412,13 @@ var
   StateControl: IAppStateControl;
   LifetimeIntf: IInterface;
   StateIntf: IInterface;
+  {$IFDEF DEXT_ENABLE_ENTITY}
   DbConfig: IConfigurationSection;
   DbContextIntf: IInterface;
   Migrator: TMigrator;
+  SeederIntf: IInterface;
+  Seeder: IDbSeeder;
+  {$ENDIF}
   ManagerIntf: IInterface;
   ServerSection: IConfigurationSection;
   CertFile: string;
@@ -488,8 +493,22 @@ begin
   // Update State: Migrating -> Seeding
   if StateControl <> nil then
     StateControl.SetState(asSeeding);
-    
-  // TODO: Run Seeding automatically if configured
+
+  {$IFDEF DEXT_ENABLE_ENTITY}
+  // 🌱 Run seeder automatically when Database:AutoSeed=true
+  if (DbConfig <> nil) and (SameText(DbConfig['AutoSeed'], 'true')) then
+  begin
+    LogInfo('🌱 AutoSeed enabled. Running IDbSeeder...');
+    SeederIntf := FServiceProvider.GetServiceAsInterface(TServiceType.FromInterface(TypeInfo(IDbSeeder)));
+    if SeederIntf <> nil then
+    begin
+      Seeder := SeederIntf as IDbSeeder;
+      Seeder.Seed(FServiceProvider);
+    end
+    else
+      LogInfo('🌱 AutoSeed enabled but no IDbSeeder registered (AddDbSeeder).');
+  end;
+  {$ENDIF}
 
   // Update State: Seeding -> Running
   if StateControl <> nil then
