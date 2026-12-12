@@ -19,6 +19,7 @@ var
   RB: TRingBuffer;
   Entry: PLogEntry;
   ReadEntry: TLogEntry;
+  Pos: Integer;
   i: Integer;
 begin
   Writeln('--- TestBasicCycle ---');
@@ -27,39 +28,39 @@ begin
     // Fill 16 items
     for i := 0 to 15 do
     begin
-      Assert(RB.TryWrite(Entry), Format('Write %d', [i]));
+      Assert(RB.TryReserve(Pos, Entry), Format('Reserve %d', [i]));
       Entry.SequenceId := i;
-      Entry.IsReady := True;
+      RB.Publish(Pos);
     end;
-    
+
     // 17th should fail (Full)
-    Assert(not RB.TryWrite(Entry), 'Buffer Full Check');
-    
+    Assert(not RB.TryReserve(Pos, Entry), 'Buffer Full Check');
+
     // Read 8
     for i := 0 to 7 do
     begin
       Assert(RB.TryRead(ReadEntry), Format('Read %d', [i]));
       Assert(ReadEntry.SequenceId = i, Format('Seq match %d', [i]));
     end;
-    
+
     // Write 8 more (Wrap around)
     for i := 16 to 23 do
     begin
-      Assert(RB.TryWrite(Entry), Format('Write %d (Wrapped)', [i]));
+      Assert(RB.TryReserve(Pos, Entry), Format('Reserve %d (Wrapped)', [i]));
       Entry.SequenceId := i;
-      Entry.IsReady := True;
+      RB.Publish(Pos);
     end;
-    
+
     // Read Remaining 16 (8 old + 8 new)
     for i := 8 to 23 do
     begin
       Assert(RB.TryRead(ReadEntry), Format('Read %d (Mixed)', [i]));
       Assert(ReadEntry.SequenceId = i, Format('Seq match %d', [i]));
     end;
-    
+
     // Empty check
     Assert(not RB.TryRead(ReadEntry), 'Buffer Empty Check');
-    
+
   finally
     RB.Free;
   end;
@@ -71,6 +72,9 @@ begin
     Writeln('All RingBuffer tests passed.');
   except
     on E: Exception do
+    begin
       Writeln(E.ClassName, ': ', E.Message);
+      Halt(1);
+    end;
   end;
 end.
