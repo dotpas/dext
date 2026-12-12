@@ -57,7 +57,7 @@ type
     hprBadRequest,            // 400: malformed request line, header or Content-Length
     hprHeadersTooLarge,       // 431: the header block exceeds the limit
     hprVersionNotSupported,   // 505: not HTTP/1.0 or HTTP/1.1
-    hprNotImplemented         // 501: Transfer-Encoding (chunked bodies are not supported)
+    hprNotImplemented         // 501: unsupported Transfer-Encoding (not chunked)
   );
 
   /// <summary>
@@ -68,6 +68,28 @@ type
     ConnectionClose: Boolean;
     ConnectionKeepAlive: Boolean;
     ExpectContinue: Boolean;
+    /// <summary>True when Transfer-Encoding is <c>chunked</c> (body needs decode).</summary>
+    Chunked: Boolean;
+  end;
+
+  /// <summary>Outcome of chunked body decoding.</summary>
+  TDextHttpChunkResult = (
+    hcrIncomplete,
+    hcrOk,
+    hcrBadRequest
+  );
+
+  /// <summary>Decodes HTTP/1.1 chunked bodies (RFC 9112 §7.1).</summary>
+  TDextHttpChunked = record
+  public
+    /// <summary>
+    ///   Decodes chunked framing starting at <paramref name="ABodyOffset"/>.
+    ///   On <c>hcrOk</c>, <paramref name="ADecoded"/> holds the entity body and
+    ///   <paramref name="AFramingEnd"/> is the first byte after the last-chunk
+    ///   trailer block (consume through here for pipelining).
+    /// </summary>
+    class function TryDecode(const ABuffer: TBytes; ABodyOffset, ALength: Integer;
+      out ADecoded: TBytes; out AFramingEnd: Integer): TDextHttpChunkResult; static;
   end;
 
   /// <summary>
@@ -228,6 +250,7 @@ var
   PathStart, PathLen: Integer;
   HasLength: Boolean;
   HasTransferEncoding: Boolean;
+  UnsupportedTE: Boolean;
   Len: Int64;
 begin
   AMethod := '';
@@ -237,6 +260,7 @@ begin
   AContentLength := 0;
   AHeaderSegments := nil;
   AInfo := Default(TDextHttpRequestInfo);
+  UnsupportedTE := False;
 
   // 1. The end of the header block, within the limit
   HeaderEnd := -1;
@@ -350,7 +374,12 @@ begin
       AContentLength := Len;
     end
     else if CompareBytesCI(ABuffer, Seg.KeyStart, Seg.KeyLen, 'transfer-encoding') then
-      HasTransferEncoding := True
+    begin
+      HasTransferEncoding := True;
+      // MVP: only pure "chunked" (no coding list). Other TE → 501.
+      if not CompareBytesCI(ABuffer, Seg.ValueStart, Seg.ValueLen, 'chunked') then
+        UnsupportedTE := True;
+    end
     else if CompareBytesCI(ABuffer, Seg.KeyStart, Seg.KeyLen, 'connection') then
     begin
       if HasToken(ABuffer, Seg.ValueStart, Seg.ValueLen, 'close') then
@@ -367,18 +396,111 @@ begin
     LineStart := LineEnd + 2;
   end;
 
-  // 4. Framing: a body with Transfer-Encoding is not supported here; with
-  //    Content-Length too it is a smuggling attempt (RFC 9112 6.1)
+  // 4. Framing: Content-Length + Transfer-Encoding is a smuggling attempt
+  //    (RFC 9112 §6.1). Chunked TE is supported; other TE → 501.
   if HasTransferEncoding then
   begin
     if HasLength then
       Exit(hprBadRequest);
-    Exit(hprNotImplemented);
+    if UnsupportedTE then
+      Exit(hprNotImplemented);
+    AInfo.Chunked := True;
+    AContentLength := -1;
   end;
 
   SetLength(AHeaderSegments, SegCount);
   ABodyOffset := HeaderEnd + 4;
   Result := hprOk;
+end;
+
+{ TDextHttpChunked }
+
+class function TDextHttpChunked.TryDecode(const ABuffer: TBytes; ABodyOffset,
+  ALength: Integer; out ADecoded: TBytes; out AFramingEnd: Integer): TDextHttpChunkResult;
+var
+  Pos, LineEnd, I, Digits, ChunkSize, OutLen: Integer;
+  Ch: Byte;
+  Nibble: Integer;
+  Decoded: TBytes;
+begin
+  ADecoded := nil;
+  AFramingEnd := ABodyOffset;
+  if (ABodyOffset < 0) or (ABodyOffset > ALength) then
+    Exit(hcrBadRequest);
+
+  Pos := ABodyOffset;
+  OutLen := 0;
+  SetLength(Decoded, 0);
+
+  while True do
+  begin
+    LineEnd := TDextHttpParserCommon.FindCRLF(ABuffer, Pos, ALength);
+    if LineEnd < 0 then
+      Exit(hcrIncomplete);
+
+    // Parse hex chunk-size (ignore chunk-ext after ';')
+    ChunkSize := 0;
+    Digits := 0;
+    for I := Pos to LineEnd - 1 do
+    begin
+      Ch := ABuffer[I];
+      if Ch = Ord(';') then
+        Break;
+      if (Ch = Ord(' ')) or (Ch = 9) then
+      begin
+        if Digits = 0 then
+          Continue
+        else
+          Break;
+      end;
+      if (Ch >= Ord('0')) and (Ch <= Ord('9')) then
+        Nibble := Ch - Ord('0')
+      else if (Ch >= Ord('a')) and (Ch <= Ord('f')) then
+        Nibble := 10 + Ch - Ord('a')
+      else if (Ch >= Ord('A')) and (Ch <= Ord('F')) then
+        Nibble := 10 + Ch - Ord('A')
+      else
+        Exit(hcrBadRequest);
+      ChunkSize := (ChunkSize shl 4) + Nibble;
+      Inc(Digits);
+      if Digits > 8 then
+        Exit(hcrBadRequest);
+    end;
+    if Digits = 0 then
+      Exit(hcrBadRequest);
+
+    Pos := LineEnd + 2;
+    if ChunkSize = 0 then
+    begin
+      // trailers until empty line
+      while True do
+      begin
+        LineEnd := TDextHttpParserCommon.FindCRLF(ABuffer, Pos, ALength);
+        if LineEnd < 0 then
+          Exit(hcrIncomplete);
+        if LineEnd = Pos then
+        begin
+          AFramingEnd := Pos + 2;
+          SetLength(Decoded, OutLen);
+          ADecoded := Decoded;
+          Exit(hcrOk);
+        end;
+        Pos := LineEnd + 2;
+      end;
+    end;
+
+    if Pos + ChunkSize + 2 > ALength then
+      Exit(hcrIncomplete);
+    if (ABuffer[Pos + ChunkSize] <> 13) or (ABuffer[Pos + ChunkSize + 1] <> 10) then
+      Exit(hcrBadRequest);
+
+    if OutLen + ChunkSize > Length(Decoded) then
+      SetLength(Decoded, OutLen + ChunkSize + 256);
+    if ChunkSize > 0 then
+      Move(ABuffer[Pos], Decoded[OutLen], ChunkSize);
+    Inc(OutLen, ChunkSize);
+    Pos := Pos + ChunkSize + 2;
+  end;
 end;
 
 class function TDextIocpHttpParser.TryParseRequest(

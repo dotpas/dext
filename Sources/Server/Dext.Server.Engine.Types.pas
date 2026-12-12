@@ -230,6 +230,9 @@ function ServerEngineOptions: TServerEngineOptions; inline;
 
 implementation
 
+uses
+  Dext.Collections.Simd;
+
 { TServerEngineOptions }
 
 class function TServerEngineOptions.Default: TServerEngineOptions;
@@ -418,8 +421,19 @@ end;
 
 class function TDextHttpParserCommon.FindByte(const ABuffer: TBytes; AStart, AEnd: Integer; AByte: Byte): Integer;
 var
-  I: Integer;
+  I, Count, Idx: Integer;
 begin
+  if AEnd <= AStart then
+    Exit(-1);
+  Count := AEnd - AStart;
+  // SIMD path for larger scans (hot CRLF / SP searches in headers).
+  if Count >= 16 then
+  begin
+    Idx := TDextSimd.IndexOfByte(@ABuffer[AStart], Count, AByte);
+    if Idx >= 0 then
+      Exit(AStart + Idx);
+    Exit(-1);
+  end;
   for I := AStart to AEnd - 1 do
     if ABuffer[I] = AByte then
       Exit(I);
