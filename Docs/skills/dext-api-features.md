@@ -375,3 +375,6 @@ App.Builder.UseStaticFiles(Options);
 App.Builder.UseMiddleware(TCompressionMiddleware);
 ```
 
+
+
+
