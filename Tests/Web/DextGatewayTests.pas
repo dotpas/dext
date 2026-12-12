@@ -20,10 +20,13 @@ uses
   Dext.Collections,
   Dext.Collections.Dict,
   Dext.Mocks,
+  Dext.Auth.JWT,
+  Dext.Auth.Identity,
   Dext.Web.Builder,
   Dext.Web.Interfaces,
   Dext.Web.Mocks,
-  Dext.Web.Gateway;
+  Dext.Web.Gateway,
+  Dext.Web.Gateway.Jwt;
 
 type
   [TestFixture('Dext Gateway Lite')]
@@ -34,17 +37,21 @@ type
     [Test]
     procedure Builder_MapsRoutesIntoOptions;
     [Test]
+    procedure Builder_RequireJwt_SetsOptions;
+    [Test]
     procedure Middleware_ProxiesMatchedPath_AndSkipsOthers;
     [Test]
     procedure Middleware_AppliesPerRouteRateLimit;
     [Test]
     procedure Middleware_PropagatesOrCreatesTraceId;
+    [Test]
+    procedure JwtAuth_RejectsMissingAndAcceptsValidToken;
   end;
 
 implementation
 
 function CreateGatewayRequest(const AMethod, APath, ARemoteIp: string;
-  const ATraceId: string = ''): IHttpRequest;
+  const ATraceId: string = ''; const AAuthorization: string = ''): IHttpRequest;
 var
   MockRequest: Mock<IHttpRequest>;
   Query: IStringDictionary;
@@ -61,17 +68,17 @@ begin
   MockRequest.Setup.Returns(ARemoteIp).When.GetRemoteIpAddress;
   MockRequest.Setup.Returns(ATraceId).When.GetHeader('X-Trace-Id');
   MockRequest.Setup.Returns('').When.GetHeader('Host');
-  MockRequest.Setup.Returns('').When.GetHeader('Authorization');
+  MockRequest.Setup.Returns(AAuthorization).When.GetHeader('Authorization');
   MockRequest.Setup.Returns('').When.GetHeader('Content-Type');
 
   Result := MockRequest.Instance;
 end;
 
 function CreateGatewayContext(const AMethod, APath, ARemoteIp: string;
-  const ATraceId: string = ''): IHttpContext;
+  const ATraceId: string = ''; const AAuthorization: string = ''): IHttpContext;
 begin
   Result := TMockHttpContext.Create(
-    CreateGatewayRequest(AMethod, APath, ARemoteIp, ATraceId),
+    CreateGatewayRequest(AMethod, APath, ARemoteIp, ATraceId, AAuthorization),
     TMockHttpResponse.Create);
 end;
 
@@ -106,6 +113,18 @@ begin
   Dext.Assertions.Should(Options.Routes[0].PathPrefix).Be('/orders');
   Dext.Assertions.Should(Options.Routes[0].PermitLimit).Be(10);
   Dext.Assertions.Should(Options.TraceHeaderName).Be('X-Request-Id');
+end;
+
+procedure TDextGatewayTests.Builder_RequireJwt_SetsOptions;
+var
+  Options: TGatewayOptions;
+begin
+  Options := TGatewayBuilder.Create
+    .RequireJwt('gateway-test-secret-key-32chars!!')
+    .Map('svc', '/svc', 'http://svc.local')
+    .Build;
+  Dext.Assertions.Should(Options.RequireJwt).BeTrue;
+  Dext.Assertions.Should(Options.Jwt.SecretKey).Be('gateway-test-secret-key-32chars!!');
 end;
 
 procedure TDextGatewayTests.Middleware_ProxiesMatchedPath_AndSkipsOthers;
@@ -219,6 +238,26 @@ begin
   Dext.Assertions.Should(Ctx.Response.GetHeaders.TryGetValue('X-Trace-Id', Trace)).BeTrue;
   Dext.Assertions.Should(Trace <> '').BeTrue;
   Dext.Assertions.Should(Trace <> 'trace-from-client').BeTrue;
+end;
+
+procedure TDextGatewayTests.JwtAuth_RejectsMissingAndAcceptsValidToken;
+var
+  Handler: IJwtTokenHandler;
+  Token: string;
+  Principal: IClaimsPrincipal;
+  ErrorJson: string;
+begin
+  Handler := TJwtTokenHandler.Create('gateway-test-secret-key-32chars!!', '', '', 60);
+
+  Dext.Assertions.Should(
+    TGatewayJwtAuth.TryValidate(Handler, '', Principal, ErrorJson)).BeFalse;
+  Dext.Assertions.Should(ErrorJson.Contains('missing')).BeTrue;
+
+  Token := Handler.GenerateToken([TClaim.Create('user_id', 'alice')]);
+  Dext.Assertions.Should(
+    TGatewayJwtAuth.TryValidate(Handler, 'Bearer ' + Token, Principal, ErrorJson)).BeTrue;
+  Dext.Assertions.Should(Principal <> nil).BeTrue;
+  Dext.Assertions.Should(Principal.Identity.Name).Be('alice');
 end;
 
 end.

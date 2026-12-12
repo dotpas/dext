@@ -11,7 +11,7 @@
 {               http://www.apache.org/licenses/LICENSE-2.0                  }
 {                                                                           }
 {           Unless required by applicable law or agreed to in writing,      }
-{           software distributed under the License is distributed on an     }
+{           software distributed under the LICENSE is distributed on an     }
 {           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
 {           either express or implied. See the License for the specific     }
 {           language governing permissions and limitations under the        }
@@ -43,8 +43,8 @@ type
   TOdataFilterTranslator = class
   public
     /// <summary>
-    ///   Converts <c>Age eq 18 and Name eq 'Ada'</c> into
-    ///   <c>Age = 18 AND Name = 'Ada'</c> for <see cref="TFilterParser"/>.
+    ///   Converts <c>contains(Name,'Ada')</c> / <c>startswith</c> / <c>endswith</c>
+    ///   into <c>LIKE</c> patterns, then maps <c>eq/ne/gt/…</c> to legacy operators.
     /// </summary>
     class function ToLegacyFilter(const AOdataFilter: string): string; static;
   end;
@@ -52,13 +52,23 @@ type
   /// <summary>Applies OData query options onto a specification.</summary>
   TOdataQuery = class
   public
+    /// <summary>True when <paramref name="AValue"/> is an OData true literal.</summary>
+    class function IsTrueLiteral(const AValue: string): Boolean; static;
+    /// <summary>
+    ///   Wraps a JSON array payload as <c>{"@odata.count":N,"value":[…]}</c>.
+    /// </summary>
+    class function WrapCountPayload(ACount: Integer; const AValueJson: string): string; static;
     /// <summary>
     ///   Handles <c>$top</c>, <c>$skip</c>, <c>$filter</c>, <c>$orderby</c>,
-    ///   <c>$select</c>, and <c>$expand</c>. Returns True when the key was an
-    ///   OData option (caller should skip legacy handling for that key).
+    ///   <c>$select</c>, <c>$expand</c>, and <c>$count</c>. Returns True when the
+    ///   key was an OData option (caller should skip legacy handling for that key).
+    ///   When <c>$count=true</c>, sets <paramref name="AWantCount"/>.
     /// </summary>
     class function TryApplyParam(const AKey, AValue: string; const ASpec: ISpecification;
-      const AResolve: TOdataPropertyResolver; AMaxPageSize: Integer): Boolean; static;
+      const AResolve: TOdataPropertyResolver; AMaxPageSize: Integer;
+      var AWantCount: Boolean): Boolean; overload; static;
+    class function TryApplyParam(const AKey, AValue: string; const ASpec: ISpecification;
+      const AResolve: TOdataPropertyResolver; AMaxPageSize: Integer): Boolean; overload; static;
   end;
 
 implementation
@@ -73,6 +83,30 @@ begin
   Result := TRegEx.Replace(AText, '\b' + AWord + '\b', AReplacement, [roIgnoreCase]);
 end;
 
+function ExpandStringFunction(const AFilter, AFuncName, ALeftWild, ARightWild: string): string;
+var
+  Pattern: string;
+  Matches: TMatchCollection;
+  Match: TMatch;
+  Field, Literal, Replacement: string;
+  I: Integer;
+begin
+  // contains(Name,'Ada') / startswith(Name,'Ad') / endswith(Name,'a')
+  Pattern := AFuncName + '\s*\(\s*([A-Za-z_][\w\.]*)\s*,\s*''((?:''''|[^''])*)''\s*\)';
+  Result := AFilter;
+  Matches := TRegEx.Matches(Result, Pattern, [roIgnoreCase]);
+  // Replace from the end so earlier offsets stay valid.
+  for I := Matches.Count - 1 downto 0 do
+  begin
+    Match := Matches[I];
+    Field := Match.Groups[1].Value;
+    Literal := StringReplace(Match.Groups[2].Value, '''''', '''', [rfReplaceAll]);
+    Replacement := Field + ' LIKE ''' + ALeftWild + Literal + ARightWild + '''';
+    Result := Copy(Result, 1, Match.Index - 1) + Replacement +
+      Copy(Result, Match.Index + Match.Length, MaxInt);
+  end;
+end;
+
 { TOdataFilterTranslator }
 
 class function TOdataFilterTranslator.ToLegacyFilter(const AOdataFilter: string): string;
@@ -80,6 +114,10 @@ begin
   Result := Trim(AOdataFilter);
   if Result = '' then
     Exit;
+
+  Result := ExpandStringFunction(Result, 'contains', '%', '%');
+  Result := ExpandStringFunction(Result, 'startswith', '', '%');
+  Result := ExpandStringFunction(Result, 'endswith', '%', '');
 
   Result := ReplaceWord(Result, 'eq', '=');
   Result := ReplaceWord(Result, 'ne', '<>');
@@ -94,8 +132,36 @@ end;
 
 { TOdataQuery }
 
+class function TOdataQuery.IsTrueLiteral(const AValue: string): Boolean;
+var
+  V: string;
+begin
+  V := Trim(AValue).ToLower;
+  Result := (V = 'true') or (V = '1');
+end;
+
+class function TOdataQuery.WrapCountPayload(ACount: Integer; const AValueJson: string): string;
+var
+  ValuePart: string;
+begin
+  ValuePart := Trim(AValueJson);
+  if ValuePart = '' then
+    ValuePart := '[]';
+  Result := Format('{"@odata.count":%d,"value":%s}', [ACount, ValuePart]);
+end;
+
 class function TOdataQuery.TryApplyParam(const AKey, AValue: string; const ASpec: ISpecification;
   const AResolve: TOdataPropertyResolver; AMaxPageSize: Integer): Boolean;
+var
+  WantCount: Boolean;
+begin
+  WantCount := False;
+  Result := TryApplyParam(AKey, AValue, ASpec, AResolve, AMaxPageSize, WantCount);
+end;
+
+class function TOdataQuery.TryApplyParam(const AKey, AValue: string; const ASpec: ISpecification;
+  const AResolve: TOdataPropertyResolver; AMaxPageSize: Integer;
+  var AWantCount: Boolean): Boolean;
 var
   Key: string;
   LimitValue: Integer;
@@ -184,8 +250,12 @@ begin
       if Field <> '' then
         ASpec.Include(Field);
     end;
+  end
+  else if SameText(Key, '$count') then
+  begin
+    if IsTrueLiteral(AValue) then
+      AWantCount := True;
   end;
-  // $count deferred — list handler still returns the page payload only
 end;
 
 end.
