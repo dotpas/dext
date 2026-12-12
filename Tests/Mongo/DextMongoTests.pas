@@ -18,6 +18,7 @@ uses
   Dext.Testing.Attributes,
   Dext.Mongo,
   Dext.Mongo.Client,
+  Dext.Mongo.VectorSearch,
   Dext.Collections;
 
 type
@@ -51,6 +52,13 @@ type
     procedure Memory_Aggregate_MatchGroupSortLimit;
     [Test]
     procedure Memory_UniqueIndex_RejectsDuplicate;
+    [Test]
+    procedure VectorSearch_BuildPipeline_HasAtlasShape;
+    [Test]
+    procedure VectorSearch_MemoryAggregate_RanksByCosine;
+    [Test]
+    [Ignore('Requires live Atlas Vector Search index (DFE-26)')]
+    procedure LiveAtlas_VectorSearch_Pending;
   end;
 
 implementation
@@ -207,6 +215,51 @@ begin
   Dext.Assertions.Should(Raised).BeTrue;
   Dext.Assertions.Should(Col.DropIndex('sku_1')).BeTrue;
   Dext.Assertions.Should(Col.ListIndexes.Count).Be(0);
+end;
+
+procedure TDextMongoTests.VectorSearch_BuildPipeline_HasAtlasShape;
+var
+  Opts: TMongoVectorSearchOptions;
+  Pipeline: string;
+  Q: TArray<Double>;
+begin
+  SetLength(Q, 3);
+  Q[0] := 0.1; Q[1] := 0.2; Q[2] := 0.3;
+  Opts := TMongoVectorSearchOptions.Create('default', 'embedding', 5, 50);
+  Pipeline := TMongoVectorSearch.BuildPipeline(Q, Opts);
+  Dext.Assertions.Should(Pipeline).Contain('"$vectorSearch"');
+  Dext.Assertions.Should(Pipeline).Contain('"index":"default"');
+  Dext.Assertions.Should(Pipeline).Contain('"path":"embedding"');
+  Dext.Assertions.Should(Pipeline).Contain('"queryVector"');
+end;
+
+procedure TDextMongoTests.VectorSearch_MemoryAggregate_RanksByCosine;
+var
+  Client: IMongoClient;
+  Col: IMongoCollection;
+  Docs: IList<string>;
+  Pipeline: string;
+  Q: TArray<Double>;
+  Opts: TMongoVectorSearchOptions;
+begin
+  Client := TMongoClient.Create('mongodb://localhost:27017', TMemoryMongoStore.Create);
+  Col := Client.GetDatabase('demo').GetCollection('kb');
+  Col.InsertOne('{"_id":"far","text":"x","embedding":[1,0,0]}');
+  Col.InsertOne('{"_id":"near","text":"y","embedding":[0.9,0.1,0]}');
+  Col.InsertOne('{"_id":"mid","text":"z","embedding":[0.5,0.5,0]}');
+  SetLength(Q, 3);
+  Q[0] := 1; Q[1] := 0; Q[2] := 0;
+  Opts := TMongoVectorSearchOptions.Create('default', 'embedding', 2);
+  Pipeline := TMongoVectorSearch.BuildPipeline(Q, Opts);
+  Docs := Col.Aggregate(Pipeline);
+  Dext.Assertions.Should(Docs.Count).Be(2);
+  // query [1,0,0] matches "far" exactly
+  Dext.Assertions.Should(Docs[0]).Contain('"far"');
+end;
+
+procedure TDextMongoTests.LiveAtlas_VectorSearch_Pending;
+begin
+  raise EDextMongoException.Create('Live Atlas Vector Search pending DFE-26');
 end;
 
 end.

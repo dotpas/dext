@@ -22,6 +22,7 @@ uses
   Dext.Mongo.Attributes,
   Dext.Mongo.Client,
   Dext.Mongo.Aggregate,
+  Dext.Mongo.VectorSearch,
   Dext.Mongo.Memory,
   Dext.Mongo.Extensions;
 
@@ -44,6 +45,8 @@ type
   TMongoClient = Dext.Mongo.Client.TMongoClient;
 
   TMongoAggregateRunner = Dext.Mongo.Aggregate.TMongoAggregateRunner;
+  TMongoVectorSearchOptions = Dext.Mongo.VectorSearch.TMongoVectorSearchOptions;
+  TMongoVectorSearch = Dext.Mongo.VectorSearch.TMongoVectorSearch;
   TMemoryMongoStore = Dext.Mongo.Memory.TMemoryMongoStore;
   TMongoServiceExtensions = Dext.Mongo.Extensions.TMongoServiceExtensions;
 

@@ -32,7 +32,7 @@ type
     /// <summary>
     ///   <paramref name="APipelineJson"/> is a JSON array of stage objects
     ///   (<c>$match</c>, <c>$project</c>, <c>$group</c>, <c>$sort</c>,
-    ///   <c>$skip</c>, <c>$limit</c>, <c>$count</c>).
+    ///   <c>$skip</c>, <c>$limit</c>, <c>$count</c>, <c>$vectorSearch</c>).
     /// </summary>
     class function Run(const ADocuments: IList<string>;
       const APipelineJson: string): IList<string>; static;
@@ -42,7 +42,31 @@ implementation
 
 uses
   System.Math,
-  Dext.Collections.Dict;
+  Dext.Collections.Dict,
+  Dext.Mongo.VectorSearch;
+
+function ApplyVectorSearch(const ADocs: IList<string>;
+  const ASpec: TJSONValue): IList<string>;
+var
+  Spec: TJSONObject;
+  Path: string;
+  Limit: Integer;
+  QueryArr: TJSONArray;
+  Query: TArray<Double>;
+begin
+  Spec := ASpec as TJSONObject;
+  if Spec = nil then
+    Exit(ADocs);
+  Path := 'embedding';
+  if Spec.Values['path'] <> nil then
+    Path := Spec.Values['path'].Value;
+  Limit := 5;
+  if Spec.Values['limit'] <> nil then
+    Limit := Trunc(Spec.Values['limit'].AsType<Double>);
+  QueryArr := Spec.Values['queryVector'] as TJSONArray;
+  Query := TMongoVectorSearch.ParseVector(QueryArr);
+  Result := TMongoVectorSearch.SearchMemory(ADocs, Path, Query, Limit);
+end;
 
 type
   TGroupBucket = class
@@ -532,6 +556,8 @@ begin
         else
           Current := ApplyCount(Current, 'count');
       end
+      else if Pair.JsonString.Value = '$vectorSearch' then
+        Current := ApplyVectorSearch(Current, Pair.JsonValue)
       else
         raise EDextMongoException.CreateFmt('Unsupported aggregation stage: %s',
           [Pair.JsonString.Value]);
