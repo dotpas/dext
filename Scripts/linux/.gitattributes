@@ -1,0 +1,2 @@
+# Shell scripts run on Linux (Docker mounts this folder): keep LF
+*.sh text eol=lf
