@@ -380,8 +380,13 @@ type
     constructor Create(V1, V2: Integer); overload;
     constructor Create(V1, V2, V3: Integer); overload;
     constructor Create(V1, V2, V3, V4: Integer); overload;
+    constructor Create(V1, V2, V3, V4, V5: Integer); overload;
     constructor Create(const V1, V2: string); overload;
     constructor Create(const V1, V2, V3: string); overload;
+    constructor Create(const V1, V2, V3, V4: string); overload;
+    constructor Create(V1, V2: Boolean); overload;
+    constructor Create(const V1, V2: Double); overload;
+    constructor Create(const V1, V2, V3: Double); overload;
     property Values: TArray<TValue> read FValues;
   end;
 
@@ -414,11 +419,18 @@ type
     property Min: Integer read FMin;
     property Max: Integer read FMax;
     property Count: Integer read FCount;
-    function GetValues: TArray<Integer>;
+    function GetValues: TArray<Integer>; overload;
+    /// <summary>
+    ///   The same seed gives the same values. The runner seeds with the test
+    ///   name, so the generated cases keep their names from run to run.
+    /// </summary>
+    function GetValues(ASeed: Cardinal): TArray<Integer>; overload;
   end;
 
   /// <summary>
-  ///   Marks a test as combinatorial (all parameter combinations).
+  ///   Marks a test as combinatorial (all parameter combinations). Optional:
+  ///   [Values], [Range] or [Random] on the parameters already make the
+  ///   runner generate every combination.
   /// </summary>
   CombinatorialAttribute = class(TCustomAttribute);
 
@@ -762,6 +774,11 @@ begin
   Create([V1, V2, V3, V4]);
 end;
 
+constructor ValuesAttribute.Create(V1, V2, V3, V4, V5: Integer);
+begin
+  Create([V1, V2, V3, V4, V5]);
+end;
+
 constructor ValuesAttribute.Create(const V1, V2: string);
 begin
   Create([V1, V2]);
@@ -770,6 +787,29 @@ end;
 constructor ValuesAttribute.Create(const V1, V2, V3: string);
 begin
   Create([V1, V2, V3]);
+end;
+
+constructor ValuesAttribute.Create(const V1, V2, V3, V4: string);
+begin
+  Create([V1, V2, V3, V4]);
+end;
+
+constructor ValuesAttribute.Create(V1, V2: Boolean);
+begin
+  inherited Create;
+  FValues := [TValue.From<Boolean>(V1), TValue.From<Boolean>(V2)];
+end;
+
+constructor ValuesAttribute.Create(const V1, V2: Double);
+begin
+  inherited Create;
+  FValues := [TValue.From<Double>(V1), TValue.From<Double>(V2)];
+end;
+
+constructor ValuesAttribute.Create(const V1, V2, V3: Double);
+begin
+  inherited Create;
+  FValues := [TValue.From<Double>(V1), TValue.From<Double>(V2), TValue.From<Double>(V3)];
 end;
 
 { RangeAttribute }
@@ -821,5 +861,28 @@ begin
   for I := 0 to FCount - 1 do
     Result[I] := FMin + Random(FMax - FMin + 1);
 end;
+
+{$IFOPT Q+}{$DEFINE DEXT_RND_Q}{$Q-}{$ENDIF}
+{$IFOPT R+}{$DEFINE DEXT_RND_R}{$R-}{$ENDIF}
+function RandomAttribute.GetValues(ASeed: Cardinal): TArray<Integer>;
+var
+  I: Integer;
+  State: UInt64;
+  Span: UInt64;
+begin
+  SetLength(Result, FCount);
+  if FMax < FMin then
+    Exit(nil);
+  Span := UInt64(Int64(FMax) - FMin + 1);
+  // SplitMix64: does not touch the global Randomize/Random state
+  State := ASeed;
+  for I := 0 to FCount - 1 do
+  begin
+    State := State + UInt64($9E3779B97F4A7C15);
+    Result[I] := FMin + Integer(((State xor (State shr 31)) * UInt64($BF58476D1CE4E5B9)) mod Span);
+  end;
+end;
+{$IFDEF DEXT_RND_Q}{$Q+}{$UNDEF DEXT_RND_Q}{$ENDIF}
+{$IFDEF DEXT_RND_R}{$R+}{$UNDEF DEXT_RND_R}{$ENDIF}
 
 end.

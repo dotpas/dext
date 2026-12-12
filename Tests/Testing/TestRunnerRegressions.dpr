@@ -107,6 +107,106 @@ type
     procedure Nunca_Roda;
   end;
 
+  [TestFixture('Gerados')]
+  [Category('gerados')]
+  TGeradosTests = class
+  public
+    class var Somas: string;
+    class var Aleatorios: string;
+    [Test]
+    procedure Soma([Values(1, 2, 3)] A: Integer; [Range(10, 20, 10)] B: Integer);
+    [Test]
+    [Combinatorial]
+    procedure Texto([Values('a', 'b')] S: string; [Values(True, False)] Flag: Boolean);
+    [Test]
+    procedure Aleatorio([Random(1, 100, 5)] N: Integer);
+    [Test]
+    procedure Moeda([Values(1, 2)] Valor: Currency);
+    [Test]
+    procedure Sem_Valores([Values(1, 2)] A: Integer; B: Integer);
+  end;
+
+  [TestFixture('Construtor')]
+  [Category('construtor')]
+  TConstrutorTests = class
+  private
+    FPronto: Boolean;
+  public
+    constructor Create;
+    [Test]
+    procedure Construtor_Executou;
+  end;
+
+  [TestFixture('Construtor com falha')]
+  [Category('construtor')]
+  TConstrutorFalhaTests = class
+  public
+    constructor Create;
+    [Test]
+    procedure Nunca_Roda;
+  end;
+
+type
+  TColetorNomes = class
+  public
+    Nomes: string;
+    Erros: string;
+    procedure Coleta(const Info: TTestInfo);
+  end;
+
+procedure TColetorNomes.Coleta(const Info: TTestInfo);
+begin
+  Nomes := Nomes + Info.DisplayName + ';';
+  if Info.Result <> trPassed then
+    Erros := Erros + Info.DisplayName + ': ' + Info.ErrorMessage + ';';
+end;
+
+procedure TGeradosTests.Soma(A, B: Integer);
+begin
+  Somas := Somas + Format('%d+%d;', [A, B]);
+end;
+
+procedure TGeradosTests.Texto(S: string; Flag: Boolean);
+begin
+  Should(S <> '').BeTrue;
+end;
+
+procedure TGeradosTests.Aleatorio(N: Integer);
+begin
+  Aleatorios := Aleatorios + IntToStr(N) + ';';
+  Should(N).BeInRange(1, 100);
+end;
+
+procedure TGeradosTests.Moeda(Valor: Currency);
+begin
+  Should((Valor = 1) or (Valor = 2)).BeTrue;
+end;
+
+procedure TGeradosTests.Sem_Valores(A, B: Integer);
+begin
+end;
+
+constructor TConstrutorTests.Create;
+begin
+  inherited Create;
+  FPronto := True;
+end;
+
+procedure TConstrutorTests.Construtor_Executou;
+begin
+  Should(FPronto).BeTrue;
+end;
+
+constructor TConstrutorFalhaTests.Create;
+begin
+  inherited Create;
+  raise Exception.Create('configuracao ausente');
+end;
+
+procedure TConstrutorFalhaTests.Nunca_Roda;
+begin
+end;
+
 type
   TColetorTimeout = class
   public
@@ -359,6 +459,61 @@ begin
     'Assert.WillRaise without a class reports a missing exception instead of an access violation', Message);
 end;
 
+procedure CheckGenerated;
+var
+  Ok: Boolean;
+  Coletor: TColetorNomes;
+  Primeira: string;
+begin
+  Coletor := TColetorNomes.Create;
+  try
+    TTestRunner.OnTestComplete := Coletor.Coleta;
+    Ok := TTest.Configure
+      .RegisterFixture(TGeradosTests)
+      .FilterByCategory('gerados')
+      .Run;
+    TTestRunner.OnTestComplete := nil;
+
+    Check(TGeradosTests.Somas = '1+10;1+20;2+10;2+20;3+10;3+20;',
+      '[Values] and [Range] on parameters generate every combination, the last parameter varying fastest',
+      TGeradosTests.Somas);
+    Check(Coletor.Nomes.Contains('Soma(1, 10);') and Coletor.Nomes.Contains('Texto(b, False);'),
+      'a generated case is named after its values', Coletor.Nomes);
+    Check(Coletor.Erros.Contains('Sem_Valores: Parameter "B" of Sem_Valores has no [Values], [Range] or [Random]'),
+      'a parameter without values fails the test with a message that names it', Coletor.Erros);
+    Check(not Ok and (TTestRunner.Summary.TotalTests = 6 + 4 + 5 + 2 + 1) and (TTestRunner.Summary.Failed = 1),
+      '[Values] on a Currency parameter converts, and the generated cases are counted',
+      Format('total=%d failed=%d errors=%s', [TTestRunner.Summary.TotalTests, TTestRunner.Summary.Failed, Coletor.Erros]));
+
+    Primeira := TGeradosTests.Aleatorios;
+    TGeradosTests.Aleatorios := '';
+    TTest.Configure
+      .RegisterFixture(TGeradosTests)
+      .FilterByCategory('gerados')
+      .Run;
+    Check((Primeira <> '') and (Primeira = TGeradosTests.Aleatorios) and (Primeira.CountChar(';') = 5),
+      '[Random] gives the same values in every run, so the test names stay stable',
+      Primeira + ' / ' + TGeradosTests.Aleatorios);
+  finally
+    TTestRunner.OnTestComplete := nil;
+    Coletor.Free;
+  end;
+end;
+
+procedure CheckConstructors;
+var
+  Ok: Boolean;
+begin
+  Ok := TTest.Configure
+    .RegisterFixture(TConstrutorTests)
+    .RegisterFixture(TConstrutorFalhaTests)
+    .FilterByCategory('construtor')
+    .Run;
+  Check(not Ok and (TTestRunner.Summary.Passed = 1) and (TTestRunner.Summary.Failed = 1),
+    'the fixture constructor runs, and one that raises fails only its own fixture',
+    Format('passed=%d failed=%d', [TTestRunner.Summary.Passed, TTestRunner.Summary.Failed]));
+end;
+
 var
   Ok: Boolean;
   Watch: TStopwatch;
@@ -462,6 +617,9 @@ begin
     '[Timeout] stops a test that runs too long and fails it',
     Format('total=%d passed=%d failed=%d elapsed=%dms', [TTestRunner.Summary.TotalTests,
       TTestRunner.Summary.Passed, TTestRunner.Summary.Failed, Watch.ElapsedMilliseconds]));
+
+  CheckGenerated;
+  CheckConstructors;
 
   WriteLn;
   WriteLn(Format('%d failures', [Failures]));

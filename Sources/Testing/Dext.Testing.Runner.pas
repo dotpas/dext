@@ -137,6 +137,16 @@ type
     RunsOnPlatform: Boolean;
     NeedsContext: Boolean;
     HasTestCases: Boolean;
+    /// <summary>
+    ///   A parameter carries [Values], [Range] or [Random]: the runner
+    ///   generates the combinations of those values.
+    /// </summary>
+    HasGeneratedCases: Boolean;
+    /// <summary>
+    ///   Why the generated cases could not be built; the test is reported as
+    ///   failed with this message instead of being invoked.
+    /// </summary>
+    CaseError: string;
   end;
 
   /// <summary>
@@ -260,6 +270,9 @@ type
       out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
     class procedure GetRunCases(Method: TRttiMethod; Meta: TTestMethodMeta;
       out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
+    class function AppendGeneratedCases(Method: TRttiMethod;
+      var Cases: TArray<TArray<TValue>>; var Names: TArray<string>): string;
+    class function CreateFixtureInstance(Fixture: TTestFixtureInfo): TObject;
     class procedure ExecuteFixture(Fixture: TTestFixtureInfo);
     class procedure ExecuteTest(Fixture: TTestFixtureInfo;
       Method: TRttiMethod; Meta: TTestMethodMeta; Instance: TObject;
@@ -467,6 +480,7 @@ uses
   Dext.Testing.Report,
   Dext.Testing.StackTrace,
   Dext.Core.Reflection,
+  Dext.Core.Activator,
   Dext.Utils;
 
 const
@@ -1182,6 +1196,7 @@ var
   Cats: IList<string>;
   Name: string;
   Param: TRttiParameter;
+  ParamAttr: TCustomAttribute;
 begin
   Result := TTestMethodMeta.Create;
   Result.RepeatCount := 1;
@@ -1234,6 +1249,16 @@ begin
       Result.NeedsContext := True;
       Break;
     end;
+
+  // [Values], [Range] and [Random] on a parameter generate the cases
+  for Param in Method.GetParameters do
+    for ParamAttr in Param.GetAttributes do
+      if (ParamAttr is ValuesAttribute) or (ParamAttr is RangeAttribute) or
+         (ParamAttr is RandomAttribute) then
+      begin
+        Result.HasGeneratedCases := True;
+        Result.HasTestCases := True;
+      end;
 end;
 
 class procedure TTestRunner.GetTestCasesAndNames(Method: TRttiMethod;
@@ -1313,13 +1338,149 @@ class procedure TTestRunner.GetRunCases(Method: TRttiMethod; Meta: TTestMethodMe
   out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
 begin
   if Meta.HasTestCases then
-    GetTestCasesAndNames(Method, Cases, Names)
+  begin
+    GetTestCasesAndNames(Method, Cases, Names);
+    if Meta.HasGeneratedCases then
+    begin
+      Meta.CaseError := AppendGeneratedCases(Method, Cases, Names);
+      if Meta.CaseError <> '' then
+      begin
+        // One run without arguments; ExecuteTest reports the error
+        Cases := Cases + [nil];
+        Names := Names + [''];
+      end;
+    end;
+  end
   else
   begin
     // Parameterless test: one run with no arguments and no suffix
     SetLength(Cases, 1);
     SetLength(Names, 1);
   end;
+end;
+
+const
+  // Above this, a combinatorial test is almost always a mistake in the ranges
+  MaxGeneratedCases = 10000;
+
+{$IFOPT Q+}{$DEFINE DEXT_SEED_Q}{$Q-}{$ENDIF}
+{$IFOPT R+}{$DEFINE DEXT_SEED_R}{$R-}{$ENDIF}
+function StableSeed(const AText: string): Cardinal;
+var
+  C: Char;
+begin
+  // FNV-1a: the same method gets the same [Random] values in every run, so
+  // the test names stay stable for filters, the Test Explorer and the history
+  Result := 2166136261;
+  for C in AText do
+    Result := (Result xor Ord(C)) * 16777619;
+end;
+{$IFDEF DEXT_SEED_Q}{$Q+}{$UNDEF DEXT_SEED_Q}{$ENDIF}
+{$IFDEF DEXT_SEED_R}{$R+}{$UNDEF DEXT_SEED_R}{$ENDIF}
+
+class function TTestRunner.AppendGeneratedCases(Method: TRttiMethod;
+  var Cases: TArray<TArray<TValue>>; var Names: TArray<string>): string;
+var
+  Params: TArray<TRttiParameter>;
+  Lists: TArray<TArray<TValue>>;
+  Vals: TArray<TValue>;
+  Param: TRttiParameter;
+  Attr: TCustomAttribute;
+  N, V: Integer;
+  Converted: TValue;
+  Total: Int64;
+  Index: TArray<Integer>;
+  Combo: TArray<TValue>;
+  I, P: Integer;
+  Name: string;
+begin
+  Result := '';
+  Params := Method.GetParameters;
+  Lists := nil;
+  for Param in Params do
+  begin
+    // The ITestContext parameter is injected, not generated
+    if (Param.ParamType <> nil) and (Param.ParamType.TypeKind = tkInterface) and
+       (Param.ParamType.Name = 'ITestContext') then
+      Continue;
+
+    Vals := nil;
+    for Attr in Param.GetAttributes do
+      if Attr is ValuesAttribute then
+        Vals := Vals + ValuesAttribute(Attr).Values
+      else if Attr is RangeAttribute then
+      begin
+        for N in RangeAttribute(Attr).GetValues do
+          Vals := Vals + [TValue.From<Integer>(N)];
+      end
+      else if Attr is RandomAttribute then
+      begin
+        for N in RandomAttribute(Attr).GetValues(
+          StableSeed(Method.Parent.Name + '.' + Method.Name + '.' + Param.Name)) do
+          Vals := Vals + [TValue.From<Integer>(N)];
+      end;
+
+    if Length(Vals) = 0 then
+      Exit(Format('Parameter "%s" of %s has no [Values], [Range] or [Random]; ' +
+        'in a generated test every parameter needs one', [Param.Name, Method.Name]));
+
+    for V := 0 to High(Vals) do
+    begin
+      if (Param.ParamType = nil) or not Vals[V].TryCast(Param.ParamType.Handle, Converted) then
+        Exit(Format('Value %s does not convert to the type of parameter "%s" of %s',
+          [Vals[V].ToString, Param.Name, Method.Name]));
+      Vals[V] := Converted;
+    end;
+    Lists := Lists + [Vals];
+  end;
+
+  if Length(Lists) = 0 then
+    Exit;
+
+  Total := 1;
+  for Vals in Lists do
+  begin
+    Total := Total * Length(Vals);
+    if Total > MaxGeneratedCases then
+      Exit(Format('%s generates more than %d cases; reduce the [Values], [Range] or [Random] of its parameters',
+        [Method.Name, MaxGeneratedCases]));
+  end;
+
+  // Every combination, the last parameter varying fastest (as NUnit does)
+  SetLength(Index, Length(Lists));
+  for I := 0 to Total - 1 do
+  begin
+    Combo := nil;
+    SetLength(Combo, Length(Lists));
+    Name := '';
+    for P := 0 to High(Lists) do
+    begin
+      Combo[P] := Lists[P][Index[P]];
+      if Name <> '' then
+        Name := Name + ', ';
+      Name := Name + Combo[P].ToString;
+    end;
+    Cases := Cases + [Combo];
+    Names := Names + ['(' + Name + ')'];
+
+    P := High(Lists);
+    while P >= 0 do
+    begin
+      Inc(Index[P]);
+      if Index[P] < Length(Lists[P]) then
+        Break;
+      Index[P] := 0;
+      Dec(P);
+    end;
+  end;
+end;
+
+class function TTestRunner.CreateFixtureInstance(Fixture: TTestFixtureInfo): TObject;
+begin
+  // TClass.Create is TObject.Create, which is not virtual: the fixture's own
+  // constructor would never run. The activator calls the fixture's
+  // constructor through RTTI, the same way the container creates services.
+  Result := TActivator.CreateInstance(Fixture.FixtureClass, []);
 end;
 
 class function TTestRunner.GetTimeout(Method: TRttiMethod): Integer;
@@ -1530,9 +1691,20 @@ begin
       Exit;
     end;
 
-    // Create fixture instance
+    // Create fixture instance. A constructor that raises fails this
+    // fixture only; the other fixtures still run.
     GFixtureInstanceAbandoned := False;
-    Instance := Fixture.FixtureClass.Create;
+    try
+      Instance := CreateFixtureInstance(Fixture);
+    except
+      on E: Exception do
+      begin
+        Log.Error('Constructor failed for {Fixture}: {Message}', [Fixture.Name, E.Message]);
+        TTestConsole.WriteFail('Constructor failed: ' + E.Message);
+        ReportFixtureFailure(Fixture, 'Constructor', E);
+        Exit;
+      end;
+    end;
     try
       // BeforeAll (class-level setup)
       if Assigned(Fixture.BeforeAllMethod) then
@@ -1542,7 +1714,7 @@ begin
         except
           on E: Exception do
           begin
-            Log.Error('BeforeAll failed for %s: %s', [Fixture.Name, E.Message]);
+            Log.Error('BeforeAll failed for {Fixture}: {Message}', [Fixture.Name, E.Message]);
             TTestConsole.WriteFail('BeforeAll failed: ' + E.Message);
             ReportFixtureFailure(Fixture, 'BeforeAll', E);
             Exit;
@@ -1567,7 +1739,7 @@ begin
         except
           on E: Exception do
           begin
-            Log.Error('AfterAll failed for %s: %s', [Fixture.Name, E.Message]);
+            Log.Error('AfterAll failed for {Fixture}: {Message}', [Fixture.Name, E.Message]);
             TTestConsole.WriteFail('AfterAll failed: ' + E.Message);
             ReportFixtureFailure(Fixture, 'AfterAll', E);
           end;
@@ -1575,7 +1747,7 @@ begin
       end;
     finally
       if GFixtureInstanceAbandoned then
-        Log.Warn('Fixture %s is not freed: a timed-out test thread still uses it', [Fixture.Name])
+        Log.Warn('Fixture {Fixture} is not freed: a timed-out test thread still uses it', [Fixture.Name])
       else
         Instance.Free;
     end;
@@ -1695,6 +1867,10 @@ begin
           InvokeLifecycle(Fixture.SetupMethod, Instance, Fixture.FixtureClass);
 
         try
+          // The generated cases of this method could not be built
+          if (Meta.CaseError <> '') and (TestCaseValues = nil) then
+            raise EArgumentException.Create(Meta.CaseError);
+
           // Build invoke arguments (ITestContext injected when declared)
           if Meta.NeedsContext then
           begin
@@ -1725,7 +1901,7 @@ begin
           begin
             Info.ErrorMessage := Format('Test passed but exceeded MaxTime (%dms > %dms)',
               [Stopwatch.ElapsedMilliseconds, Meta.MaxTime]);
-            Log.Warn('Test exceeded MaxTime: %s', [Info.ErrorMessage]);
+            Log.Warn('Test exceeded MaxTime: {Message}', [Info.ErrorMessage]);
           end;
         finally
           // TearDown must not run while an abandoned test thread still uses the fixture
