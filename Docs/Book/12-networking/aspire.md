@@ -24,8 +24,13 @@ App.Run; // materializes the graph; process/dashboard MVP via TAspireProcessRunt
 dext new apphost MyTopo
 ```
 
-## Dashboard / process spawn
+## Dashboard / process + Docker spawn
 
-`TAspireProcessRuntime.TryStartProject` starts a local project executable when present. `DashboardHtml` returns a minimal HTML overview of the graph for local DX. Full Docker spawn remains a follow-up behind this MVP.
+`TAspireProcessRuntime.TryStartProject` starts a local project executable when present (`StartAllProjects` walks the graph). `TryStartDocker` builds `docker run ...` via `TAspireDockerSpec` and records it; pass `AExecute=True` only when a daemon is available (live tests Ignore). `DashboardHtml` lists resources and spawned process/docker rows.
+
+```pascal
+Spec := TAspireDockerSpec.Create('redis:7', 'cache').WithPort('6379:6379');
+Rt.TryStartDocker(Spec, False); // dry-run unit path
+```
 
 See Wave E / cloud-native roadmap notes.

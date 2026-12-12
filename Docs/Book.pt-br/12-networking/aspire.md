@@ -24,6 +24,11 @@ App.Run; // materializa o grafo; MVP de processo/dashboard via TAspireProcessRun
 dext new apphost MyTopo
 ```
 
-## Dashboard / spawn de processo
+## Dashboard / spawn de processo + Docker
 
-`TAspireProcessRuntime.TryStartProject` sobe o executável local do project quando existir. `DashboardHtml` devolve um HTML mínimo do grafo para DX local. Spawn Docker completo fica como follow-up atrás deste MVP.
+`TAspireProcessRuntime.TryStartProject` sobe o executável local (`StartAllProjects` percorre o grafo). `TryStartDocker` monta `docker run ...` via `TAspireDockerSpec` e registra; use `AExecute=True` só com daemon (testes live Ignore). `DashboardHtml` lista resources e linhas process/docker.
+
+```pascal
+Spec := TAspireDockerSpec.Create('redis:7', 'cache').WithPort('6379:6379');
+Rt.TryStartDocker(Spec, False); // dry-run no unit path
+```

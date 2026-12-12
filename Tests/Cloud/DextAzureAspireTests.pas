@@ -19,6 +19,7 @@ uses
   Dext.Testing.Attributes,
   Dext.AzureFunctions,
   Dext.Aspire,
+  Dext.Aspire.Runtime,
   Dext.Hosting.CLI.New;
 
 type
@@ -32,11 +33,16 @@ type
     [Test]
     procedure Aspire_WithReference_InjectsConnectionStrings;
     [Test]
+    procedure Aspire_DockerDryRun_RecordsCommand;
+    [Test]
     procedure Templates_OnDisk_HaveMarkers;
     [Test]
     procedure GenerateAzureFunction_WritesHandler;
     [Test]
     procedure GenerateAppHost_WritesBuilder;
+    [Test]
+    [Ignore('Requires local Docker daemon (live spawn)')]
+    procedure LiveDocker_Spawn_Pending;
   end;
 
 implementation
@@ -101,6 +107,48 @@ begin
     Dext.Assertions.Should(Api.Environment.ContainsKey('services__cache__redis__0')).BeTrue;
   finally
     Builder.Free;
+  end;
+end;
+
+procedure TDextAzureAspireTests.Aspire_DockerDryRun_RecordsCommand;
+var
+  Rt: TAspireProcessRuntime;
+  Spec: TAspireDockerSpec;
+  Html: string;
+  B: TDistributedApplicationBuilder;
+  App: IDistributedApplication;
+begin
+  Rt := TAspireProcessRuntime.Create;
+  B := TDistributedApplicationBuilder.Create;
+  try
+    B.AddRedis('cache');
+    App := B.Build;
+    Spec := TAspireDockerSpec.Create('redis:7', 'cache')
+      .WithPort('6379:6379')
+      .WithEnv('REDIS_PASSWORD', 'secret');
+    Dext.Assertions.Should(Rt.TryStartDocker(Spec, False)).BeTrue;
+    Dext.Assertions.Should(Rt.Spawned.Count).Be(1);
+    Dext.Assertions.Should(Rt.Spawned[0].CommandLine).Contain('docker run');
+    Dext.Assertions.Should(Rt.Spawned[0].CommandLine).Contain('redis:7');
+    Dext.Assertions.Should(Rt.Spawned[0].CommandLine).Contain('-p 6379:6379');
+    Dext.Assertions.Should(Rt.StopByName('cache')).BeTrue;
+    Html := Rt.DashboardHtml(App);
+    Dext.Assertions.Should(Html).Contain('kind=docker');
+  finally
+    B.Free;
+    Rt.Free;
+  end;
+end;
+
+procedure TDextAzureAspireTests.LiveDocker_Spawn_Pending;
+var
+  Rt: TAspireProcessRuntime;
+begin
+  Rt := TAspireProcessRuntime.Create;
+  try
+    Rt.TryStartDocker(TAspireDockerSpec.Create('redis:7', 'live'), True);
+  finally
+    Rt.Free;
   end;
 end;
 
