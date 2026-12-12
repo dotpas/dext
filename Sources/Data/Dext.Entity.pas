@@ -25,6 +25,8 @@ uses
   Dext.Entity.Cache,
   Dext.Entity.Context,
   Dext.Entity.Core,
+  Dext.Entity.Outbox,
+  Dext.Entity.Outbox.Relay,
   Dext.Entity.DbSet,
   Dext.Entity.Dialects,
   Dext.Entity.Drivers.FireDAC.Manager,
@@ -155,7 +157,18 @@ type
   IReferenceEntry = Dext.Entity.Core.IReferenceEntry;
   IEntityEntry = Dext.Entity.Core.IEntityEntry;
   IDbContext = Dext.Entity.Core.IDbContext;
+  ISaveChangesInterceptor = Dext.Entity.Core.ISaveChangesInterceptor;
+  TSaveChangesInterceptor = Dext.Entity.Core.TSaveChangesInterceptor;
   // IDbSet<T: class> = Dext.Entity.Core.IDbSet<T>;
+
+  // Dext.Entity.Outbox (S85)
+  TOutboxMessage = Dext.Entity.Outbox.TOutboxMessage;
+  IOutboxPublisher = Dext.Entity.Outbox.IOutboxPublisher;
+  TDiagnosticOutboxPublisher = Dext.Entity.Outbox.TDiagnosticOutboxPublisher;
+  TOutboxSignal = Dext.Entity.Outbox.TOutboxSignal;
+  TOutboxInterceptor = Dext.Entity.Outbox.TOutboxInterceptor;
+  TOutbox = Dext.Entity.Outbox.TOutbox;
+  TOutboxRelayService = Dext.Entity.Outbox.Relay.TOutboxRelayService;
   // Generic aliases not supported on all Delphi versions
 
   // Dext.Entity.BatchStrategy
@@ -379,6 +392,10 @@ const
   esAdded = Dext.Entity.Core.esAdded;
   esDeleted = Dext.Entity.Core.esDeleted;
   esModified = Dext.Entity.Core.esModified;
+  // Dext.Entity.Outbox (S85)
+  OutboxPending = Dext.Entity.Outbox.OutboxPending;
+  OutboxPublished = Dext.Entity.Outbox.OutboxPublished;
+  OutboxFailed = Dext.Entity.Outbox.OutboxFailed;
   // Dext.Entity.Dialects
   ddUnknown = Dext.Entity.Dialects.ddUnknown;
   ddSQLite = Dext.Entity.Dialects.ddSQLite;

@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Package</AppType>
@@ -97,6 +97,8 @@
         <DCCReference Include="..\..\Sources\Data\Dext.Entity.Attributes.pas"/>
         <DCCReference Include="..\..\Sources\Data\Dext.Entity.DbSet.pas"/>
         <DCCReference Include="..\..\Sources\Data\Dext.Entity.Core.pas"/>
+        <DCCReference Include="..\..\Sources\Data\Dext.Entity.Outbox.pas"/>
+        <DCCReference Include="..\..\Sources\Data\Dext.Entity.Outbox.Relay.pas"/>
         <DCCReference Include="..\..\Sources\Data\Dext.Entity.Drivers.FireDAC.Phys.pas"/>
         <DCCReference Include="..\..\Sources\Data\Dext.Entity.Drivers.FireDAC.pas"/>
         <DCCReference Include="..\..\Sources\Data\Dext.Entity.Dialects.pas"/>

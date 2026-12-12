@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <ProjectGuid>{9736A181-3D26-4EC1-A966-DAACF43D73C4}</ProjectGuid>
         <MainSource>Dext.Entity.UnitTests.dpr</MainSource>
@@ -151,6 +151,7 @@
         <DCCReference Include="Dext.Entity.TestPostgres.pas"/>
         <DCCReference Include="Dext.Entity.DslLinq.Tests.pas"/>
         <DCCReference Include="Dext.Entity.NestedDto.Tests.pas"/>
+        <DCCReference Include="Dext.Entity.Outbox.Tests.pas"/>
         <DCCReference Include="Dext.Grpc.Tests.pas"/>
         <DCCReference Include="..\..\..\Sources\Testing\Dext.Testing.Entity.pas"/>
         <DCCReference Include="..\..\Testing\Dext.Testing.Entity.Tests.pas"/>

@@ -83,6 +83,8 @@ Status | Task | Spec | Description
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Landed this Evolution track
+- [x] **Outbox Transacional & Idempotência (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Outbox na mesma TX + relay + Idempotency-Key HTTP (inbox/métricas de lag ainda abertos).
+- [x] **Transactional Outbox & Idempotency (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Same-TX outbox + relay + HTTP Idempotency-Key (inbox/lag metrics still open).
 - [x] **AddDextAI (MVP sketch)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `IDextAIChat` + `MapAIChat` (streaming/CLI/RAG deferred).
 - [x] **OData no DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; filtros legados convivem (`$count` adiado).
 - [x] **OData on DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; legacy filters coexist (`$count` deferred).

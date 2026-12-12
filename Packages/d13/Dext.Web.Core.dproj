@@ -150,6 +150,7 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Compression.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Logging.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.Idempotency.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Middleware.StartupLock.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.ModelBinding.pas"/>
