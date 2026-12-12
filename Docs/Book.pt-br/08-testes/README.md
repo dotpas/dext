@@ -127,6 +127,30 @@ objeto vazado, e o objeto é apontado.
 A verificação fica desligada numa execução em paralelo, em que os blocos de um
 teste se misturariam aos dos outros. Verificado em Win32 e Win64.
 
+### Injeção de dependência nos testes
+
+`TTestServiceProvider` (`Dext.Testing.DI`) é um container para testes. Parta do
+registro que a aplicação usa, troque só a fronteira externa e resolva o serviço
+como a aplicação resolve:
+
+```pascal
+Services := TDextServices.New;
+RegistrarCobranca(Services);                  // a raiz de composição da aplicação
+Provider := TTestServiceProvider.Create(Services);
+Provider.Replace<IGatewayCobranca>(GatewayMock);
+Provider.Build;
+Escopo := Provider.CreateScope;
+Servico := TDextServices.GetRequiredServiceObject<TServicoCobranca>(Escopo.ServiceProvider);
+```
+
+O container escolhe o construtor de mais parâmetros que ele consegue
+satisfazer, então o teste exercita o grafo que a aplicação monta. Dois escopos
+verificam os tempos de vida: um serviço `Scoped` é uma instância por escopo, um
+`Singleton` é uma instância para todos. `AddMock`, `AddSingleton` e
+`AddTransient` montam um container do zero. Um mock guardado num campo da
+fixture precisa ser limpo no `[TearDown]`, ou a verificação de vazamento o
+aponta.
+
 ## Início Rápido
 
 ```pascal

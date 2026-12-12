@@ -341,6 +341,13 @@ RunTests(TTest.Configure.MaxParallelism(4).RegisterFixtures([...]));  // or -par
 - One worker thread per fixture; the tests of a fixture still run one at a time on that thread, with its `[Setup]`/`[TearDown]`.
 - Parallel fixtures must not share unguarded state (globals, files, ports, databases): give them the same group or leave them serial.
 
+### DI in tests (`TTestServiceProvider`, `Dext.Testing.DI`)
+
+- Prefer the app's composition root: `Services := TDextServices.New; RegisterX(Services); Provider := TTestServiceProvider.Create(Services); Provider.Replace<IExternal>(Mock); Provider.Build;` then resolve through `Provider.CreateScope` and `TDextServices.GetRequiredServiceObject<T>` / `GetRequiredService<I>`.
+- Constructor selection is greedy (most parameters it can satisfy); `[ServiceConstructor]` forces one. `No satisfiable constructor found` means a dependency is not registered.
+- Lifetimes: two `CreateScope` calls; `Scoped` = same instance inside a scope, new in another; `Singleton` = same everywhere.
+- `Replace` adds the mock even if the interface was not registered; `AddMock`/`AddSingleton`/`AddTransient` build from scratch. Free the provider and clear mock fields in `[TearDown]`.
+
 ### Memory leaks per test
 
 - `TTest.Configure.DetectMemoryLeaks` or `-leaks`: a passing test that leaves objects alive after `[TearDown]` fails with `ETestMemoryLeak` and the class names (`TFatura x 1`). Opt-in; off in a parallel run.

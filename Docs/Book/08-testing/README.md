@@ -124,6 +124,29 @@ reported: a leaked string hangs on a leaked object, and the object is reported.
 The check is off in a parallel run, where one test's blocks would mix with the
 others'. Verified on Win32 and Win64.
 
+### Dependency injection in tests
+
+`TTestServiceProvider` (`Dext.Testing.DI`) is a container for tests. Start
+from the registration the application uses, swap only the external boundary,
+and resolve the service the way the application does:
+
+```pascal
+Services := TDextServices.New;
+RegisterBilling(Services);                    // the app's composition root
+Provider := TTestServiceProvider.Create(Services);
+Provider.Replace<IPaymentGateway>(GatewayMock);
+Provider.Build;
+Scope := Provider.CreateScope;
+Service := TDextServices.GetRequiredServiceObject<TBillingService>(Scope.ServiceProvider);
+```
+
+The container picks the constructor with the most parameters it can satisfy,
+so the test exercises the graph the application builds. Two scopes check the
+lifetimes: a `Scoped` service is one instance per scope, a `Singleton` one
+instance for all. `AddMock`, `AddSingleton` and `AddTransient` build a container
+from scratch instead. A mock kept in a fixture field must be cleared in
+`[TearDown]`, or the leak check reports it.
+
 ## Quick Start
 
 ```pascal
