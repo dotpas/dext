@@ -133,6 +133,8 @@
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.DocumentDb.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.DocumentDb.Cosmos.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Memory.pas"/>
+        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.pas"/>
         <DCCReference Include="..\..\Sources\Lambda\Dext.Lambda.Runtime.pas"/>
         <DCCReference Include="..\..\Sources\Lambda\Dext.Lambda.Events.pas"/>

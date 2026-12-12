@@ -21,7 +21,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  Umbrella unit for Dext.Cloud (S53 storage, queues, email, document DB).  }
+{  Umbrella unit for Dext.Cloud (S53 + Front 2 §7 AddDextCloud).             }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Cloud;
@@ -43,6 +43,8 @@ uses
   Dext.Cloud.DocumentDb,
   Dext.Cloud.DocumentDb.Cosmos,
   Dext.Cloud.Storage.Extensions,
+  Dext.Cloud.Memory,
+  Dext.Cloud.Extensions,
   Dext.Cloud.Aws.SigV4,
   Dext.Cloud.Azure.SharedKey,
   Dext.Cloud.Azure.ServiceBus.Sas;
@@ -86,6 +88,14 @@ type
   TDextSesConfigProc = Dext.Cloud.Storage.Extensions.TDextSesConfigProc;
   TDextSendGridConfigProc = Dext.Cloud.Storage.Extensions.TDextSendGridConfigProc;
   TDextCosmosDbConfigProc = Dext.Cloud.Storage.Extensions.TDextCosmosDbConfigProc;
+  TMemoryStorageProvider = Dext.Cloud.Memory.TMemoryStorageProvider;
+  TMemoryQueueProvider = Dext.Cloud.Memory.TMemoryQueueProvider;
+  TMemoryEmailProvider = Dext.Cloud.Memory.TMemoryEmailProvider;
+  TMemoryDocumentDbProvider = Dext.Cloud.Memory.TMemoryDocumentDbProvider;
+  TDextCloudOptions = Dext.Cloud.Extensions.TDextCloudOptions;
+  IDextCloud = Dext.Cloud.Extensions.IDextCloud;
+  TDextCloudFacade = Dext.Cloud.Extensions.TDextCloudFacade;
+  TDextCloudServiceExtensions = Dext.Cloud.Extensions.TDextCloudServiceExtensions;
 
 implementation
 

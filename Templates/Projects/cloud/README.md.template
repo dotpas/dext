@@ -1,0 +1,16 @@
+# @ProjectName
+
+Scaffolded with `dext new cloud`.
+
+## Local path (no cloud account)
+
+Default profile is `@CloudProfile`. `AddDextCloud` registers in-memory doubles for storage, queue, email, and document DB.
+
+```http
+GET /
+GET /cloud/ping
+```
+
+## Switch profile
+
+Edit `Startup.pas` — change the profile to `minio`, `aws`, or `azure` and set the matching environment variables (`MINIO_*`, `AWS_*`, or `AZURE_STORAGE_*`).

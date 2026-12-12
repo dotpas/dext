@@ -118,7 +118,7 @@ flowchart LR
 4. Queues — `IDextQueueProvider` (SQS, Service Bus, AMQP)
 5. Secrets — `IDextSecretStore` on S67 pipeline
 6. Email — `IDextEmailProvider`
-7. DX — `AddDextCloud` + templates
+7. DX — `AddDextCloud` + templates (`dext new cloud`; memory doubles for local/unit)
 
 **Principle:** one interface per capability; DI providers; MinIO/LocalStack + Lambda RIE. Do not clone giant cloud SDKs — HTTP + signing + thin FaaS host.
 

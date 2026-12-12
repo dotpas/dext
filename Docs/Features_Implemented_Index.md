@@ -560,6 +560,12 @@ Exposes delta-tracking mechanisms and transport decompression.
 - **DI** — `TMongoServiceExtensions.AddMongo`.
 - **Telemetry** — `Mongo.InsertOne` / `Mongo.Find` spans with `db.system=mongodb`.
 
+### 5.0.1 AddDextCloud (Front 2 §7)
+- **`AddDextCloud`** — Unified DI for storage / queue / email / document DB (`memory`, `minio`, `aws`, `azure` profiles).
+- **`IDextCloud`** — Facade over registered providers.
+- **Memory doubles** — `TMemoryStorageProvider` / Queue / Email / DocumentDb for local/unit paths.
+- **`dext new cloud`** — Project template with `/cloud/ping`.
+
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
 - **Fluent REST Request Factory** — Grouping pattern using `Client.Request.Get('/path')` to isolate request building, avoiding root-level client scope bloat and return type limitations (Issue #119).
