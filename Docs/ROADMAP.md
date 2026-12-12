@@ -105,7 +105,7 @@ Status | Task | Spec | Description
 - [x] **Async WhenAll / WhenAny**: [S88](Specs/S88-Async-WhenAll-WhenAny.md) fork/join over `ITask` (typed aggregation deferred).
 - [x] **Migrations Composite FK**: [S90](Specs/S90-Migrations-Composite-FK.md) multi-column `ForeignKey` / `AddForeignKey` + codegen.
 - [x] **Keyed DI (MVP)**: [S89](Specs/S89-Keyed-DI.md) `AddKeyedSingleton` / `GetRequiredKeyedService` (keyed scoped + attributes deferred).
-- [x] **FastItoa (scalar MVP)**: [S29](Specs/S29-Simd-Fast-Itoa.md) Base-100 zero-alloc writers + `TByteSpan` / ValueConverters (AVX2/NEON batch deferred).
+- [x] **FastItoa (scalar MVP)**: [S29](Specs/S29-Simd-Fast-Itoa.md) Base-100 zero-alloc writers + `TByteSpan` / ValueConverters (AVX2/NEON unrolled batch + UTF-8 fill gate; digit-packing SIMD deferred).
 
 ### Wave A–C bets (draft specs)
 - [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) local APM UI (CodeSite/Datadog-like) on S03/S24/S27.
@@ -206,7 +206,7 @@ Status | Tarefa | Spec | Descrição
 - [x] **Async WhenAll / WhenAny**: [S88](Specs/S88-Async-WhenAll-WhenAny.md) fork/join sobre `ITask` (agregação tipada adiada).
 - [x] **Migrations Composite FK**: [S90](Specs/S90-Migrations-Composite-FK.md) `ForeignKey` / `AddForeignKey` multi-coluna + codegen.
 - [x] **Keyed DI (MVP)**: [S89](Specs/S89-Keyed-DI.md) `AddKeyedSingleton` / `GetRequiredKeyedService` (scoped keyed + atributos adiados).
-- [x] **FastItoa (MVP escalar)**: [S29](Specs/S29-Simd-Fast-Itoa.md) writers Base-100 zero-alloc + `TByteSpan` / ValueConverters (batch AVX2/NEON adiado).
+- [x] **FastItoa (MVP escalar)**: [S29](Specs/S29-Simd-Fast-Itoa.md) writers Base-100 zero-alloc + `TByteSpan` / ValueConverters (batch desenrolado AVX2/NEON + gate UTF-8; packing SIMD adiado).
 
 
 ### Apostas ondas A–C (specs draft)

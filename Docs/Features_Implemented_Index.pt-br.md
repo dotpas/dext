@@ -233,7 +233,7 @@ Coleções de alta performance em `Sources\Core`. Binary Code Folding (`TRawList
   - `EqualsBytes` — Comparação de arrays de bytes via **AVX2** (32 bytes/ciclo), **SSE2** (16 bytes/ciclo) ou fallback Pascal.
   - `IndexOfByte` — Busca linear acelerada via instruções vetoriais.
   - `FillByte` / `MoveMem` — Preenchimento e cópia de memória otimizados.
-  - `FormatInt64Batch` (S29) — Lote Int64→UTF-8 decimal via FastItoa escalar (AVX2/NEON reservado).
+  - `FormatInt64Batch` (S29) — Lote Int64→UTF-8 decimal FastItoa desenrolado 4-wide (AVX2) / 2-wide (NEON); packing SIMD de digitos reservado.
 - **Runtime Detection** — Detecção via CPUID no startup. Seleção automática do melhor path disponível.
 
 ### 2.7 Comparers & Algorithms (`Dext.Collections.Comparers`, `Dext.Collections.Algorithms`)

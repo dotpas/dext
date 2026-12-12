@@ -3,7 +3,7 @@
 ## Status
 - **Date**: 2026-05-19
 - **Author**: Antigravity & Cezar Romero
-- **Status**: Implementing (scalar MVP)
+- **Status**: Done (Win64 batch + benchmark gate)
 - **Issue Reference**: Issue #124
 
 ### Spike progress (2026-11)
