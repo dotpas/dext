@@ -69,6 +69,7 @@ contains
   Dext.OpenAPI.Fluent in '..\..\Sources\Web\Dext.OpenAPI.Fluent.pas',
   Dext.OpenAPI.Generator in '..\..\Sources\Web\Dext.OpenAPI.Generator.pas',
   Dext.OpenAPI.ClientGen in '..\..\Sources\Web\Dext.OpenAPI.ClientGen.pas',
+  Dext.Web.I18n in '..\..\Sources\Web\Dext.Web.I18n.pas',
   Dext.OpenAPI.Types in '..\..\Sources\Web\Dext.OpenAPI.Types.pas',
   Dext.RateLimiting.Core in '..\..\Sources\Web\Dext.RateLimiting.Core.pas',
   Dext.RateLimiting.Limiters in '..\..\Sources\Web\Dext.RateLimiting.Limiters.pas',

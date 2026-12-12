@@ -34,6 +34,7 @@
 - [Model Binding](02-web-framework/model-binding.md) - JSON/Form to objects
 - [Routing](02-web-framework/routing.md) - URL patterns & parameters
 - [Middleware](02-web-framework/middleware.md) - Request pipeline
+- [Localization (i18n)](02-web-framework/i18n.md) - Accept-Language, catalogs, SSR hook
 - [WebBroker Adapter](02-web-framework/webbroker.md) ⭐ **NEW** - Deploy as ISAPI/CGI on IIS/Apache
 - [HTMX & Streamable](02-web-framework/htmx-streamable.md) ⭐ **NEW** - Native HTMX and session state management
 

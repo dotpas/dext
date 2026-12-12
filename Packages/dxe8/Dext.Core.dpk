@@ -1,4 +1,4 @@
-﻿package Dext.Core;
+package Dext.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -91,6 +91,7 @@ contains
   Dext.Threading.Async in '..\..\Sources\Core\Dext.Threading.Async.pas',
   Dext.Resilience in '..\..\Sources\Core\Dext.Resilience.pas',
   Dext.Validation in '..\..\Sources\Core\Dext.Validation.pas',
+  Dext.I18n in '..\..\Sources\Core\Dext.I18n.pas',
   Dext.Core.DateUtils in '..\..\Sources\Core\Base\Dext.Core.DateUtils.pas',
   Dext.Types.UUID in '..\..\Sources\Core\Dext.Types.UUID.pas',
   Dext.MultiTenancy in '..\..\Sources\Core\Dext.MultiTenancy.pas',
