@@ -12,24 +12,23 @@ Focused instruction packages for writing correct, idiomatic **Dext** (Delphi mod
 | **dext-app-structure** | `dext-app-structure.md` | New project setup, Startup class, middleware pipeline, `.dpr` bootstrap, project layout |
 | **dext-web** | `dext-web.md` | HTTP endpoints, Minimal APIs, Controllers, routing, model binding, Results pattern |
 | **dext-orm** | `dext-orm.md` | ORM entities, DbContext, querying, Smart Properties, CRUD, S54 hydration/direct field plans |
-| **dext-orm-advanced** | `dext-orm-advanced.md` | Relationships, eager loading, inheritance (TPH/TPT), Specifications, migrations, raw SQL, stored procedures, locking, multi-tenancy, transactional outbox (S85) |
+| **dext-orm-advanced** | `dext-orm-advanced.md` | Relationships, eager loading, inheritance (TPH/TPT), Specifications, migrations, raw SQL, stored procedures, locking, multi-tenancy |
 | **dext-di** | `dext-di.md` | Service registration, lifetimes (Scoped/Singleton/Transient), constructor injection, `[Inject]` attribute |
 | **dext-auth** | `dext-auth.md` | JWT authentication, login endpoints, `[Authorize]`, claims, `TClaimsBuilder` |
 | **dext-testing** | `dext-testing.md` | Unit tests, `Mock<T>`, fluent assertions (`Should`), `[TestFixture]`, snapshot testing, Test Explorer install, Win64x coverage |
 | **dext-collections** | `dext-collections.md` | `IList<T>`, `TCollections`, LINQ operations, ownership semantics, `IChannel<T>` |
 | **dext-json** | `dext-json.md` | JSON serialization (`TDextJson`), custom settings, DOM traversal, S54 direct codec plan behavior |
-| **dext-api-features** | dext-api-features.md | Middleware, CORS, rate limiting, response caching, HybridCache (S87), deep health, Idempotency-Key (S85), OpenAPI/Swagger, static files, compression |
+| **dext-api-features** | `dext-api-features.md` | Middleware, CORS, rate limiting, response caching, health checks, OpenAPI/Swagger, static files, compression |
 | **dext-validation** | `dext-validation.md` | Attribute-based validation, TAbstractValidator<T>, strongly-typed smart property validation, regex patterns, model binding auto-validation |
 | **dext-background** | `dext-background.md` | Background workers (`IHostedService`), configuration (`IConfiguration`, Options pattern), async tasks (`TAsyncTask`) |
-| **dext-networking** | `dext-networking.md` | REST client, async HTTP, gRPC/protobuf, S54 codecs, Redis, MQTT, unified Search (S82), connection pooling |
+| **dext-networking** | `dext-networking.md` | REST client, async HTTP, gRPC/protobuf, S54 codecs, Dext.Mongo (S81), typed responses, connection pooling |
 | **dext-logging** | `dext-logging.md` | Structured logging (`ILogger`), Log Levels, Async logging (RingBuffer), APM sinks (Seq, OpenTelemetry OTLP) |
-| **dext-observability** | `dext-observability.md` | S78 Observability Hub, `UseDextObservability`, `/_dext/dashboard`, Hub vs Sidecar vs OTLP |
 | **dext-resilience** | `dext-resilience.md` | Resilience Pipeline, Polly-style fault handling (Retry, Circuit Breaker, Fallback, Timeout) |
 | **dext-realtime** | `dext-realtime.md` | Hubs (`THub`), SignalR-compatible real-time messaging, groups, `IHubContext<T>` |
 | **dext-database-as-api** | `dext-database-as-api.md` | Zero-code CRUD REST API from ORM entities (`MapDataApi<T>`) |
 | **dext-desktop-ui** | `dext-desktop-ui.md` | VCL desktop apps, Navigator (Flutter-inspired), Magic Binding (declarative two-way), MVVM |
 | **dext-server-adapters** | `dext-server-adapters.md` | Indy adapter (self-hosted), SSL/HTTPS (OpenSSL/Taurus), `Run` vs `Start`, deployment patterns, WebBroker/ISAPI (roadmap) |
-| **dext-mcp** | `dext-mcp.md` | AddDextAI chat DX (S79), Model Context Protocol, MCP servers, tools/resources/prompts |
+| **dext-mcp** | `dext-mcp.md` | Model Context Protocol, MCP servers, registering tools, resources, and prompts, database function calling |
 | **dext-symbols** | `dext-symbols.md` | Locate codebase classes, interfaces, records, methods, properties, and constants using pre-generated root maps |
 
 

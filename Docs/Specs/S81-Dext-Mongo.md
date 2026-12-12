@@ -1,9 +1,9 @@
 # S81: Dext.Mongo — Document API & Atlas
 
-**Status:** Draft  
-**Depends on:** JSON/BSON stack, DI, S32 (resilience), S53 backlog note  
+**Status:** Implementing (MVP)  
+**Depends on:** JSON stack, DI, S32 (resilience)  
 **Wave:** B (MVP), C (aggregation)  
-**See also:** [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md)
+**See also:** [cloud-roadmap.md](../roadmap/cloud-roadmap.md)
 
 ## Goal
 
@@ -11,25 +11,31 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 
 ## Scope
 
-- `AddMongo(connectionString)` — Atlas `mongodb+srv` first-class
-- `IMongoCollection<T>`: Find / InsertOne / UpdateOne / Delete / ToList
-- POCO/record mapping + `[BsonId]` / `[BsonElement]`
-- Telemetry spans (`db.system=mongodb`); resilience pipeline hooks
-- CLI template `dext new mongo-api`
-- FireDAC Mongo (`DEXT_ENABLE_DB_MONGODB`) documented as secondary compat path
+- `AddMongo(connectionString)` — Atlas `mongodb+srv` validated — done (in-memory store by default)
+- `IMongoCollection`: Find / InsertOne / UpdateOne / Delete / Count — done
+- POCO mapping + `[BsonId]` / `[BsonElement]` / `[BsonIgnore]` — done (`TMongoMapper`, `TMongoCollectionOf<T>`)
+- Telemetry spans (`db.system=mongodb`) — done
+- CLI template `dext new mongo-api` — deferred
+- FireDAC Mongo (`DEXT_ENABLE_DB_MONGODB`) — secondary compat path (unchanged)
+- Native wire protocol / live Atlas round-trip — deferred (pluggable `IMongoDocumentStore`)
 
 ## Non-goals
 
 - SQL FluentQuery / Code-First migrations parity for documents
 - Making FireDAC the public DX
 
-## Phases
-
-1. MVP CRUD + Find + Atlas string  
-2. Aggregation, indexes, bulk  
-3. Change streams; Atlas Vector Search via S82  
-
 ## Acceptance
 
-- [ ] Sample talks to Atlas free tier with connection string only
-- [ ] API surface readable to a C# Mongo developer in minutes
+- [x] API surface readable to a C# Mongo developer in minutes
+- [x] `mongodb+srv` connection strings parse; CRUD/Find covered by in-memory store tests
+- [ ] Sample talks to Atlas free tier with connection string only (needs wire/transport)
+
+## Units
+
+| Unit | Role |
+|------|------|
+| `Dext.Mongo.Attributes` | `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` |
+| `Dext.Mongo.Client` | Client/database/collection + mapper |
+| `Dext.Mongo.Memory` | In-memory `IMongoDocumentStore` |
+| `Dext.Mongo.Extensions` | `AddMongo` DI |
+| `Dext.Mongo` | Facade |

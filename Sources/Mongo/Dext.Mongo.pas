@@ -1,0 +1,50 @@
+{***************************************************************************}
+{                                                                           }
+{           Dext Framework                                                  }
+{                                                                           }
+{           Copyright (C) 2025 Cesar Romero & Dext Contributors             }
+{                                                                           }
+{***************************************************************************}
+{                                                                           }
+{  Author:  Cesar Romero                                                    }
+{  Created: 2026-11-15                                                      }
+{                                                                           }
+{  S81 — Facade for Dext.Mongo document API.                                }
+{                                                                           }
+{***************************************************************************}
+unit Dext.Mongo;
+
+{$I Dext.inc}
+
+interface
+
+uses
+  Dext.Mongo.Attributes,
+  Dext.Mongo.Client,
+  Dext.Mongo.Memory,
+  Dext.Mongo.Extensions;
+
+type
+  BsonIdAttribute = Dext.Mongo.Attributes.BsonIdAttribute;
+  BsonElementAttribute = Dext.Mongo.Attributes.BsonElementAttribute;
+  BsonIgnoreAttribute = Dext.Mongo.Attributes.BsonIgnoreAttribute;
+  BsonId = Dext.Mongo.Attributes.BsonId;
+  BsonElement = Dext.Mongo.Attributes.BsonElement;
+  BsonIgnore = Dext.Mongo.Attributes.BsonIgnore;
+
+  EDextMongoException = Dext.Mongo.Client.EDextMongoException;
+  TMongoConnectionString = Dext.Mongo.Client.TMongoConnectionString;
+  IMongoCollection = Dext.Mongo.Client.IMongoCollection;
+  IMongoDatabase = Dext.Mongo.Client.IMongoDatabase;
+  IMongoClient = Dext.Mongo.Client.IMongoClient;
+  IMongoDocumentStore = Dext.Mongo.Client.IMongoDocumentStore;
+  TMongoMapper = Dext.Mongo.Client.TMongoMapper;
+  // TMongoCollectionOf<T> — use Dext.Mongo.Client.TMongoCollectionOf<T>
+  TMongoClient = Dext.Mongo.Client.TMongoClient;
+
+  TMemoryMongoStore = Dext.Mongo.Memory.TMemoryMongoStore;
+  TMongoServiceExtensions = Dext.Mongo.Extensions.TMongoServiceExtensions;
+
+implementation
+
+end.

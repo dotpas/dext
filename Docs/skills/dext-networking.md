@@ -1,11 +1,11 @@
 ---
 name: dext-networking
-description: Make HTTP, REST, TCP, UDP, MQTT, Redis, and Search connections from Delphi using the Dext NET client/server stack. Use when implementing low-level socket communication, custom protocols, MQTT messaging, Redis caching/PubSub, or unified FTS.
+description: Make HTTP, REST, TCP, UDP, MQTT, and Redis connections from Delphi using the Dext NET client/server stack. Use when implementing low-level socket communication, custom protocols, MQTT messaging, or Redis caching/PubSub.
 ---
 
-# Dext Networking (REST, Sockets, MQTT, Redis, Search)
+# Dext Networking (REST, Sockets, MQTT, and Redis)
 
-Fluent REST client, high-performance low-level TCP/UDP sockets, native MQTT v3.1.1 messaging, native Redis client, and unified search (S82).
+Fluent REST client, high-performance low-level TCP/UDP sockets, native MQTT v3.1.1 messaging, and native Redis client.
 
 ## Core Import
 
@@ -357,17 +357,19 @@ Supported generated shapes include native scalars, `string`, `TBytes`, `TGUID`, 
 
 ---
 
-## Unified Search (S82)
+## Dext.Mongo Document API (S81)
 
 ```pascal
-uses Dext.Search;
+uses Dext.Mongo, Dext.Mongo.Client, Dext.Mongo.Extensions;
 
-Services.AddDextSearch; // spAuto → memory FTS fallback
-Search.Index.Index('docs', '1', 'Delphi DataAPI');
-Hits := Search.Search('docs', 'dataapi');
+TMongoServiceExtensions.AddMongo(Services, 'mongodb+srv://u:p@host/db');
+
+Col := Client.GetDatabase('db').GetCollection('items');
+Col.InsertOne('{"Name":"a"}');
+Typed := TMongoCollectionOf<TProduct>.Create(Col);
 ```
 
-`spSqliteFts5` and dialect providers are reserved.
+`[BsonId]` → `_id`; `[BsonElement('sku')]` renames. Default store is `TMemoryMongoStore` (pluggable `IMongoDocumentStore`).
 
 ## Native TLS/SSL Architecture (`Dext.Net.Security`)
 
