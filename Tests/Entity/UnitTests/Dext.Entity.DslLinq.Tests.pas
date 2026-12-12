@@ -431,6 +431,14 @@ type
     [Test]
     procedure Function_Result_Can_Be_Combined_With_Other_Conditions;
     [Test]
+    procedure Mod_And_Div_Run_On_The_Server;
+    [Test]
+    procedure Abs_And_Round_Run_On_The_Server;
+    [Test]
+    procedure Coalesce_Concat_Replace_Run_On_The_Server;
+    [Test]
+    procedure Hour_Minute_Date_AddDays_Run_On_The_Server;
+    [Test]
     procedure Hydrator_Converts_A_Numeric_Delivered_As_Bcd;
     [Test]
     procedure Untracked_First_Hands_The_Object_To_The_Caller;
@@ -1536,6 +1544,83 @@ begin
     (O.CustomerId = C.Id) and (O.CreatedAt.Year = 2025)).Exists).Count).Be(3);
   Should(FDb.Customers.Where(FDb.Orders.Where(
     (O.CustomerId = C.Id) and (O.CreatedAt.Month = 6)).Exists).Count).Be(1);
+end;
+
+procedure TDslLinqTests.Mod_And_Div_Run_On_The_Server;
+var
+  O: TDlOrder;
+begin
+  O := Prototype.Entity<TDlOrder>;
+  // ids 1..6
+  Should(FDb.Orders.Where(O.Id mod 2 = 0).Count).Be(3);
+  Should(FDb.Orders.Where(O.Id mod 3 = 1).Count).Be(2);
+  Should(FDb.Orders.Where(O.Id div 4 = 1).Count).Be(3);
+  // customers 1,2,3,1,2,3: only 5 mod 2 is not zero
+  Should(FDb.Orders.Where(O.Id mod O.CustomerId = 0).Count).Be(5);
+end;
+
+procedure TDslLinqTests.Abs_And_Round_Run_On_The_Server;
+var
+  O: TDlOrder;
+begin
+  O := Prototype.Entity<TDlOrder>;
+  // amounts 50..300: |amount - 175| < 30 is 150 and 200
+  Should(FDb.Orders.Where((O.Amount - 175).Abs < 30).Count).Be(2);
+  // amount / 100 is 0.5 1 1.5 2 2.5 3; half away from zero: 1 1 2 2 3 3
+  Should(FDb.Orders.Where((O.Amount / 100).Round = 3).Count).Be(2);
+  Should(FDb.Orders.Where((O.Amount / 100).Round = 1).Count).Be(2);
+end;
+
+procedure TDslLinqTests.Coalesce_Concat_Replace_Run_On_The_Server;
+var
+  C: TDlCustomer;
+begin
+  C := Prototype.Entity<TDlCustomer>;
+  Should(FDb.Customers.Where(C.City.Coalesce<string>('??') = 'SP').Count).Be(2);
+  Should(FDb.Customers.Where(C.Name.Concat('!') = 'Customer 1!').Count).Be(1);
+  Should(FDb.Customers.Where(C.City.Concat(C.Name) = 'RJCustomer 3').Count).Be(1);
+  // InterBase has no REPLACE
+  if TestServer = tsInterBase then
+  begin
+    Refused(
+      function: Integer
+      begin
+        Result := FDb.Customers.Where(C.Name.Replace('Customer', 'C') = 'C 2').Count;
+      end);
+    Exit;
+  end;
+  Should(FDb.Customers.Where(C.Name.Replace('Customer', 'C') = 'C 2').Count).Be(1);
+  // "Customer 1" becomes "# 1"
+  Should(FDb.Customers.Where(C.Name.Replace('Customer', '#').Len = 3).Count).Be(3);
+end;
+
+procedure TDslLinqTests.Hour_Minute_Date_AddDays_Run_On_The_Server;
+var
+  O: TDlOrder;
+  X: TDlOrder;
+begin
+  X := TDlOrder.Create;
+  X.Id := 7;
+  X.CustomerId := 1;
+  X.Amount := 10;
+  X.Status := 'Open';
+  X.CreatedAt := EncodeDate(2025, 12, 20) + EncodeTime(14, 30, 0, 0);
+  FDb.Orders.Add(X);
+  FDb.SaveChanges;
+  O := Prototype.Entity<TDlOrder>;
+  Should(FDb.Orders.Where(O.CreatedAt.Hour = 14).Count).Be(1);
+  Should(FDb.Orders.Where(O.CreatedAt.Hour = 0).Count).Be(6);
+  Should(FDb.Orders.Where(O.CreatedAt.Minute = 30).Count).Be(1);
+  // the time is left out of the comparison
+  Should(FDb.Orders.Where(O.CreatedAt.Date = EncodeDate(2025, 12, 20)).Count).Be(1);
+  Should(FDb.Orders.Where(O.CreatedAt = EncodeDate(2025, 12, 20)).Count).Be(0);
+  // 20 December + 12 days is in January; + 11 is still the 31st
+  Should(FDb.Orders.Where(O.CreatedAt.AddDays(12).Year = 2026).Count).Be(1);
+  Should(FDb.Orders.Where(O.CreatedAt.AddDays(11).Year = 2026).Count).Be(0);
+  Should(FDb.Orders.Where(
+    O.CreatedAt.AddDays(20) > EncodeDate(2025, 12, 31)).Count).Be(1);
+  Should(FDb.Orders.Where(
+    O.CreatedAt.AddDays(-20) < EncodeDate(2024, 1, 1)).Count).Be(1);
 end;
 
 procedure TDslLinqTests.Hydrator_Converts_A_Numeric_Delivered_As_Bcd;

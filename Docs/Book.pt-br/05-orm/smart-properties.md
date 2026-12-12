@@ -61,10 +61,11 @@ O padrão mais limpo é adicionar uma `class function Props` (ou `class function
 type
   TUserType = class(TEntityType<TUser>)
   public
-    class var Name:  TPropExpression;
-    class var Age:   TPropExpression;
-    class var Email: TPropExpression;
+    class var Name:  TProp<string>;
+    class var Age:   TProp<Integer>;
+    class var Email: TProp<string>;
     class constructor Create;
+    class destructor Destroy;
   end;
 
   [Table('users')]
@@ -93,11 +94,20 @@ end;
 
 class constructor TUserType.Create;
 begin
-  Name  := TPropExpression.Create('Name');
-  Age   := TPropExpression.Create('Age');
-  Email := TPropExpression.Create('Email');
+  Name  := TPropertyInfo.Create('Name',  GetPropInfo(TypeInfo(TUser), 'Name'),  TypeInfo(string));
+  Age   := TPropertyInfo.Create('Age',   GetPropInfo(TypeInfo(TUser), 'Age'),   TypeInfo(Integer));
+  Email := TPropertyInfo.Create('Email', GetPropInfo(TypeInfo(TUser), 'Email'), TypeInfo(string));
+end;
+
+class destructor TUserType.Destroy;
+begin
+  Name.Info.Free;
+  Age.Info.Free;
+  Email.Info.Free;
 end;
 ```
+
+> `TProp<T>` (unit `Dext.Entity.TypeSystem`) leva o tipo da propriedade: comparar `Age` com uma string não compila, e a aritmética e as funções escalares da DSL de consulta (`ToUpper`, `Year`, `mod`...) ficam disponíveis. A classe de metadados é dona dos seus `TPropertyInfo` e os libera no class destructor. O `dext scaffold` gera essa classe para entidades simples. `GetPropInfo` vem de `System.TypInfo`.
 
 **Uso:**
 
@@ -174,9 +184,10 @@ Crie uma classe companheira e a exponha diretamente da entidade. Isso oferece um
 type
   TProductType = class(TEntityType<TProduct>)
   public
-    class var Name:  TPropExpression;
-    class var Price: TPropExpression;
+    class var Name:  TProp<string>;
+    class var Price: TProp<Double>;
     class constructor Create;
+    class destructor Destroy;
   end;
 
   TProduct = class

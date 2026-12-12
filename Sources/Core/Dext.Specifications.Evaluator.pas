@@ -49,6 +49,9 @@ type
 implementation
     
 uses
+  System.DateUtils,
+  System.Math,
+  Dext.Types.Nullable,
   Dext.Core.Reflection;
 
 type
@@ -62,6 +65,8 @@ type
     function ResolveValue(const AExpression: IExpression): TValue;
     function Compare(const Left, Right: TValue; Op: TBinaryOperator): Boolean;
     function Calculate(const Left, Right: TValue; Op: TArithmeticOperator): TValue;
+    function CallFunction(const AFunc: TFunctionExpression): TValue;
+    function IsNullValue(const AUnary: TUnaryExpression): Boolean;
   public
     constructor Create(AObject: TObject); overload;
     constructor Create(ADict: TDictionary<string, Variant>); overload;
@@ -122,6 +127,7 @@ var
   Fld, F: TRttiField;
   Val: TValue;
   V: Variant;
+  Helper: TNullableHelper;
 begin
   Val := TValue.Empty;
   
@@ -177,7 +183,17 @@ begin
     if Fld <> nil then
       Val := Fld.GetValue(Val.GetReferenceToRawData);
   end;
-  
+
+  // Unwrap Nullable<T>: its value, or empty (null) when it has none
+  if (Val.Kind = tkRecord) and IsNullable(Val.TypeInfo) then
+  begin
+    Helper := TNullableHelper.Create(Val.TypeInfo);
+    if Helper.HasValue(Val.GetReferenceToRawData) then
+      Val := Helper.GetValue(Val.GetReferenceToRawData)
+    else
+      Val := TValue.Empty;
+  end;
+
   Result := Val;
 end;
 
@@ -186,7 +202,7 @@ begin
   if AExpression = nil then Exit(TValue.Empty);
 
   if AExpression is TPropertyExpression then
-    Result := GetPropertyValue(TPropertyExpression(AExpression).PropertyName)
+    Result := GetPropertyValue(TPropertyExpression(AExpression).MemberName)
   else if AExpression is TLiteralExpression then
     Result := TLiteralExpression(AExpression).Value
   else if AExpression is TArithmeticExpression then
@@ -195,8 +211,111 @@ begin
                         ResolveValue(TArithmeticExpression(AExpression).Right), 
                         TArithmeticExpression(AExpression).ArithmeticOperator);
   end
+  else if AExpression is TFunctionExpression then
+    Result := CallFunction(TFunctionExpression(AExpression))
   else
-    Result := TValue.Empty;
+    // An aggregate, a subquery or a JSON path has no value for one object in
+    // memory. Saying so is better than a comparison that is quietly False.
+    raise ENotSupportedException.CreateFmt(
+      'The expression "%s" (%s) cannot be evaluated in memory.',
+      [AExpression.ToString, (AExpression as TObject).ClassName]);
+end;
+
+function TEvaluatorVisitor.CallFunction(const AFunc: TFunctionExpression): TValue;
+var
+  V: TValue;
+  S: string;
+  D: TDateTime;
+  X, Scale: Extended;
+  I: Integer;
+
+  function AsDate(const AValue: TValue): TDateTime;
+  begin
+    if AValue.Kind = tkFloat then
+      Result := AValue.AsExtended
+    else
+      Result := VarToDateTime(AValue.AsVariant);
+  end;
+
+  function AsText(const AValue: TValue): string;
+  begin
+    if AValue.IsEmpty then
+      Result := ''
+    else
+      Result := VarToStr(AValue.AsVariant);
+  end;
+
+begin
+  V := ResolveValue(AFunc.Operand);
+
+  // COALESCE: the first value that is not null
+  if AFunc.Kind = fkCoalesce then
+  begin
+    I := 0;
+    while V.IsEmpty and (I < Length(AFunc.Args)) do
+    begin
+      V := ResolveValue(AFunc.Args[I]);
+      Inc(I);
+    end;
+    Exit(V);
+  end;
+
+  // As in SQL, a function of null is null
+  if V.IsEmpty then
+    Exit(TValue.Empty);
+
+  case AFunc.Kind of
+    fkUpper: Result := AsText(V).ToUpper;
+    fkLower: Result := AsText(V).ToLower;
+    fkLength: Result := Length(AsText(V));
+    fkTrim: Result := AsText(V).Trim;
+    // The DSL index is zero-based (LINQ)
+    fkSubstring: Result := Copy(AsText(V), AFunc.Arg1 + 1, AFunc.Arg2);
+    fkYear: Result := Integer(YearOf(AsDate(V)));
+    fkMonth: Result := Integer(MonthOf(AsDate(V)));
+    fkDay: Result := Integer(DayOf(AsDate(V)));
+    fkHour: Result := Integer(HourOf(AsDate(V)));
+    fkMinute: Result := Integer(MinuteOf(AsDate(V)));
+    fkDate:
+      begin
+        D := DateOf(AsDate(V));
+        Result := TValue.From<TDateTime>(D);
+      end;
+    fkAddDays:
+      begin
+        D := IncDay(AsDate(V), AFunc.Arg1);
+        Result := TValue.From<TDateTime>(D);
+      end;
+    fkAbs:
+      if V.Kind in [tkInteger, tkInt64] then
+        Result := Abs(V.AsInt64)
+      else
+        Result := TValue.FromVariant(Abs(V.AsVariant));
+    fkRound:
+      begin
+        // Half away from zero, as ROUND does in SQL (not banker's rounding)
+        X := V.AsVariant;
+        Scale := IntPower(10, AFunc.Arg1);
+        if X < 0 then
+          X := -Int(-X * Scale + 0.5) / Scale
+        else
+          X := Int(X * Scale + 0.5) / Scale;
+        Result := TValue.From<Double>(X);
+      end;
+    fkConcat:
+      begin
+        S := AsText(V);
+        for I := 0 to High(AFunc.Args) do
+          S := S + AsText(ResolveValue(AFunc.Args[I]));
+        Result := S;
+      end;
+    fkReplace:
+      Result := StringReplace(AsText(V), AsText(ResolveValue(AFunc.Args[0])),
+        AsText(ResolveValue(AFunc.Args[1])), [rfReplaceAll]);
+  else
+    raise ENotSupportedException.CreateFmt(
+      'The function "%s" cannot be evaluated in memory.', [AFunc.ToString]);
+  end;
 end;
 
 function TEvaluatorVisitor.Compare(const Left, Right: TValue; Op: TBinaryOperator): Boolean;
@@ -226,14 +345,15 @@ begin
     boGreaterThanOrEqual: Result := L >= R;
     boLessThan: Result := L < R;
     boLessThanOrEqual: Result := L <= R;
-    // Case-insensitive, as before. % and _ are wildcards anywhere in the
-    // pattern, as in SQL.
-    boLike: Result := LikeMatches(VarToStr(L), VarToStr(R), True);
+    // Text is compared case-sensitively, as the equality above and as the
+    // runtime value of Prop<T> do: one rule for every in-memory path.
+    // % and _ are wildcards anywhere in the pattern, as in SQL.
+    boLike: Result := LikeMatches(VarToStr(L), VarToStr(R), False);
     boNotLike: Result := not Compare(Left, Right, boLike);
     // The value is matched literally: a % or _ in it is not a wildcard.
-    boStartsWith: Result := VarToStr(L).ToLower.StartsWith(VarToStr(R).ToLower);
-    boEndsWith: Result := VarToStr(L).ToLower.EndsWith(VarToStr(R).ToLower);
-    boContains: Result := VarToStr(L).ToLower.Contains(VarToStr(R).ToLower);
+    boStartsWith: Result := VarToStr(L).StartsWith(VarToStr(R));
+    boEndsWith: Result := VarToStr(L).EndsWith(VarToStr(R));
+    boContains: Result := VarToStr(L).Contains(VarToStr(R));
     boIn: 
       begin
         Result := False;
@@ -273,6 +393,21 @@ begin
     aoIntDivide: Result := TValue.FromVariant(L div R);
     else Result := TValue.Empty;
   end;
+end;
+
+function TEvaluatorVisitor.IsNullValue(const AUnary: TUnaryExpression): Boolean;
+var
+  Val: TValue;
+begin
+  // A prototype property that knows its table builds IsNull over an
+  // expression, with no property name: read the value from the expression.
+  if AUnary.Expression <> nil then
+    Val := ResolveValue(AUnary.Expression)
+  else
+    Val := GetPropertyValue(AUnary.PropertyName);
+  Result := Val.IsEmpty or
+    ((Val.Kind = tkClass) and (Val.AsObject = nil)) or
+    ((Val.Kind = tkInterface) and (Val.AsInterface = nil));
 end;
 
 procedure TEvaluatorVisitor.Visit(const AExpression: IExpression);
@@ -329,15 +464,9 @@ begin
       FResult := not FResult;
     end
     else if Un.UnaryOperator = uoIsNull then
-    begin
-      Val := GetPropertyValue(Un.PropertyName);
-      FResult := Val.IsEmpty or (Val.Kind = tkClass) and (Val.AsObject = nil) or (Val.Kind = tkInterface) and (Val.AsInterface = nil);
-    end
+      FResult := IsNullValue(Un)
     else if Un.UnaryOperator = uoIsNotNull then
-    begin
-      Val := GetPropertyValue(Un.PropertyName);
-      FResult := not (Val.IsEmpty or (Val.Kind = tkClass) and (Val.AsObject = nil) or (Val.Kind = tkInterface) and (Val.AsInterface = nil));
-    end;
+      FResult := not IsNullValue(Un);
   end
   else if AExpression is TConstantExpression then
   begin
