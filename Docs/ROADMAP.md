@@ -91,7 +91,7 @@ Status | Task | Spec | Description
 - [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + memory fallback + local `spSqliteFts5` (other dialects deferred).
 - [x] **Outbox Transacional & Idempotência (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Outbox na mesma TX + relay + Idempotency-Key HTTP (inbox/métricas de lag ainda abertos).
 - [x] **Transactional Outbox & Idempotency (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Same-TX outbox + relay + HTTP Idempotency-Key (inbox/lag metrics still open).
-- [x] **AddDextAI (MVP sketch)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `IDextAIChat` + `MapAIChat` (streaming/CLI/RAG deferred).
+- [x] **AddDextAI (local MVP)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `ChatStream` + SSE `MapAIChatStream` + `dext new ai-agent` (Hubs/MCP-bridge/RAG deferred).
 - [x] **OData no DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; filtros legados convivem (`$count` adiado).
 - [x] **OData on DataAPI (MVP sketch)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$top`/`$orderby`/`$select`/`$expand`; legacy filters coexist (`$count` deferred).
 - [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Path/host upstream proxy, per-route FixedWindow limits, trace id (JWT/aggregation/Redis limits deferred).
@@ -113,7 +113,7 @@ Status | Task | Spec | Description
 - [ ] **AWS Lambda custom runtime**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` bootstrap + CLI.
 - [ ] **Dext.Mongo / Atlas**: [S81](Specs/S81-Dext-Mongo.md) document API (not SQL dialect).
 - [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
-- [ ] **AddDextAI project DX**: [S79](Specs/S79-AddDextAI.md).
+- [x] **AddDextAI project DX (local)**: [S79](Specs/S79-AddDextAI.md) template + SSE streaming; Hub/RAG still open.
 - [ ] **Unified Full-Text Search**: [S82](Specs/S82-Dext-Search.md) multi-dialect + FTS5 fallback + hybrid later.
 
 ### Wave E / platform
@@ -198,7 +198,7 @@ Status | Tarefa | Spec | Descrição
 
 ### Entregue nesta trilha Evolution
 - [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + fallback em memória + `spSqliteFts5` local (outros dialetos adiados).
-- [x] **AddDextAI (MVP sketch)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `IDextAIChat` + `MapAIChat` (streaming/CLI/RAG adiados).
+- [x] **AddDextAI (MVP local)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `ChatStream` + SSE + `dext new ai-agent` (Hubs/MCP-bridge/RAG adiados).
 - [x] **Gateway Lite (MVP sketch)**: [S83](Specs/S83-Gateway-Lite.md) Proxy path/host para upstream, limites FixedWindow por rota, trace id (JWT/agregação/limites Redis adiados).
 - [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) `For(From, To).Process` fluente.
 - [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) `.Timeout(Ms)` fluente com `EAsyncTimeoutException`.
@@ -215,7 +215,7 @@ Status | Tarefa | Spec | Descrição
 - [ ] **AWS Lambda custom runtime**: [S80](Specs/S80-Dext-Lambda.md) bootstrap `provided.al2023` + CLI.
 - [ ] **Dext.Mongo / Atlas**: [S81](Specs/S81-Dext-Mongo.md) API documental (não dialeto SQL).
 - [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
-- [ ] **AddDextAI (DX de projeto)**: [S79](Specs/S79-AddDextAI.md).
+- [x] **AddDextAI (DX de projeto, local)**: [S79](Specs/S79-AddDextAI.md) template + SSE; Hub/RAG ainda abertos.
 - [ ] **Full-Text Search unificado**: [S82](Specs/S82-Dext-Search.md) multi-dialeto + fallback FTS5 + hybrid depois.
 
 ### Onda E / plataforma

@@ -1,6 +1,6 @@
 ﻿# S79: AddDextAI — Project DX for AI
 
-**Status:** Implementing (MVP sketch)  
+**Status:** Implementing (local MVP)  
 **Depends on:** Existing `Dext.AI.Agent`, `Dext.AI.Graph`, `Dext.AI.MCP`; S82 (RAG stores later)  
 **Wave:** C  
 **See also:** [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md)
@@ -9,17 +9,19 @@
 
 Make AI integration a few lines in a Dext app — providers already exist; ergonomics do not.
 
-## Scope (sketch / done)
+## Scope (shipped)
 
-- `AddDextAI` / `provider:model` config (`openai:…`, `anthropic:…`, `ollama:…`) — done
-- `IDextAIChat` façade over `TAgentRunner` — done
-- `MapAIChat` POST endpoint helper — done
-- Inject custom `ILLMProvider` for tests — done
+- `AddDextAI` / `provider:model` config (`openai:…`, `anthropic:…`, `ollama:…`)
+- `IDextAIChat` façade over `TAgentRunner` (+ `ChatStream` token callback)
+- `MapAIChat` POST JSON + `MapAIChatStream` POST SSE (`token` / `done` / `error`)
+- Inject custom `ILLMProvider` for tests (no cloud account)
+- CLI: `dext new ai-agent` (also `web` / `console` templates)
 
 ## Deferred
 
-- CLI: `dext new ai-agent`, `dext add mcp-tools`
-- Token streaming via SSE/Hubs
+- `dext add mcp-tools`
+- Hub-based token streaming (SSE shipped)
+- Native provider token streams (Ollama/OpenAI NDJSON) — MVP chunks the completed answer
 - MCP bridge from application services / DataAPI with auth policy
 - Embeddings registration into `Dext.Search` vector mode (S82)
 
@@ -32,5 +34,6 @@ Make AI integration a few lines in a Dext app — providers already exist; ergon
 
 - [x] `AddDextAI('ollama:llama3.2')` registers chat without manual factory wiring
 - [x] `MapAIChat` exposes POST `/ai/chat` with JSON message/answer
-- [ ] New project template runs chat against Ollama with no manual wiring beyond config
+- [x] `MapAIChatStream` exposes POST `/ai/chat/stream` SSE token + done events
+- [x] `dext new ai-agent` scaffolds chat + stream endpoints (Ollama default)
 - [x] Book chapter + skill files teach `AddDextAI` as the default path

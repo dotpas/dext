@@ -1,0 +1,45 @@
+unit @ProjectName.Startup;
+
+interface
+
+uses
+  Dext.Core,
+  Dext.Web,
+  Dext.Logging,
+  Dext.AI;
+
+type
+  TStartup = class
+  public
+    procedure ConfigureServices(const AServices: IServiceCollection);
+    procedure Configure(const AApp: IApplicationBuilder);
+  end;
+
+implementation
+
+{ TStartup }
+
+procedure TStartup.ConfigureServices(const AServices: IServiceCollection);
+begin
+  AServices.AddLogging;
+  // Default local path — no cloud account required when Ollama is running.
+  // Override with openai:… / anthropic:… and set the provider API key in env.
+  TDextAIServiceExtensions.AddDextAI(AServices, '@ProviderString');
+end;
+
+procedure TStartup.Configure(const AApp: IApplicationBuilder);
+begin
+  AApp.UseLogging;
+  AApp.UseRouting;
+  TDextAIWebExtensions.MapAIChat(AApp);             // POST /ai/chat
+  TDextAIWebExtensions.MapAIChatStream(AApp);       // POST /ai/chat/stream (SSE)
+  AApp.MapGet('/',
+    procedure(AContext: IHttpContext)
+    begin
+      Results.Text(
+        '@ProjectName — POST /ai/chat or /ai/chat/stream with {"message":"..."}'
+      ).Execute(AContext);
+    end);
+end;
+
+end.
