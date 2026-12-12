@@ -47,8 +47,10 @@ Json := Sbom.ToJson;
 
 | Stub | Papel |
 |------|-------|
-| `TGrpcWebStub` | content-type gRPC-Web + wrap de frame + lista de reflection |
-| `TTlsHotReloadStub` | contador de watch de certificado (`NotifyFileChanged`) |
-| `THttp3Stub` | header `Alt-Svc` + flag de suporte da plataforma |
-| `TContractTestStub` | lista de verify de interação consumer-driven |
-| `TDevTunnelStub` | mint de `LocalUrl(Port)` (sem cloud) |
+| `TGrpcWebStub` | frames gRPC-Web com length-prefix (`WrapFrame`/`UnwrapFrame`) + reflection |
+| `TTlsHotReloadStub` | watch de cert + reload por hash de conteúdo + `OnReloaded` |
+| `THttp3Stub` | `Alt-Svc` / ALPN `h3` (engine QUIC ainda pending) |
+| `TContractTestStub` | interações estilo pact, `Match`, round-trip JSON |
+| `TDevTunnelStub` | leases `Reserve`/`Stop` + `LocalUrl` (sem control plane) |
+
+Sockets QUIC live, watchers reais de certificado e tunnels hospedados ficam Cesar-gated / Ignore.

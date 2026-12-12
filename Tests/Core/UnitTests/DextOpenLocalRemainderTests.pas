@@ -313,24 +313,67 @@ end;
 procedure TDextOpenLocalRemainderTests.Tier2_Stubs_Smoke;
 var
   Tls: TTlsHotReloadStub;
-  Contract: TContractTestStub;
+  Contract, Loaded: TContractTestStub;
   Frame: TGrpcWebFrame;
+  Unwrapped: TBytes;
+  Resp: string;
+  Tunnel: TDevTunnelStub;
+  Lease: TDevTunnelLease;
+  Info: THttp3ConnectionInfo;
+  ReloadSeen: Integer;
 begin
-  Frame := TGrpcWebStub.WrapFrame(TEncoding.UTF8.GetBytes('x'));
+  Frame := TGrpcWebStub.WrapFrame(TEncoding.UTF8.GetBytes('ping'));
   Dext.Assertions.Should(Frame.ContentType.Contains('grpc-web')).BeTrue;
-  Dext.Assertions.Should(Length(TGrpcWebStub.ReflectionListServices) >= 1).BeTrue;
+  Dext.Assertions.Should(Length(Frame.Encoded) >= 5).BeTrue;
+  Unwrapped := TGrpcWebStub.UnwrapFrame(Frame.Encoded);
+  Dext.Assertions.Should(TEncoding.UTF8.GetString(Unwrapped)).Be('ping');
+  Dext.Assertions.Should(TGrpcWebStub.ReflectionHasService('dext.health.v1.Health')).BeTrue;
+
+  ReloadSeen := 0;
   Tls := TTlsHotReloadStub.Create('cert.pem');
   try
-    Dext.Assertions.Should(Tls.NotifyFileChanged).Be(1);
+    Tls.OnReloaded :=
+      procedure(const APath: string; AGen: Integer)
+      begin
+        ReloadSeen := AGen;
+      end;
+    Dext.Assertions.Should(Tls.NotifyContent('pem-v1')).Be(1);
+    Dext.Assertions.Should(Tls.NotifyContent('pem-v1')).Be(1); // same hash
+    Dext.Assertions.Should(Tls.NotifyContent('pem-v2')).Be(2);
+    Dext.Assertions.Should(ReloadSeen).Be(2);
   finally
     Tls.Free;
   end;
-  Dext.Assertions.Should(THttp3Stub.AltSvcHeader(443).Contains('h3=')).BeTrue;
+
+  Info := THttp3Stub.ConnectionInfo(443);
+  Dext.Assertions.Should(Info.AltSvc.Contains('h3=')).BeTrue;
+  Dext.Assertions.Should(Info.Alpn).Be('h3');
+
   Contract := TContractTestStub.Create;
   try
     Dext.Assertions.Should(Contract.VerifyInteraction('api', 'web', 'GET /ping')).BeTrue;
+    Contract.AddInteraction('api', 'web', 'GET /ping', '{"ok":true}');
+    Dext.Assertions.Should(Contract.Match('api', 'GET /ping', Resp)).BeTrue;
+    Dext.Assertions.Should(Resp).Contain('ok');
+    Loaded := TContractTestStub.FromJson(Contract.ToJson);
+    try
+      Dext.Assertions.Should(Loaded.Interactions.Count).Be(1);
+    finally
+      Loaded.Free;
+    end;
   finally
     Contract.Free;
+  end;
+
+  Tunnel := TDevTunnelStub.Create;
+  try
+    Lease := Tunnel.Reserve(8080);
+    Dext.Assertions.Should(Lease.PublicUrl.Contains('8080')).BeTrue;
+    Dext.Assertions.Should(Tunnel.IsActive(8080)).BeTrue;
+    Dext.Assertions.Should(Tunnel.Stop(8080)).BeTrue;
+    Dext.Assertions.Should(Tunnel.IsActive(8080)).BeFalse;
+  finally
+    Tunnel.Free;
   end;
   Dext.Assertions.Should(TDevTunnelStub.LocalUrl(8080).Contains('8080')).BeTrue;
 end;
