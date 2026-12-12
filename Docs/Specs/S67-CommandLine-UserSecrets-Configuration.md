@@ -184,3 +184,9 @@ Atualizar o construtor do `TWebApplication` para registrar os 5 provedores:
 - [x] **AC-4 (User Secrets Storage):** Em ambiente `Development`, chaves presentes no `secrets.json` do usuário sobrescrevem `appsettings.Development.yaml`.
 - [x] **AC-5 (User Secrets Isolation):** Em ambiente `Production`, `UserSecrets` **não** são carregados mesmo se o arquivo existir.
 - [x] **AC-6 (Unit Tests):** Suíte de testes `Dext.Configuration.CommandLine.Tests.pas` e `Dext.Configuration.UserSecrets.Tests.pas` com 100% de cobertura e execução green.
+
+---
+
+## 7. Extensão S95 — IDextSecretStore / Credential Manager
+
+Segredos nomeados via Windows Credential Manager (e helper DPAPI opcional) entram no pipeline Development **depois** do JSON User Secrets, sobrescrevendo chaves iguais. Ver [S95](S95-SecretStore-Windows-Credential-Manager.md).

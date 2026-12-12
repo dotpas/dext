@@ -70,7 +70,7 @@ ID | Title | Status | Goal
 **S64** | [Forwarded Headers Middleware](S64-Forwarded-Headers.md) | 🟡 In Progress | Reverse proxy header validation (X-Forwarded-For/Proto/Host) and KnownProxies security.
 **S65** | [Antiforgery / CSRF Protection](S65-Antiforgery-CSRF.md) | 🟡 In Progress | Double Submit Cookie anti-CSRF protection for SSR HTML forms and HTMX.
 **S66** | [Testing WebApplicationFactory](S66-WebApplicationFactory.md) | ✅ Finalized | Fluent in-memory `CreateClient` / `IDextTestHttpClient` (S68) with DI overrides via `WithTestServices` / `WithConfigure`.
-**S67** | [CommandLine & UserSecrets Configuration Providers](S67-CommandLine-UserSecrets-Configuration.md) | ✅ Finalized | Enterprise 5-layer configuration pipeline with CLI argument parsing and isolated developer secrets.
+**S67** | [CommandLine & UserSecrets Configuration Providers](S67-CommandLine-UserSecrets-Configuration.md) | ✅ Finalized | Enterprise 5-layer configuration pipeline with CLI argument parsing and isolated developer secrets. Extended by [S95](S95-SecretStore-Windows-Credential-Manager.md) CredMan secret store.
 **S68** | [Book Review Gaps — Framework Alignment](S68-Book-Review-Framework-Gaps.md) | ✅ P0+P1 Done | Executable P0+P1 delivered; P2 deferred to `Docs\Specs` S69–S74 (plus partial 415 helper).
 **S75** | [C++Builder Test Explorer](S75-CppBuilder-Test-Explorer.md) | 🟡 In review | Win64x line coverage via llvm-cov, coverage UI hidden on other `.cbproj` platforms, manual expert install. GetIt and a signed DLL are still open. Full C++ support is not announced.
 **S77** | [Async Logging Pipeline & Test Runner Hot Path](S77-Async-Logging-Pipeline.md) | ✅ Finalized | Sidecar off by default, Vyukov MPSC queue with event-based consumer, honoured minimum level, drop reporting, and cached test attributes in the runner.
@@ -114,6 +114,7 @@ ID | Title | Status | Goal
 **S84** | [OData on DataAPI](S84-OData-DataAPI.md) | 📝 Draft | OData query options on existing DataAPI AST.
 **S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
 **S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 📝 Draft | Flutter-inspired DSL; VCL/FMX/Skia/Web renderers.
+**S95** | [IDextSecretStore + Windows Credential Manager](S95-SecretStore-Windows-Credential-Manager.md) | 🟡 Implementing | CredMan (and optional DPAPI) on the S67 configuration pipeline; test targets under `DextTestSecret/` only.
 
 ---
 
@@ -130,4 +131,4 @@ For a high-level view of all roadmap items and their current waves, see the [Mas
 5. **Finalized**: Feature delivered and documented in the Book.
 
 ---
-*Last update: 2026-11-15 (evolution drafts S78–S86)*
+*Last update: 2026-12-12 (S95 Secret Store)*
