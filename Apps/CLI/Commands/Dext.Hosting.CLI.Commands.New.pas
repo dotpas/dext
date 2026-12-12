@@ -44,7 +44,7 @@ end;
 
 function TNewCommand.GetDescription: string;
 begin
-  Result := 'Scaffolds a project. Usage: new ai-agent|web|console <Name> [--provider ollama:llama3.2]';
+  Result := 'Scaffolds a project. Usage: new ai-agent|cloud|web|console <Name> [options]';
 end;
 
 procedure TNewCommand.ShowUsage;
@@ -57,24 +57,28 @@ begin
   SafeWriteLn('');
   SafeWriteLn('Templates:');
   SafeWriteLn('  ai-agent   Minimal AI chat host (AddDextAI + MapAIChat + SSE stream)');
+  SafeWriteLn('  cloud      Cloud host (AddDextCloud + /cloud/ping)');
   SafeWriteLn('  web        Web app with controllers / Swagger');
   SafeWriteLn('  console    Console host with DI');
   SafeWriteLn('');
   SafeWriteLn('Options:');
   SafeWriteLn('  --provider, -p   AI provider:model (ai-agent only; default ollama:llama3.2)');
+  SafeWriteLn('  --profile        Cloud profile (cloud only; memory|minio|aws|azure; default memory)');
   SafeWriteLn('  --output, -o     Output directory (default: ./<ProjectName>)');
   SafeWriteLn('  --templates      Override Templates root folder');
   SafeWriteLn('');
   SafeWriteLn('Examples:');
   SafeWriteLn('  dext new ai-agent MyAgent');
   SafeWriteLn('  dext new ai-agent MyAgent -p ollama:llama3.2');
+  SafeWriteLn('  dext new cloud MyCloud');
+  SafeWriteLn('  dext new cloud MyCloud --profile memory');
   SafeWriteLn('  dext new web MySite');
   SafeWriteLn('');
 end;
 
 procedure TNewCommand.Execute(const Args: TCommandLineArgs);
 var
-  Kind, ProjectName, OutputDir, TemplatesRoot, Provider: string;
+  Kind, ProjectName, OutputDir, TemplatesRoot, Provider, Profile: string;
 begin
   if (Args.Values.Count < 2) or Args.HasOption('help') or Args.HasOption('h') then
   begin
@@ -89,11 +93,14 @@ begin
   OutputDir := Args.GetOption('output', Args.GetOption('o', ''));
   TemplatesRoot := Args.GetOption('templates', '');
   Provider := Args.GetOption('provider', Args.GetOption('p', 'ollama:llama3.2'));
+  Profile := Args.GetOption('profile', 'memory');
 
   try
     TemplatesRoot := TDextNewProjectGenerator.FindTemplatesRoot(TemplatesRoot);
     if SameText(Kind, 'ai-agent') or SameText(Kind, 'aiagent') then
       TDextNewProjectGenerator.GenerateAiAgent(ProjectName, OutputDir, TemplatesRoot, Provider)
+    else if SameText(Kind, 'cloud') then
+      TDextNewProjectGenerator.GenerateCloud(ProjectName, OutputDir, TemplatesRoot, Profile)
     else
       TDextNewProjectGenerator.Generate(Kind, ProjectName, OutputDir, TemplatesRoot);
 
@@ -112,6 +119,11 @@ begin
       SafeWriteLn('  POST /ai/chat         JSON {"message":"..."}');
       SafeWriteLn('  POST /ai/chat/stream  SSE token + done events');
       SafeWriteLn('  Provider: ' + Provider);
+    end
+    else if SameText(Kind, 'cloud') then
+    begin
+      SafeWriteLn('  GET  /cloud/ping');
+      SafeWriteLn('  Profile: ' + Profile);
     end;
   except
     on E: Exception do

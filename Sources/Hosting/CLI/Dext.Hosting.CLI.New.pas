@@ -39,6 +39,8 @@ type
       ATemplatesRoot: string; const AExtraVars: TDictionary<string, string> = nil); static;
     class procedure GenerateAiAgent(const AProjectName, AOutputDir,
       ATemplatesRoot: string; const AProviderString: string = 'ollama:llama3.2'); static;
+    class procedure GenerateCloud(const AProjectName, AOutputDir,
+      ATemplatesRoot: string; const AProfile: string = 'memory'); static;
   end;
 
 implementation
@@ -206,6 +208,24 @@ begin
   try
     Vars.Add('ProviderString', Provider);
     Generate('ai-agent', AProjectName, AOutputDir, ATemplatesRoot, Vars);
+  finally
+    Vars.Free;
+  end;
+end;
+
+class procedure TDextNewProjectGenerator.GenerateCloud(const AProjectName,
+  AOutputDir, ATemplatesRoot, AProfile: string);
+var
+  Vars: TDictionary<string, string>;
+  Profile: string;
+begin
+  Profile := AProfile;
+  if Profile = '' then
+    Profile := 'memory';
+  Vars := TDictionary<string, string>.Create;
+  try
+    Vars.Add('CloudProfile', Profile);
+    Generate('cloud', AProjectName, AOutputDir, ATemplatesRoot, Vars);
   finally
     Vars.Free;
   end;
