@@ -290,7 +290,6 @@ begin
     // The thread is never terminated abruptly: Execute must observe its token and
     // return. We wait for it, but not forever.
     LWatch := TStopwatch.StartNew;
-    LFinished := False;
     while True do
     begin
       LSlice := 50;

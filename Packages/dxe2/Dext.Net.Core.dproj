@@ -111,6 +111,7 @@
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Download.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Attributes.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Core.pas"/>
+        <DCCReference Include="..\..\Sources\Search\Dext.Search.Vector.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Attributes.pas"/>
