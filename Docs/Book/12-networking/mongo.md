@@ -1,6 +1,6 @@
 # Dext.Mongo — Document API (S81)
 
-Document-oriented MongoDB/Atlas access with a C# driver–style surface. The MVP ships an in-memory store for local work and tests; swap `IMongoDocumentStore` when a wire transport is ready.
+Document-oriented MongoDB/Atlas access with a C# driver–style surface. Local work uses `TMemoryMongoStore`. Wire path: BSON + OP_MSG (`Dext.Mongo.Bson` / `Dext.Mongo.Wire`) with a mock transport for unit tests and `TTcpMongoWireTransport` for live Atlas (TLS/SCRAM still Cesar-gated).
 
 ## Register
 
@@ -37,7 +37,24 @@ Results := Col.Aggregate(
 Col.CreateIndex('{"sku":1}', 'ix_sku', True); // unique
 ```
 
-`TMemoryMongoStore` implements `InsertMany`, `Aggregate` (pipeline JSON via `TMongoAggregateRunner`), and `CreateIndex` (including unique). Atlas live wire / change streams / Vector Search stay Cesar-gated.
+`TMemoryMongoStore` implements `InsertMany`, `Aggregate` (pipeline JSON via `TMongoAggregateRunner`), and `CreateIndex` (including unique).
+
+## Wire / Atlas transport
+
+```pascal
+uses Dext.Mongo.Wire;
+
+// Unit path — OP_MSG + mock replies (no network)
+Client := TMongoClient.Create(Uri, TWireMongoStore.Create(TMockMongoWireTransport.Create));
+
+// Live TCP (Atlas mongodb+srv sets UseTls intent). Round-trip tests stay Ignore/pending.
+Client := TMongoClient.Create(Uri, TWireMongoStore.CreateTcpFromUri(Uri));
+// or DI:
+TMongoServiceExtensions.AddMongoWireMock(Services, Uri);
+TMongoServiceExtensions.AddMongoWire(Services, Uri);
+```
+
+Change streams / Atlas Vector Search stay on later feature branches. Live Atlas hello/CRUD is Cesar-gated (DFE-26).
 
 ## Typed POCOs
 
