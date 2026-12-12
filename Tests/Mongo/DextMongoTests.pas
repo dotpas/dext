@@ -20,6 +20,7 @@ uses
   Dext.Mongo.Client,
   Dext.Mongo.Bson,
   Dext.Mongo.Wire,
+  Dext.Mongo.ChangeStreams,
   Dext.Collections;
 
 type
@@ -64,6 +65,13 @@ type
     [Test]
     [Ignore('Requires live MongoDB Atlas cluster (DFE-26)')]
     procedure LiveAtlas_HelloRoundTrip_Pending;
+    [Test]
+    procedure ChangeStream_Watch_ReceivesInsertUpdateDelete;
+    [Test]
+    procedure ChangeStream_Pipeline_FiltersInsertOnly;
+    [Test]
+    [Ignore('Requires live MongoDB Atlas change stream (DFE-26)')]
+    procedure LiveAtlas_ChangeStream_Pending;
   end;
 
 implementation
@@ -305,6 +313,61 @@ begin
   Client := TMongoClient.Create(GetEnvironmentVariable('DEXT_MONGO_ATLAS_URI'), Store);
   Dext.Assertions.Should(
     Client.GetDatabase('admin').GetCollection('x').CountDocuments >= 0).BeTrue;
+end;
+
+procedure TDextMongoTests.ChangeStream_Watch_ReceivesInsertUpdateDelete;
+var
+  Store: IMongoDocumentStore;
+  Stream: IMongoChangeStream;
+  Ev: TMongoChangeEvent;
+  Client: IMongoClient;
+  Col: IMongoCollection;
+begin
+  Store := TMemoryMongoStore.Create;
+  Stream := TMongoChangeStreams.WatchOrRaise(Store, 'demo', 'items');
+  Client := TMongoClient.Create('mongodb://localhost:27017', Store);
+  Col := Client.GetDatabase('demo').GetCollection('items');
+
+  Col.InsertOne('{"name":"a","qty":1}');
+  Dext.Assertions.Should(Stream.TryNext(Ev)).BeTrue;
+  Dext.Assertions.Should(Ord(Ev.Operation)).Be(Ord(mcoInsert));
+  Dext.Assertions.Should(Ev.RawJson).Contain('"operationType":"insert"');
+
+  Col.UpdateOne('{"name":"a"}', '{"qty":2}');
+  Dext.Assertions.Should(Stream.TryNext(Ev)).BeTrue;
+  Dext.Assertions.Should(Ord(Ev.Operation)).Be(Ord(mcoUpdate));
+
+  Col.DeleteOne('{"name":"a"}');
+  Dext.Assertions.Should(Stream.TryNext(Ev)).BeTrue;
+  Dext.Assertions.Should(Ord(Ev.Operation)).Be(Ord(mcoDelete));
+  Stream.Close;
+  Dext.Assertions.Should(Stream.IsOpen).BeFalse;
+end;
+
+procedure TDextMongoTests.ChangeStream_Pipeline_FiltersInsertOnly;
+var
+  Store: IMongoDocumentStore;
+  Stream: IMongoChangeStream;
+  Ev: TMongoChangeEvent;
+  Client: IMongoClient;
+  Col: IMongoCollection;
+begin
+  Store := TMemoryMongoStore.Create;
+  Stream := TMongoChangeStreams.WatchOrRaise(Store, 'demo', 'items',
+    '[{"$match":{"operationType":"insert"}}]');
+  Client := TMongoClient.Create('mongodb://localhost:27017', Store);
+  Col := Client.GetDatabase('demo').GetCollection('items');
+  Col.InsertOne('{"name":"a"}');
+  Col.UpdateOne('{"name":"a"}', '{"name":"b"}');
+  Col.DeleteOne('{"name":"b"}');
+  Dext.Assertions.Should(Stream.TryNext(Ev)).BeTrue;
+  Dext.Assertions.Should(Ord(Ev.Operation)).Be(Ord(mcoInsert));
+  Dext.Assertions.Should(Stream.TryNext(Ev)).BeFalse;
+end;
+
+procedure TDextMongoTests.LiveAtlas_ChangeStream_Pending;
+begin
+  raise EDextMongoException.Create('Live Atlas change stream pending DFE-26');
 end;
 
 end.

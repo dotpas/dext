@@ -36,18 +36,20 @@ uses
   System.JSON,
   Dext.Collections,
   Dext.Collections.Dict,
-  Dext.Mongo.Client;
+  Dext.Mongo.Client,
+  Dext.Mongo.ChangeStreams;
 
 type
   /// <summary>
-  ///   Process-local document store implementing <see cref="IMongoDocumentStore"/>.
-  ///   Suitable for tests and offline development; swap for a wire transport later.
+  ///   Process-local document store implementing <see cref="IMongoDocumentStore"/>
+  ///   and <see cref="IMongoChangeStreamHub"/> for in-process change streams.
   /// </summary>
-  TMemoryMongoStore = class(TInterfacedObject, IMongoDocumentStore)
+  TMemoryMongoStore = class(TInterfacedObject, IMongoDocumentStore, IMongoChangeStreamHub)
   private
     FLock: TCriticalSection;
     FData: IDictionary<string, IList<string>>;
     FIndexes: IDictionary<string, IList<string>>;
+    FHub: IMongoChangeStreamHub;
     function KeyOf(const ADatabase, ACollection: string): string;
     function GetBucket(const ADatabase, ACollection: string; ACreate: Boolean): IList<string>;
     function GetIndexBucket(const ADatabase, ACollection: string; ACreate: Boolean): IList<string>;
@@ -56,6 +58,9 @@ type
     function MergeUpdate(const ADocumentJson, AUpdateJson: string): string;
     procedure EnforceUniqueIndexes(const ADatabase, ACollection, ADocumentJson: string);
     function DefaultIndexName(const AKeysJson: string): string;
+    function ExtractId(const ADocumentJson: string): string;
+    procedure Emit(AOp: TMongoChangeOperation; const ADatabase, ACollection,
+      ADocumentJson: string);
   public
     constructor Create;
     destructor Destroy; override;
@@ -72,6 +77,9 @@ type
       AUnique: Boolean): string;
     function ListIndexes(const ADatabase, ACollection: string): IList<string>;
     function DropIndex(const ADatabase, ACollection, AName: string): Boolean;
+    function Watch(const ADatabase, ACollection: string;
+      const APipelineJson: string = '[]'): IMongoChangeStream;
+    procedure Publish(const AEvent: TMongoChangeEvent);
   end;
 
 implementation
@@ -85,6 +93,7 @@ begin
   FLock := TCriticalSection.Create;
   FData := TCollections.CreateDictionary<string, IList<string>>;
   FIndexes := TCollections.CreateDictionary<string, IList<string>>;
+  FHub := TMemoryChangeStreamHub.Create;
 end;
 
 destructor TMemoryMongoStore.Destroy;
@@ -316,6 +325,42 @@ begin
   end;
 end;
 
+function TMemoryMongoStore.ExtractId(const ADocumentJson: string): string;
+var
+  Doc: TJSONObject;
+  IdVal: TJSONValue;
+begin
+  Result := '';
+  Doc := TJSONObject.ParseJSONValue(ADocumentJson) as TJSONObject;
+  if Doc = nil then
+    Exit;
+  try
+    IdVal := Doc.Values['_id'];
+    if IdVal <> nil then
+      Result := IdVal.Value;
+  finally
+    Doc.Free;
+  end;
+end;
+
+procedure TMemoryMongoStore.Emit(AOp: TMongoChangeOperation; const ADatabase,
+  ACollection, ADocumentJson: string);
+begin
+  Publish(TMongoChangeStreams.BuildEvent(AOp, ADatabase, ACollection,
+    ExtractId(ADocumentJson), ADocumentJson));
+end;
+
+function TMemoryMongoStore.Watch(const ADatabase, ACollection,
+  APipelineJson: string): IMongoChangeStream;
+begin
+  Result := FHub.Watch(ADatabase, ACollection, APipelineJson);
+end;
+
+procedure TMemoryMongoStore.Publish(const AEvent: TMongoChangeEvent);
+begin
+  FHub.Publish(AEvent);
+end;
+
 function TMemoryMongoStore.InsertOne(const ADatabase, ACollection,
   ADocumentJson: string): string;
 var
@@ -338,6 +383,7 @@ begin
   finally
     FLock.Leave;
   end;
+  Emit(mcoInsert, ADatabase, ACollection, Stored);
 end;
 
 function TMemoryMongoStore.Find(const ADatabase, ACollection,
@@ -363,20 +409,26 @@ function TMemoryMongoStore.UpdateOne(const ADatabase, ACollection, AFilterJson,
 var
   Bucket: IList<string>;
   Index: Integer;
+  Updated: string;
 begin
   Result := 0;
+  Updated := '';
   FLock.Enter;
   try
     Bucket := GetBucket(ADatabase, ACollection, False);
     for Index := 0 to Bucket.Count - 1 do
       if MatchesFilter(Bucket[Index], AFilterJson) then
       begin
-        Bucket[Index] := MergeUpdate(Bucket[Index], AUpdateJson);
-        Exit(1);
+        Updated := MergeUpdate(Bucket[Index], AUpdateJson);
+        Bucket[Index] := Updated;
+        Result := 1;
+        Break;
       end;
   finally
     FLock.Leave;
   end;
+  if Result = 1 then
+    Emit(mcoUpdate, ADatabase, ACollection, Updated);
 end;
 
 function TMemoryMongoStore.DeleteOne(const ADatabase, ACollection,
@@ -384,20 +436,26 @@ function TMemoryMongoStore.DeleteOne(const ADatabase, ACollection,
 var
   Bucket: IList<string>;
   Index: Integer;
+  Removed: string;
 begin
   Result := 0;
+  Removed := '';
   FLock.Enter;
   try
     Bucket := GetBucket(ADatabase, ACollection, False);
     for Index := 0 to Bucket.Count - 1 do
       if MatchesFilter(Bucket[Index], AFilterJson) then
       begin
+        Removed := Bucket[Index];
         Bucket.Delete(Index);
-        Exit(1);
+        Result := 1;
+        Break;
       end;
   finally
     FLock.Leave;
   end;
+  if Result = 1 then
+    Emit(mcoDelete, ADatabase, ACollection, Removed);
 end;
 
 function TMemoryMongoStore.DeleteMany(const ADatabase, ACollection,
@@ -405,8 +463,11 @@ function TMemoryMongoStore.DeleteMany(const ADatabase, ACollection,
 var
   Bucket: IList<string>;
   Index: Integer;
+  Removed: IList<string>;
+  Doc: string;
 begin
   Result := 0;
+  Removed := TCollections.CreateList<string>;
   FLock.Enter;
   try
     Bucket := GetBucket(ADatabase, ACollection, False);
@@ -415,6 +476,7 @@ begin
     begin
       if MatchesFilter(Bucket[Index], AFilterJson) then
       begin
+        Removed.Add(Bucket[Index]);
         Bucket.Delete(Index);
         Inc(Result);
       end
@@ -424,6 +486,8 @@ begin
   finally
     FLock.Leave;
   end;
+  for Doc in Removed do
+    Emit(mcoDelete, ADatabase, ACollection, Doc);
 end;
 
 function TMemoryMongoStore.CountDocuments(const ADatabase, ACollection,
@@ -440,10 +504,12 @@ var
   Stored: string;
   Parsed: TJSONObject;
   Id: string;
+  Emitted: IList<string>;
 begin
   if ADocumentsJson = nil then
     raise EArgumentNilException.Create('ADocumentsJson');
   Result := TCollections.CreateList<string>;
+  Emitted := TCollections.CreateList<string>;
   FLock.Enter;
   try
     Bucket := GetBucket(ADatabase, ACollection, True);
@@ -459,10 +525,13 @@ begin
       end;
       Bucket.Add(Stored);
       Result.Add(Id);
+      Emitted.Add(Stored);
     end;
   finally
     FLock.Leave;
   end;
+  for Doc in Emitted do
+    Emit(mcoInsert, ADatabase, ACollection, Doc);
 end;
 
 function TMemoryMongoStore.Aggregate(const ADatabase, ACollection,

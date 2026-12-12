@@ -63,6 +63,7 @@ contains
   Dext.Search in '..\..\Sources\Search\Dext.Search.pas',
   Dext.Mongo.Attributes in '..\..\Sources\Mongo\Dext.Mongo.Attributes.pas',
   Dext.Mongo.Client in '..\..\Sources\Mongo\Dext.Mongo.Client.pas',
+  Dext.Mongo.ChangeStreams in '..\..\Sources\Mongo\Dext.Mongo.ChangeStreams.pas',
   Dext.Mongo.Aggregate in '..\..\Sources\Mongo\Dext.Mongo.Aggregate.pas',
   Dext.Mongo.Memory in '..\..\Sources\Mongo\Dext.Mongo.Memory.pas',
   Dext.Mongo.Bson in '..\..\Sources\Mongo\Dext.Mongo.Bson.pas',

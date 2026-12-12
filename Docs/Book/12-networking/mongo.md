@@ -54,7 +54,19 @@ TMongoServiceExtensions.AddMongoWireMock(Services, Uri);
 TMongoServiceExtensions.AddMongoWire(Services, Uri);
 ```
 
-Change streams / Atlas Vector Search stay on later feature branches. Live Atlas hello/CRUD is Cesar-gated (DFE-26).
+## Change streams (memory)
+
+```pascal
+uses Dext.Mongo.ChangeStreams;
+
+Stream := TMongoChangeStreams.WatchOrRaise(Store, 'demo', 'items');
+Col.InsertOne('{"name":"a"}');
+if Stream.TryNext(Ev) then
+  // Ev.Operation = mcoInsert; Ev.RawJson has operationType/ns/documentKey
+Stream.Close;
+```
+
+`TMemoryMongoStore` implements `IMongoChangeStreamHub` and publishes insert/update/delete. Live Atlas `$changeStream` stays Cesar-gated (DFE-26). Atlas Vector Search is a separate feature branch. Live Atlas hello/CRUD is Cesar-gated (DFE-26).
 
 ## Typed POCOs
 
