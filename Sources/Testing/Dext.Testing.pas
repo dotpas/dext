@@ -27,6 +27,15 @@
 
 unit Dext.Testing;
 
+// On Linux the stack trace of a failure comes from the unwind tables and the
+// DWARF debug information. An optimized build folds small routines into their
+// callers, and their frames disappear from the trace.
+{$IF DEFINED(LINUX)}
+  {$IFOPT O+}
+    {$MESSAGE HINT 'Dext.Testing: optimization is on ($O+). On Linux the stack trace of a failing test loses the frames of small routines; build the test project with $O- (Debug).'}
+  {$ENDIF}
+{$IFEND}
+
 interface
 
 uses
