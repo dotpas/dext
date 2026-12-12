@@ -45,6 +45,12 @@ type
     procedure Memory_InsertFindUpdateDelete;
     [Test]
     procedure TypedCollection_MapsBsonIdAndElement;
+    [Test]
+    procedure Memory_InsertMany_ReturnsIds;
+    [Test]
+    procedure Memory_Aggregate_MatchGroupSortLimit;
+    [Test]
+    procedure Memory_UniqueIndex_RejectsDuplicate;
   end;
 
 implementation
@@ -129,6 +135,78 @@ begin
   finally
     Typed.Free;
   end;
+end;
+
+procedure TDextMongoTests.Memory_InsertMany_ReturnsIds;
+var
+  Client: IMongoClient;
+  Col: IMongoCollection;
+  Docs: IList<string>;
+  Ids: IList<string>;
+begin
+  Client := TMongoClient.Create('mongodb://localhost:27017', TMemoryMongoStore.Create);
+  Col := Client.GetDatabase('demo').GetCollection('bulk');
+  Docs := TCollections.CreateList<string>;
+  Docs.Add('{"name":"a","qty":1}');
+  Docs.Add('{"name":"b","qty":2}');
+  Docs.Add('{"name":"c","qty":3}');
+  Ids := Col.InsertMany(Docs);
+  Dext.Assertions.Should(Ids.Count).Be(3);
+  Dext.Assertions.Should(Ids[0] <> '').BeTrue;
+  Dext.Assertions.Should(Col.CountDocuments).Be(3);
+end;
+
+procedure TDextMongoTests.Memory_Aggregate_MatchGroupSortLimit;
+var
+  Client: IMongoClient;
+  Col: IMongoCollection;
+  Docs: IList<string>;
+  Pipeline: string;
+begin
+  Client := TMongoClient.Create('mongodb://localhost:27017', TMemoryMongoStore.Create);
+  Col := Client.GetDatabase('demo').GetCollection('sales');
+  Col.InsertOne('{"cat":"fruit","qty":5}');
+  Col.InsertOne('{"cat":"fruit","qty":3}');
+  Col.InsertOne('{"cat":"veg","qty":2}');
+  Col.InsertOne('{"cat":"veg","qty":8}');
+  Col.InsertOne('{"cat":"dairy","qty":1}');
+
+  Pipeline :=
+    '[{"$match":{"cat":"fruit"}},' +
+    '{"$group":{"_id":"$cat","total":{"$sum":"$qty"}}},' +
+    '{"$sort":{"total":-1}},' +
+    '{"$limit":1}]';
+  Docs := Col.Aggregate(Pipeline);
+  Dext.Assertions.Should(Docs.Count).Be(1);
+  Dext.Assertions.Should(Docs[0]).Contain('"total":8');
+  Dext.Assertions.Should(Docs[0]).Contain('"_id":"fruit"');
+
+  Docs := Col.Aggregate('[{"$count":"n"}]');
+  Dext.Assertions.Should(Docs.Count).Be(1);
+  Dext.Assertions.Should(Docs[0]).Contain('"n":5');
+end;
+
+procedure TDextMongoTests.Memory_UniqueIndex_RejectsDuplicate;
+var
+  Client: IMongoClient;
+  Col: IMongoCollection;
+  Raised: Boolean;
+begin
+  Client := TMongoClient.Create('mongodb://localhost:27017', TMemoryMongoStore.Create);
+  Col := Client.GetDatabase('demo').GetCollection('sku');
+  Dext.Assertions.Should(Col.CreateIndex('{"sku":1}', 'sku_1', True)).Be('sku_1');
+  Dext.Assertions.Should(Col.ListIndexes.Count).Be(1);
+  Col.InsertOne('{"sku":"A-1","name":"one"}');
+  Raised := False;
+  try
+    Col.InsertOne('{"sku":"A-1","name":"two"}');
+  except
+    on E: EDextMongoException do
+      Raised := True;
+  end;
+  Dext.Assertions.Should(Raised).BeTrue;
+  Dext.Assertions.Should(Col.DropIndex('sku_1')).BeTrue;
+  Dext.Assertions.Should(Col.ListIndexes.Count).Be(0);
 end;
 
 end.

@@ -21,6 +21,7 @@ interface
 uses
   Dext.Mongo.Attributes,
   Dext.Mongo.Client,
+  Dext.Mongo.Aggregate,
   Dext.Mongo.Memory,
   Dext.Mongo.Extensions;
 
@@ -42,6 +43,7 @@ type
   // TMongoCollectionOf<T> — use Dext.Mongo.Client.TMongoCollectionOf<T>
   TMongoClient = Dext.Mongo.Client.TMongoClient;
 
+  TMongoAggregateRunner = Dext.Mongo.Aggregate.TMongoAggregateRunner;
   TMemoryMongoStore = Dext.Mongo.Memory.TMemoryMongoStore;
   TMongoServiceExtensions = Dext.Mongo.Extensions.TMongoServiceExtensions;
 
