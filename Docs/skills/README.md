@@ -23,6 +23,7 @@ Focused instruction packages for writing correct, idiomatic **Dext** (Delphi mod
 | **dext-background** | `dext-background.md` | Background workers (`IHostedService`), configuration (`IConfiguration`, Options pattern), async tasks (`TAsyncTask`) |
 | **dext-networking** | `dext-networking.md` | REST client, async HTTP, gRPC/protobuf, S54 direct/generated codecs, typed responses, connection pooling |
 | **dext-logging** | `dext-logging.md` | Structured logging (`ILogger`), Log Levels, Async logging (RingBuffer), APM sinks (Seq, OpenTelemetry OTLP) |
+| **dext-observability** | `dext-observability.md` | S78 Observability Hub, `UseDextObservability`, `/_dext/dashboard`, Hub vs Sidecar vs OTLP |
 | **dext-resilience** | `dext-resilience.md` | Resilience Pipeline, Polly-style fault handling (Retry, Circuit Breaker, Fallback, Timeout) |
 | **dext-realtime** | `dext-realtime.md` | Hubs (`THub`), SignalR-compatible real-time messaging, groups, `IHubContext<T>` |
 | **dext-database-as-api** | `dext-database-as-api.md` | Zero-code CRUD REST API from ORM entities (`MapDataApi<T>`) |

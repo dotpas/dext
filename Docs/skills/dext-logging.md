@@ -116,3 +116,7 @@ Builder
 - A full queue (65,536 entries) drops and counts: sinks get a `Warning` from category `Dext.Logging` ("N log entries dropped...") and `TAsyncLoggerFactory.Dropped` holds the total. Logging never blocks the caller.
 - `TLogEntry.Category` carries the logger category for custom `ILogSink` implementations; `Emit` runs on the consumer thread.
 - The Sidecar sink is **off by default**; enable it only with `DEXT_SIDECAR_ENABLED=true` or `TSidecarOptions.Enabled`. Never rely on auto-detection.
+
+## In-app Observability Hub (S78)
+
+For a local live UI inside the same process, prefer `App.Builder.UseDextObservability` → `/_dext/dashboard`. Load skill **dext-observability** for details. Keep Seq/OTLP for production export.
