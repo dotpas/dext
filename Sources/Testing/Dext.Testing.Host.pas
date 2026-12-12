@@ -70,6 +70,9 @@ type
   private
     FPort: Integer;
     FClient: THTTPClient;
+    procedure PostResult(const TestName, Status: string; DurationMs: Double;
+      const ErrorMessage, StackTrace: string);
+    procedure ReportFixtureStageFailures;
   public
     constructor Create(APort: Integer);
     destructor Destroy; override;
@@ -118,12 +121,81 @@ begin
   end;
 end;
 
+function JsonText(const S: string): string;
+begin
+  Result := S.Replace('\', '\\').Replace('"', '\"').Replace(#13, '\r').Replace(#10, '\n').Replace(#9, '\t');
+end;
+
+procedure TDextTestExplorerListener.PostResult(const TestName, Status: string; DurationMs: Double;
+  const ErrorMessage, StackTrace: string);
+var
+  LJSON: string;
+  LStream: TStringStream;
+  LHeaders: TNetHeaders;
+begin
+  LJSON := '{' +
+    '"testName":"' + JsonText(TestName) + '",' +
+    '"status":"' + Status + '",' +
+    '"durationMs":' + FormatFloat('0.####', DurationMs, TFormatSettings.Invariant);
+  if not SameText(Status, 'Passed') and not SameText(Status, 'Skipped') then
+    LJSON := LJSON + ',"error":{' +
+      '"message":"' + JsonText(ErrorMessage) + '",' +
+      '"stackTrace":{"raw":"' + JsonText(StackTrace) + '"}' +
+      '}';
+  LJSON := LJSON + '}';
+
+  LStream := TStringStream.Create(LJSON, TEncoding.UTF8);
+  try
+    try
+      SetLength(LHeaders, 1);
+      LHeaders[0] := TNetHeader.Create('Content-Type', 'application/json');
+      FClient.Post('http://localhost:' + FPort.ToString + '/', LStream, nil, LHeaders);
+    except
+      on E: Exception do
+        SafeWriteLn('TDextTestExplorerListener: POST failed: ' + E.ClassName + ': ' + E.Message);
+    end;
+  finally
+    LStream.Free;
+  end;
+end;
+
+procedure TDextTestExplorerListener.ReportFixtureStageFailures;
+var
+  Info: TTestInfo;
+  Entry: TTestListEntry;
+  Sent: TStringList;
+  Name: string;
+begin
+  // A constructor or [BeforeAll] that failed leaves the fixture's tests
+  // without a result: no test of it ran. The tree shows each of them with
+  // the error of the stage, so the red run has a node that says why.
+  Sent := TStringList.Create;
+  try
+    for Info in TTestRunner.TestResults do
+      if (Info.CodeAddress = nil) and (Info.Result = trError) and
+         (SameText(Info.TestName, 'Constructor') or SameText(Info.TestName, 'BeforeAll')) then
+        for Entry in TTestRunner.ListTests(TTestRunner.ActiveFilter) do
+          if (Entry.UnitName = Info.UnitName) and (Entry.ClassName = Info.ClassName) then
+          begin
+            Name := Entry.ClassName + '.' + Entry.TestName;
+            if Sent.IndexOf(Name) >= 0 then
+              Continue;
+            Sent.Add(Name);
+            PostResult(Name, 'Error', 0, Info.ErrorMessage, Info.StackTrace);
+          end;
+  finally
+    Sent.Free;
+  end;
+end;
+
 procedure TDextTestExplorerListener.OnRunComplete(const Summary: TTestSummary);
 var
   LJSON: string;
   LStream: TStringStream;
   LHeaders: TNetHeaders;
 begin
+  ReportFixtureStageFailures;
+
   LJSON := '{' +
     '"event":"RunComplete",' +
     '"passed":' + Summary.Passed.ToString + ',' +

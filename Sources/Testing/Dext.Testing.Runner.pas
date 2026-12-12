@@ -375,6 +375,9 @@ type
     /// </summary>
     class function ListTests(const AFilter: TTestFilter): TArray<TTestListEntry>;
 
+    /// <summary>The filter of the current (or last) run.</summary>
+    class function ActiveFilter: TTestFilter;
+
     /// <summary>
     ///   True when no test failed and at least one test ran. A run that
     ///   executes zero tests (non-public [Test] methods, a filter that matches
@@ -2573,6 +2576,11 @@ begin
   if FTestResults = nil then
     Exit(nil);
   Result := FTestResults.ToArray;
+end;
+
+class function TTestRunner.ActiveFilter: TTestFilter;
+begin
+  Result := FFilter;
 end;
 
 class function TTestRunner.ListTests(const AFilter: TTestFilter): TArray<TTestListEntry>;

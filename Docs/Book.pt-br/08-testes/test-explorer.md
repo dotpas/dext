@@ -79,6 +79,12 @@ Os dois samples são manuais. `IntentionalFail` e `DeepCallFail` falham de prop�
 
 No `.cbproj`, se a plataforma ativa for Win32, Win64 clássico, `bcc32c` ou `bcc64`, o Explorer esconde a caixa de coverage, o menu e a aba Coverage. No Run, o log registra que Win32 e o Win64 clássico não suportam code coverage. Um `.dproj` continua com o Delphi Code Coverage.
 
+## Fases da fixture e execução em paralelo (`.dproj`)
+
+Quando o construtor ou o `[BeforeAll]` de uma fixture falha, nenhum teste dela é executado. A árvore mostra cada um desses testes como erro, com a mensagem da fase (`Constructor failed: ...`), então uma execução vermelha sempre tem um nó que diz o porquê. Um `[AfterAll]` que falha vem depois de os testes já terem informado o resultado; ele reprova a execução e aparece no console e nos relatórios.
+
+O Explorer executa a suíte em série, a menos que o host chame `MaxParallelism(N)` ou que **Custom Command Line Parameters** tenha `-parallel:N`. Numa execução em paralelo, os resultados chegam na ordem em que os testes terminam, e a árvore coloca cada um pelo nome. Um breakpoint para só a thread que o atingiu, enquanto as outras fixtures continuam, então depure sem `-parallel`. A cobertura de linha com `-parallel` ainda não foi verificada.
+
 ## Cobertura de linha no Delphi
 
 No projeto `.dproj`, ligue o mapa detalhado (Debug Trace / MAP Detailed). No Explorer, marque **Collect code coverage on Run All / Selected** e rode a suíte. O expert chama o Delphi Code Coverage, lê o XML e pinta o gutter. O mesmo relatório sai pela linha de comando com `dext test --coverage`.

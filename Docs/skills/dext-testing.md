@@ -440,6 +440,8 @@ Install from source. We are still deciding whether to ship a prebuilt DLL: it is
 - Delphi line coverage needs a detailed MAP and **Collect code coverage**. The tool is Delphi Code Coverage.
 - C++ line coverage is **Win64x only** (`bcc64x`). On any other `.cbproj` platform the Explorer hides the coverage checkbox, menu and tab, and the run log says Win32 and classic Win64 do not support code coverage.
 - Win64x compiler options that reach `bcc64x -cc1`: `-fprofile-instrument=clang -fcoverage-mapping`. Linker: `-lclang_rt.profile-x86_64`. After the run the Explorer reads LCOV from LLVM 20 `llvm-cov`. RAD Studio does not ship `llvm-cov`. Do not use `-fprofile-instr-generate` on the MSBuild `-cc1` line. Set `DEXT_LLVM_BIN` when LLVM 20 is not under `C:\Program Files\LLVM\bin`; major 18 is rejected.
+- A failed fixture constructor or `[BeforeAll]` shows each test of that fixture as an error with the stage message.
+- Parallel (`-parallel:N` in Custom Command Line Parameters, or `MaxParallelism` in the host): results arrive in completion order; debug without it.
 - Console tab filter: All / Errors / Analytics. Coverage % uses a compact block bar.
 - Do not wrap a C++ exe with Delphi Code Coverage. The C++ map has no line table. Do not embed a profiler for classic Win32 or Win64. An integrated profiler is only an idea.
 - This is not an Embarcadero feature. Do not describe the C++ expert as finished support.
