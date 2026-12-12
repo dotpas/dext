@@ -15,7 +15,7 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 - `IMongoCollection`: Find / InsertOne / UpdateOne / Delete / Count — done
 - POCO mapping + `[BsonId]` / `[BsonElement]` / `[BsonIgnore]` — done (`TMongoMapper`, `TMongoCollectionOf<T>`)
 - Telemetry spans (`db.system=mongodb`) — done
-- CLI template `dext new mongo-api` — deferred
+- CLI template `dext new mongo-api` — local MVP (AddMongo memory path)
 - FireDAC Mongo (`DEXT_ENABLE_DB_MONGODB`) — secondary compat path (unchanged)
 - Native wire protocol / live Atlas round-trip — deferred (pluggable `IMongoDocumentStore`)
 

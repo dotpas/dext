@@ -62,4 +62,9 @@ TLambdaRuntime.Run(TEventBridgeAdapter.Wrap(
 
 Local emulator: `Scripts/lambda/run-rie.ps1` (Docker + AWS RIE).
 
-CLI templates (`dext new lambda`) remain deferred; the sample + scripts are the supported path today.
+```bash
+dext new lambda MyFunc
+dext publish lambda --bootstrap path/to/bootstrap --dry-run
+```
+
+Live AWS deploy remains operator-gated (`Scripts/lambda/deploy-function.ps1` + role).
