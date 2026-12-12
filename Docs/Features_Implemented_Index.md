@@ -611,6 +611,8 @@ Dext features a native, high-performance Redis client library supporting RESP2/R
 ### 5.3.5 Unified Search (S82) (`Dext.Search`)
 - **`IDextSearch` / `IDextSearchIndex`** — Index / Remove / Rebuild / Search with Top/Skip.
 - **`TMemorySearchEngine`** — Mandatory in-memory FTS fallback (AND tokenization); `AddDextSearch(spAuto|spMemory)`.
+- **`TSqliteFts5SearchEngine`** — Local SQLite FTS5 sidecar (FireDAC); `AddDextSearchSqlite` / `spSqliteFts5`.
+- **`TDextSearchText`** — Shared tokenize / FTS5 MATCH / snippet helpers.
 - **`[Searchable]` / `[SearchField]`** — Attributes for upcoming entity-driven indexing (`spSqliteFts5` / dialect providers deferred).
 
 ### 5.4 Native TLS/SSL (`Dext.Net.Security`)

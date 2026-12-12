@@ -622,6 +622,8 @@ O Dext inclui uma biblioteca cliente nativa e de alta performance para o Redis, 
 ### 5.3.5 Busca unificada (S82) (`Dext.Search`)
 - **`IDextSearch` / `IDextSearchIndex`** — Index / Remove / Rebuild / Search com Top/Skip.
 - **`TMemorySearchEngine`** — Fallback FTS obrigatório em memória (tokenização AND); `AddDextSearch(spAuto|spMemory)`.
+- **`TSqliteFts5SearchEngine`** — Sidecar SQLite FTS5 local (FireDAC); `AddDextSearchSqlite` / `spSqliteFts5`.
+- **`TDextSearchText`** — Helpers compartilhados de tokenize / MATCH FTS5 / snippet.
 - **`[Searchable]` / `[SearchField]`** — Atributos para indexação dirigida por entidade (`spSqliteFts5` / providers por dialeto adiados).
 
 ### 5.4 Arquitetura TLS/SSL (`Dext.Net.Security`)

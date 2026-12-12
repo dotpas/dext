@@ -21,6 +21,7 @@ interface
 uses
   Dext.Search.Attributes,
   Dext.Search.Core,
+  Dext.Search.Sqlite,
   Dext.Search.Extensions;
 
 type
@@ -35,7 +36,9 @@ type
   TSearchOptions = Dext.Search.Core.TSearchOptions;
   IDextSearchIndex = Dext.Search.Core.IDextSearchIndex;
   IDextSearch = Dext.Search.Core.IDextSearch;
+  TDextSearchText = Dext.Search.Core.TDextSearchText;
   TMemorySearchEngine = Dext.Search.Core.TMemorySearchEngine;
+  TSqliteFts5SearchEngine = Dext.Search.Sqlite.TSqliteFts5SearchEngine;
 
   TSearchServiceExtensions = Dext.Search.Extensions.TSearchServiceExtensions;
 
