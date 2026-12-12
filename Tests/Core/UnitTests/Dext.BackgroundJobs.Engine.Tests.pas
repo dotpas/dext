@@ -137,6 +137,9 @@ end;
 
 procedure TJobEngineTests.TearDown;
 begin
+  // TDextJobs keeps the client of the last Boot (and, through it, the
+  // storage) in a class var: release it with the rest of the test
+  TDextJobs.Initialize(nil);
   FClient := nil;
   FStorage := nil;
   FProvider := nil;

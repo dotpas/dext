@@ -330,7 +330,7 @@ const
   // Caches filled on first use, by unit and class name: classes of the RTL
   // that are not public, and Dext's own metadata caches, whose units this
   // one does not use
-  KNOWN_CACHES: array[0..8] of string = (
+  KNOWN_CACHES: array[0..11] of string = (
     'System.Rtti|TPrivateHeap',
     'System.Rtti|TFinalizer',
     'System.Rtti|TMethodImplementation.TInvokeInfo',
@@ -339,7 +339,10 @@ const
     'Dext.Core.Reflection|TPropertyHandler',
     'Dext.Core.SmartTypes|TPropInfo',
     'Dext.Entity.Mapping|TPropertyMap',
-    'Dext.Entity.Mapping|TEntityMap');
+    'Dext.Entity.Mapping|TEntityMap',
+    'Dext.Json|TSerializationPlanHolder',
+    'Dext.Json|TRecordPlanHolder',
+    'Dext.Core.TypeModel|TDextTypeCodecPlan');
 var
   Ignored: TClass;
   Name, Key: string;
