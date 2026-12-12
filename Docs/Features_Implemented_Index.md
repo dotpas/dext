@@ -965,8 +965,10 @@ The framework embeds a premium, high-performance, asynchronous observability sui
 
 ### 16.0 AddDextAI (S79)
 - **`AddDextAI`** — DI registration from `provider:model` (`openai`, `anthropic`, `ollama`) or `TAgentConfig` / injected `ILLMProvider`.
-- **`IDextAIChat`** — Chat façade over `TAgentRunner`.
+- **`IDextAIChat`** — Chat façade over `TAgentRunner` with `ChatStream` token callback.
 - **`MapAIChat`** — `POST /ai/chat` JSON helper (`message` → `answer`).
+- **`MapAIChatStream`** — `POST /ai/chat/stream` SSE (`token` / `done` / `error`).
+- **`dext new ai-agent`** — project template (also `web` / `console`); Ollama default, no cloud account for unit path.
 
 The framework provides a native, zero-dependency implementation of the **MCP 2025-03-26** specification, enabling Dext applications to expose tools, resources, and prompts to AI agents (like Claude Desktop and Claude Code).
 

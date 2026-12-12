@@ -9,7 +9,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  S79 — Facade for AddDextAI / MapAIChat.                                  }
+{  S79 — Facade for AddDextAI / MapAIChat / streaming.                      }
 {                                                                           }
 {***************************************************************************}
 unit Dext.AI;
@@ -23,6 +23,7 @@ uses
   Dext.AI.Agent.Factory,
   Dext.AI.Agent.Runner,
   Dext.AI.Chat,
+  Dext.AI.Streaming,
   Dext.AI.Extensions,
   Dext.AI.Web;
 
@@ -39,6 +40,9 @@ type
 
   IDextAIChat = Dext.AI.Chat.IDextAIChat;
   TDextAIChat = Dext.AI.Chat.TDextAIChat;
+
+  TAITokenCallback = Dext.AI.Streaming.TAITokenCallback;
+  TDextAIStream = Dext.AI.Streaming.TDextAIStream;
 
   TDextAIConfig = Dext.AI.Extensions.TDextAIConfig;
   TDextAIServiceExtensions = Dext.AI.Extensions.TDextAIServiceExtensions;

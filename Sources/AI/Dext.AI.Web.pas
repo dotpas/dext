@@ -9,7 +9,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-11-15                                                      }
 {                                                                           }
-{  S79 — MapAIChat endpoint helper.                                         }
+{  S79 — MapAIChat / MapAIChatStream endpoint helpers.                      }
 {                                                                           }
 {***************************************************************************}
 unit Dext.AI.Web;
@@ -26,7 +26,8 @@ uses
   Dext.Web.Results,
   Dext.DI.Interfaces,
   Dext.AI.Chat,
-  Dext.AI.Agent.Contracts;
+  Dext.AI.Agent.Contracts,
+  Dext.AI.Streaming;
 
 type
   /// <summary>Application builder helpers for AI HTTP endpoints.</summary>
@@ -38,13 +39,20 @@ type
     /// </summary>
     class function MapAIChat(const AApp: IApplicationBuilder;
       const APath: string = '/ai/chat'): IApplicationBuilder; static;
+    /// <summary>
+    ///   Maps <c>POST {path}</c> that streams SSE events:
+    ///   <c>token</c>, then <c>done</c> (or <c>error</c>).
+    /// </summary>
+    class function MapAIChatStream(const AApp: IApplicationBuilder;
+      const APath: string = '/ai/chat/stream'): IApplicationBuilder; static;
   end;
 
 implementation
 
 uses
   System.JSON,
-  Dext.DI.Core;
+  Dext.DI.Core,
+  Dext.Web.Indy;
 
 function ReadRequestBody(AContext: IHttpContext): string;
 var
@@ -91,13 +99,31 @@ begin
   end;
 end;
 
-function JsonEscape(const AText: string): string;
+procedure ConfigureChatSse(const AResponse: IHttpResponse);
 begin
-  Result := AText.Replace('\', '\\', [rfReplaceAll])
-    .Replace('"', '\"', [rfReplaceAll])
-    .Replace(#13#10, '\n', [rfReplaceAll])
-    .Replace(#10, '\n', [rfReplaceAll])
-    .Replace(#13, '\n', [rfReplaceAll]);
+  AResponse.SetContentType('text/event-stream; charset=utf-8');
+  AResponse.AddHeader('Cache-Control', 'no-cache');
+  AResponse.AddHeader('Connection', 'keep-alive');
+  AResponse.AddHeader('X-Accel-Buffering', 'no');
+end;
+
+procedure BeginChatSse(const AResponse: IHttpResponse);
+begin
+  ConfigureChatSse(AResponse);
+  if AResponse is TDextIndyHttpResponse then
+    TDextIndyHttpResponse(AResponse).BeginStreamingResponse;
+end;
+
+procedure WriteSseAndFlush(const AResponse: IHttpResponse; const APayload: string);
+begin
+  AResponse.Write(APayload);
+  AResponse.Flush;
+end;
+
+procedure EndChatSse(const AResponse: IHttpResponse);
+begin
+  if AResponse is TDextIndyHttpResponse then
+    TDextIndyHttpResponse(AResponse).EndStreamingResponse;
 end;
 
 { TDextAIWebExtensions }
@@ -142,11 +168,76 @@ begin
       AgentResult := Chat.Chat(Message);
       if AgentResult.Success then
         Payload := Format('{"answer":"%s","success":true,"iterations":%d}',
-          [JsonEscape(AgentResult.FinalAnswer), AgentResult.Iterations])
+          [TDextAIStream.EscapeJson(AgentResult.FinalAnswer), AgentResult.Iterations])
       else
         Payload := Format('{"answer":"","success":false,"error":"%s","iterations":%d}',
-          [JsonEscape(AgentResult.ErrorMsg), AgentResult.Iterations]);
+          [TDextAIStream.EscapeJson(AgentResult.ErrorMsg), AgentResult.Iterations]);
       Results.Json(Payload).Execute(AContext);
+    end);
+end;
+
+class function TDextAIWebExtensions.MapAIChatStream(const AApp: IApplicationBuilder;
+  const APath: string): IApplicationBuilder;
+var
+  Path: string;
+begin
+  if AApp = nil then
+    raise EArgumentNilException.Create('AApp');
+  Path := APath;
+  if Path = '' then
+    Path := '/ai/chat/stream';
+
+  Result := AApp.MapPost(Path,
+    procedure(AContext: IHttpContext)
+    var
+      Chat: IDextAIChat;
+      Body: string;
+      Message: string;
+      AgentResult: TAgentResult;
+      Response: IHttpResponse;
+    begin
+      Response := AContext.Response;
+      Chat := TDextServices.GetService<IDextAIChat>(AContext.Services);
+      if Chat = nil then
+      begin
+        BeginChatSse(Response);
+        try
+          WriteSseAndFlush(Response,
+            TDextAIStream.FormatErrorEvent('IDextAIChat not registered. Call AddDextAI.'));
+        finally
+          EndChatSse(Response);
+        end;
+        Exit;
+      end;
+
+      Body := ReadRequestBody(AContext);
+      Message := ExtractMessage(Body);
+      if Message = '' then
+      begin
+        BeginChatSse(Response);
+        try
+          WriteSseAndFlush(Response,
+            TDextAIStream.FormatErrorEvent('JSON body must include message'));
+        finally
+          EndChatSse(Response);
+        end;
+        Exit;
+      end;
+
+      BeginChatSse(Response);
+      try
+        AgentResult := Chat.ChatStream(Message,
+          procedure(const AToken: string)
+          begin
+            WriteSseAndFlush(Response, TDextAIStream.FormatTokenEvent(AToken));
+          end);
+
+        WriteSseAndFlush(Response,
+          TDextAIStream.FormatDoneEvent(AgentResult.FinalAnswer, AgentResult.Success,
+            AgentResult.Iterations, AgentResult.ErrorMsg));
+      finally
+        EndChatSse(Response);
+      end;
     end);
 end;
 

@@ -971,6 +971,8 @@ O framework inclui uma suíte de observabilidade premium, de alta performance e 
 
 ### 16.0 AddDextAI (S79)
 - **`AddDextAI`** — registro DI a partir de `provider:model` (`openai`, `anthropic`, `ollama`) ou `TAgentConfig` / `ILLMProvider` injetado.
+- **`IDextAIChat.ChatStream`** — callback de tokens; **`MapAIChatStream`** — SSE `token`/`done`.
+- **`dext new ai-agent`** — template de projeto (também `web` / `console`); Ollama padrão.
 - **`IDextAIChat`** — fachada de chat sobre `TAgentRunner`.
 - **`MapAIChat`** — helper `POST /ai/chat` JSON (`message` → `answer`).
 

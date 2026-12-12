@@ -90,7 +90,7 @@ Product bets from [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md). All start a
 ID | Title | Status | Goal
 :---: | :--- | :---: | :---
 **S78** | [Observability Hub](S78-Observability-Hub.md) | 📝 Draft | Local APM Hub UI consolidating S03/S24/S27.
-**S79** | [AddDextAI](S79-AddDextAI.md) | 📝 Draft | One-liner AI DX for apps (Agent/Graph/MCP already exist).
+**S79** | [AddDextAI](S79-AddDextAI.md) | ✅ Local MVP | AddDextAI + SSE stream + `dext new ai-agent` (Hubs/RAG deferred).
 **S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
 **S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
 **S82** | [Dext.Search](S82-Dext-Search.md) | 🚧 Implementing | Memory FTS + local SQLite FTS5; other dialects / hybrid deferred.
@@ -106,7 +106,7 @@ Product bets from [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md). All start a
 ID | Title | Status | Goal
 :---: | :--- | :---: | :---
 **S78** | [Observability Hub](S78-Observability-Hub.md) | 📝 Draft | Local APM Hub UI consolidating S03/S24/S27.
-**S79** | [AddDextAI](S79-AddDextAI.md) | 📝 Draft | One-liner AI DX for apps (Agent/Graph/MCP already exist).
+**S79** | [AddDextAI](S79-AddDextAI.md) | ✅ Local MVP | AddDextAI + SSE stream + `dext new ai-agent` (Hubs/RAG deferred).
 **S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
 **S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
 **S82** | [Dext.Search](S82-Dext-Search.md) | 🚧 Implementing | Memory FTS + local SQLite FTS5; other dialects / hybrid deferred.

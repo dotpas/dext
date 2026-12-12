@@ -12,8 +12,8 @@ begin
   SetConsoleCharSet();
   try
     SafeWriteLn;
-    SafeWriteLn('Dext AI AddDextAI Unit Tests');
-    SafeWriteLn('============================');
+    SafeWriteLn('Dext AI AddDextAI / Streaming / New Unit Tests');
+    SafeWriteLn('==============================================');
     SafeWriteLn;
     RunTests(TTest
       .Configure

@@ -1,0 +1,23 @@
+# @ProjectName
+
+Scaffolded with `dext new ai-agent`.
+
+## Run locally (Ollama)
+
+1. Install and start [Ollama](https://ollama.com), then `ollama pull llama3.2`.
+2. Open `@ProjectName.dproj` and build.
+3. Call:
+
+```http
+POST /ai/chat
+{"message":"Hello"}
+
+POST /ai/chat/stream
+{"message":"Hello"}
+```
+
+SSE stream emits `token` events then a final `done` event.
+
+## Switch provider
+
+Edit `Startup.pas` — change `@ProviderString` to `openai:gpt-4o` or `anthropic:claude-sonnet-4-6` and set the matching API key environment variable.

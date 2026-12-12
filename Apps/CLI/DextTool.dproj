@@ -90,6 +90,8 @@ $(PostBuildEvent)]]></PostBuildEvent>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.MigrateList.pas"/>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.MigrateUp.pas"/>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.Scaffold.pas"/>
+        <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.New.pas"/>
+        <DCCReference Include="..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.New.pas"/>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.Test.pas"/>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.DevCerts.pas"/>
         <DCCReference Include="Tools\Dext.Hosting.CLI.Tools.DocGen.pas"/>

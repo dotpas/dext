@@ -1,4 +1,4 @@
-﻿package Dext.Hosting.Core;
+package Dext.Hosting.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -52,6 +52,7 @@ contains
   Dext.Hosting.CLI.Config in '..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.Config.pas',
   Dext.Hosting.CLI in '..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.pas',
   Dext.Hosting.CLI.Registry in '..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.Registry.pas',
+  Dext.Hosting.CLI.New in '..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.New.pas',
   Dext.Hosting.CLI.Tools.CodeCoverage in '..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.Tools.CodeCoverage.pas',
   Dext.Hosting.CLI.Tools.Sonar in '..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.Tools.Sonar.pas',
   Dext.Hosting.CLI.Tools.FacadeGenerator in '..\..\Sources\Hosting\CLI\Tools\Dext.Hosting.CLI.Tools.FacadeGenerator.pas',
