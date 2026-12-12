@@ -160,6 +160,7 @@ Add the paths to the compiled files in the Library Path of the IDE.
 > - **21.0** for Delphi 10.4 Sydney
 > - **22.0** for Delphi 11 Alexandria
 > - **23.0** for Delphi 12 Athens
+> - **37.0** for Delphi 13 Florence
 
 1. In Delphi, go to **Tools** > **Options** > **Language** > **Delphi** > **Library**.
 2. Select your target **Platform** (e.g., Windows 32-bit).

@@ -84,7 +84,9 @@ Investigação sobre o suporte a arquiteturas Serverless (FaaS). O Delphi tem gr
 - [ ] **Dext.Lambda**: Implementação do `bootstrap` Linux que faz polling na AWS Runtime API.
   - Permite rodar binários Delphi nativos como Lambdas.
   - Vantagem: Startup time de milissegundos vs JVM/.NET.
+  - 📑 **Spec:** [S80 — Dext.Lambda](../Specs/S80-Dext-Lambda.md) · plano [EVOLUTION_2026](EVOLUTION_2026.md)
 
 ### 2. Azure Functions (Custom Handler)
 - [ ] **Dext.AzureFunctions**: Adaptação para rodar como um servidor web leve que responde ao host do Azure Functions.
   - O Dext já é um servidor web, então a adaptação é mínima (apenas mapeamento de triggers).
+  - Fase 2 de S80 (mesmo modelo de handler).
