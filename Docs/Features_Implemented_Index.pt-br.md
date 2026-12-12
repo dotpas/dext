@@ -716,7 +716,7 @@ Publish/Subscribe in-process inspirado no **MediatR** (`Dext.Events`). Handlers 
 
 ### 7.1 Test Runner
 - **CLI Runner** — `dext test` executa a suíte do projeto. Em Windows, `--coverage` gera HTML/XML e `dext_coverage.xml` (SonarQube coverage) via Delphi Code Coverage. O host vivo da suíte é o **Dext Test Explorer** (S36 / seção 7.7), não um dashboard web embutido.
-- **Fluent Runner API** (`Dext.Testing.Fluent`) — Configuração programática: `TTest.Configure.Verbose.RegisterFixtures([...]).Run`. Uma execução sem nenhum teste falha, a menos que o host chame `AllowEmptyRun`. O exe da suíte já lê `-filter:`, `-category:`, `-fixture:`, `-junit:`, `-html:`, `-json:`. `dext test` termina com código de saída 1 quando a suíte falha ou quando a cobertura fica abaixo de `CoverageThreshold`.
+- **Fluent Runner API** (`Dext.Testing.Fluent`) — Configuração programática: `TTest.Configure.Verbose.RegisterFixtures([...]).Run`. Uma execução sem nenhum teste falha, a menos que o host chame `AllowEmptyRun`. O exe da suíte já lê `-filter:`, `-category:`, `-fixture:`, `-junit:`, `-html:`, `-json:`, `-parallel:N`. `dext test` termina com código de saída 1 quando a suíte falha ou quando a cobertura fica abaixo de `CoverageThreshold`.
 
 ### 7.2 Attribute-Based Runner (`Dext.Testing.Attributes`)
 Permite a escrita de testes sem herança de classes base, usando metadados RTTI.
@@ -735,6 +735,7 @@ Permite a escrita de testes sem herança de classes base, usando metadados RTTI.
   - `[Timeout(ms)]` — Falha o teste se o método passar do prazo. O relógio não inclui `[Setup]`, `[TearDown]`, `[BeforeAll]` nem `[AfterAll]`.
   - `[Priority(n)]` — Ordem de execução (menor número primeiro). Não é filtro de CLI.
   - `[Platform('Windows, Linux')]` — Restrição por sistema operacional.
+  - `[Parallelizable]`, `[Parallelizable('Grupo')]`, `[NonParallelizable]` — Com `TTest.Configure.MaxParallelism(N)` (ou `-parallel:N`), até N fixtures `[Parallelizable]` são executadas ao mesmo tempo, cada uma numa thread de trabalho; os testes de uma fixture continuam um de cada vez. Fixtures do mesmo grupo nunca se sobrepõem. Fixtures sem o atributo são executadas sozinhas, antes, na thread que chamou. A saída de console de cada thread sai num bloco por fixture, as chamadas de listeners e eventos são serializadas, o `TThread.Synchronize` de um teste é atendido pela thread principal, e os relatórios mantêm a ordem de uma execução serial. O padrão é serial.
 
 ### 7.3 Fluent Assertions (`Dext.Assertions`)
 API fluente baseada no padrão `Should(Value)`.

@@ -325,6 +325,24 @@ all its tests on it, so the fixture's parameterless constructor runs once.
 Use it only for what is valid for the whole class; per-test state belongs in
 `[Setup]`. A constructor that raises fails only that fixture.
 
+### Parallel fixtures
+
+```pascal
+[TestFixture] [Parallelizable]            // may run beside other fixtures
+TOrderTests = class ... end;
+
+[TestFixture] [Parallelizable('Database')] // never at the same time as another 'Database' fixture
+TOrderRepositoryTests = class ... end;
+
+RunTests(TTest.Configure.MaxParallelism(4).RegisterFixtures([...]));  // or -parallel:4
+```
+
+- Opt-in: without `MaxParallelism(N)` (N > 1) or without `[Parallelizable]`, fixtures run one at a time, as before. `[NonParallelizable]` forces serial.
+- One worker thread per fixture; the tests of a fixture still run one at a time on that thread, with its `[Setup]`/`[TearDown]`.
+- Parallel fixtures must not share unguarded state (globals, files, ports, databases): give them the same group or leave them serial.
+- Worker threads are not the main thread: no VCL; `TThread.Synchronize`/`Queue` from a test work (the runner serves them). COM is initialized on each worker.
+- Console output comes out one block per fixture; reports (JUnit, JSON, Sonar, TRX) keep the serial order.
+
 ## Native DUnitX, DUnit, DUnit2 and TestInsight Integration
 
 ### Decoupled DUnit/DUnit2/DUnitX IDE Runner Integration

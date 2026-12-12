@@ -94,6 +94,15 @@ come back in every run. `[Combinatorial]` is optional.
 > it. The fixture's own parameterless constructor runs once; per-test state
 > belongs in `[Setup]`. A constructor that raises fails only that fixture.
 
+### Parallel fixtures
+
+Mark a fixture `[Parallelizable]` and allow more than one at a time with
+`TTest.Configure.MaxParallelism(4)` (or `-parallel:4`). Each fixture runs on a
+worker thread; its own tests still run one at a time. Fixtures that share a
+resource take the same group, `[Parallelizable('Database')]`, and never
+overlap. Without the attribute a fixture runs alone, as before. Reports keep
+the order of a serial run.
+
 ## Quick Start
 
 ```pascal
@@ -296,6 +305,7 @@ Usage: `MyTestProject.exe [parameters]`
 | `-log` | | Creates a UTF-8 log file (`.log`) |
 | `-dashboard`| `-d` | Starts the local Web Dashboard (Dext.Sidecar) |
 | `-testinsight`| `-x` | Enables TestInsight communication |
+| `-parallel:N` | | Runs up to N `[Parallelizable]` fixtures at the same time |
 
 ### Dext CLI
 

@@ -709,7 +709,7 @@ In-process **MediatR**-style publish/subscribe (`Dext.Events`). Handlers respect
 
 ### 7.1 Test Runner
 - **CLI Runner** — `dext test` runs the project suite. On Windows, `--coverage` produces HTML/XML plus `dext_coverage.xml` (SonarQube coverage) via Delphi Code Coverage. The live host for the suite is **Dext Test Explorer** (S36 / section 7.7), not an embedded web dashboard.
-- **Fluent Runner API** (`Dext.Testing.Fluent`) — Programmatic configuration: `TTest.Configure.Verbose.RegisterFixtures([...]).Run`. A run that executes no tests fails unless the host calls `AllowEmptyRun`. The suite exe already reads `-filter:`, `-category:`, `-fixture:`, `-junit:`, `-html:`, `-json:`. `dext test` exits with code 1 when the suite fails or when coverage is below `CoverageThreshold`.
+- **Fluent Runner API** (`Dext.Testing.Fluent`) — Programmatic configuration: `TTest.Configure.Verbose.RegisterFixtures([...]).Run`. A run that executes no tests fails unless the host calls `AllowEmptyRun`. The suite exe already reads `-filter:`, `-category:`, `-fixture:`, `-junit:`, `-html:`, `-json:`, `-parallel:N`. `dext test` exits with code 1 when the suite fails or when coverage is below `CoverageThreshold`.
 
 ### 7.2 Attribute-Based Runner (`Dext.Testing.Attributes`)
 Write tests without base class inheritance using RTTI metadata.
@@ -728,6 +728,7 @@ Write tests without base class inheritance using RTTI metadata.
   - `[Timeout(ms)]` — Fails the test when the method exceeds the budget. The clock excludes `[Setup]`, `[TearDown]`, `[BeforeAll]` and `[AfterAll]`.
   - `[Priority(n)]` — Execution order (lower number first). Not a CLI filter.
   - `[Platform('Windows, Linux')]` — OS-specific restrictions.
+  - `[Parallelizable]`, `[Parallelizable('Group')]`, `[NonParallelizable]` — With `TTest.Configure.MaxParallelism(N)` (or `-parallel:N`), up to N `[Parallelizable]` fixtures run at the same time, each on a worker thread; a fixture's own tests still run one at a time. Fixtures of the same group never overlap. Fixtures without the attribute run alone, first, on the calling thread. Each worker's console output is printed as one block per fixture, listener and event calls are serialized, `TThread.Synchronize` from a test is served by the main thread, and reports keep the order of a serial run. Default is serial.
 
 ### 7.3 Fluent Assertions (`Dext.Assertions`)
 Fluent API based on the `Should(Value)` pattern.

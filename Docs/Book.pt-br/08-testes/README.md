@@ -95,6 +95,16 @@ opcional.
 > vez; o estado de cada teste vai no `[Setup]`. Um construtor que levanta
 > exceção reprova só aquela fixture.
 
+### Fixtures em paralelo
+
+Marque a fixture com `[Parallelizable]` e permita mais de uma ao mesmo tempo
+com `TTest.Configure.MaxParallelism(4)` (ou `-parallel:4`). Cada fixture é
+executada numa thread de trabalho, e os testes dela continuam um de cada vez.
+Fixtures que dividem um recurso recebem o mesmo grupo,
+`[Parallelizable('Banco')]`, e nunca se sobrepõem. Sem o atributo, a fixture é
+executada sozinha, como antes. Os relatórios mantêm a ordem de uma execução
+serial.
+
 ## Início Rápido
 
 ```pascal
@@ -295,6 +305,7 @@ Uso: `MeuProjetoTestes.exe [parâmetros]`
 | `-log` | | Cria um arquivo de log UTF-8 (`.log`) |
 | `-dashboard`| `-d` | Inicia o Dashboard Web local (Dext.Sidecar) |
 | `-testinsight`| `-x` | Habilita a comunicação com o TestInsight |
+| `-parallel:N` | | Executa até N fixtures `[Parallelizable]` ao mesmo tempo |
 
 ### Dext CLI
 
