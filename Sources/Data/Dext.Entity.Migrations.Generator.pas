@@ -324,18 +324,33 @@ begin
 end;
 
 class function TMigrationGenerator.GenerateAddForeignKey(Op: TAddForeignKeyOperation): string;
+var
+  Cols, RefCols: string;
+  Index: Integer;
 begin
-  // Assuming single column FK for now based on Builder API
-  if (Length(Op.Columns) > 0) and (Length(Op.ReferencedColumns) > 0) then
+  if (Length(Op.Columns) = 0) or (Length(Op.ReferencedColumns) = 0) then
+    Exit('// Invalid FK: missing columns');
+
+  Cols := '';
+  for Index := 0 to High(Op.Columns) do
   begin
-    Result := Format('Builder.AddForeignKey(%s, %s, %s, %s, %s);',
-      [QuoteString(Op.Table), QuoteString(Op.Name), 
-       QuoteString(Op.Columns[0]), 
-       QuoteString(Op.ReferencedTable), 
-       QuoteString(Op.ReferencedColumns[0])]);
-  end
-  else
-    Result := '// Unsupported composite FK in generator yet';
+    if Index > 0 then
+      Cols := Cols + ', ';
+    Cols := Cols + QuoteString(Op.Columns[Index]);
+  end;
+
+  RefCols := '';
+  for Index := 0 to High(Op.ReferencedColumns) do
+  begin
+    if Index > 0 then
+      RefCols := RefCols + ', ';
+    RefCols := RefCols + QuoteString(Op.ReferencedColumns[Index]);
+  end;
+
+  { Always emit the array overload so composite FKs round-trip (S90). }
+  Result := Format('Builder.AddForeignKey(%s, %s, [%s], %s, [%s]);',
+    [QuoteString(Op.Table), QuoteString(Op.Name), Cols,
+     QuoteString(Op.ReferencedTable), RefCols]);
 end;
 
 class function TMigrationGenerator.GenerateInverse(Op: TMigrationOperation): string;

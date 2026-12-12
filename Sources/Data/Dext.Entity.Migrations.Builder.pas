@@ -88,7 +88,9 @@ type
     
     function PrimaryKey(const AColumns: array of string): TTableBuilder;
     function ForeignKey(const AName: string; const AColumn: string; const ARefTable, ARefColumn: string): TTableBuilder; overload;
-    // TODO: Composite FKs
+    /// <summary>S90: composite FK (same length for local and referenced columns).</summary>
+    function ForeignKey(const AName: string; const AColumns: array of string;
+      const ARefTable: string; const ARefColumns: array of string): TTableBuilder; overload;
 
     /// <summary>
     ///   Foreign keys declared with ForeignKey. TSchemaBuilder.CreateTable moves
@@ -115,7 +117,10 @@ type
     function DropColumn(const ATable, AName: string): TSchemaBuilder;
     function AlterColumn(const ATable, AName, AType: string): TSchemaBuilder; // Simplified
     
-    function AddForeignKey(const ATable, AName, AColumn, ARefTable, ARefColumn: string): TSchemaBuilder;
+    function AddForeignKey(const ATable, AName, AColumn, ARefTable, ARefColumn: string): TSchemaBuilder; overload;
+    /// <summary>S90: composite FK via ALTER TABLE ADD CONSTRAINT.</summary>
+    function AddForeignKey(const ATable, AName: string; const AColumns: array of string;
+      const ARefTable: string; const ARefColumns: array of string): TSchemaBuilder; overload;
     function DropForeignKey(const ATable, AName: string): TSchemaBuilder;
     
     function CreateIndex(const ATable, AName: string; const AColumns: array of string; AUnique: Boolean = False): TSchemaBuilder;
@@ -220,10 +225,31 @@ end;
 function TTableBuilder.ForeignKey(const AName, AColumn, ARefTable,
   ARefColumn: string): TTableBuilder;
 begin
+  Result := ForeignKey(AName, [AColumn], ARefTable, [ARefColumn]);
+end;
+
+function TTableBuilder.ForeignKey(const AName: string; const AColumns: array of string;
+  const ARefTable: string; const ARefColumns: array of string): TTableBuilder;
+var
+  Cols, RefCols: TArray<string>;
+  Index: Integer;
+begin
+  if Length(AColumns) = 0 then
+    raise EArgumentException.Create('ForeignKey requires at least one column');
+  if Length(AColumns) <> Length(ARefColumns) then
+    raise EArgumentException.Create('ForeignKey column count must match referenced column count');
+
+  SetLength(Cols, Length(AColumns));
+  for Index := 0 to High(AColumns) do
+    Cols[Index] := AColumns[Index];
+  SetLength(RefCols, Length(ARefColumns));
+  for Index := 0 to High(ARefColumns) do
+    RefCols[Index] := ARefColumns[Index];
+
   // The foreign key is its own operation (ALTER TABLE ... ADD CONSTRAINT),
   // emitted right after the CREATE TABLE by TSchemaBuilder.CreateTable.
-  FForeignKeys.Add(TAddForeignKeyOperation.Create(FOp.Name, AName, [AColumn],
-    ARefTable, [ARefColumn]));
+  FForeignKeys.Add(TAddForeignKeyOperation.Create(FOp.Name, AName, Cols,
+    ARefTable, RefCols));
   Result := Self;
 end;
 
@@ -266,7 +292,29 @@ end;
 function TSchemaBuilder.AddForeignKey(const ATable, AName, AColumn, ARefTable,
   ARefColumn: string): TSchemaBuilder;
 begin
-  FOperations.Add(TAddForeignKeyOperation.Create(ATable, AName, [AColumn], ARefTable, [ARefColumn]));
+  Result := AddForeignKey(ATable, AName, [AColumn], ARefTable, [ARefColumn]);
+end;
+
+function TSchemaBuilder.AddForeignKey(const ATable, AName: string;
+  const AColumns: array of string; const ARefTable: string;
+  const ARefColumns: array of string): TSchemaBuilder;
+var
+  Cols, RefCols: TArray<string>;
+  Index: Integer;
+begin
+  if Length(AColumns) = 0 then
+    raise EArgumentException.Create('AddForeignKey requires at least one column');
+  if Length(AColumns) <> Length(ARefColumns) then
+    raise EArgumentException.Create('AddForeignKey column count must match referenced column count');
+
+  SetLength(Cols, Length(AColumns));
+  for Index := 0 to High(AColumns) do
+    Cols[Index] := AColumns[Index];
+  SetLength(RefCols, Length(ARefColumns));
+  for Index := 0 to High(ARefColumns) do
+    RefCols[Index] := ARefColumns[Index];
+
+  FOperations.Add(TAddForeignKeyOperation.Create(ATable, AName, Cols, ARefTable, RefCols));
   Result := Self;
 end;
 
