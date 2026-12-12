@@ -23,6 +23,7 @@ uses
   Dext.Entity.Dialects,
   Dext.Entity.Outbox,
   Dext.Entity.Drivers.FireDAC,
+  Dext.Telemetry.Metrics,
   Dext.Collections,
   FireDAC.Comp.Client,
   FireDAC.Phys.SQLite,
@@ -46,6 +47,7 @@ type
   public
     function Orders: IDbSet<TOutboxOrder>;
     function Outbox: IDbSet<TOutboxMessage>;
+    function Inbox: IDbSet<TInboxMessage>;
   end;
 
   TSpyPublisher = class(TInterfacedObject, IOutboxPublisher)
@@ -74,6 +76,14 @@ type
     procedure ProcessPending_OnPublishFailure_IncrementsAttempts;
     [Test]
     procedure Enqueue_WithoutSave_LeavesTableEmpty;
+    [Test]
+    procedure MeasureLag_ReportsPendingCountAndAge;
+    [Test]
+    procedure ProcessPending_EmitsLagMetrics;
+    [Test]
+    procedure Inbox_TryAccept_FirstWinsSecondRejects;
+    [Test]
+    procedure Inbox_DifferentConsumers_BothAccept;
   end;
 
 implementation
@@ -88,6 +98,11 @@ end;
 function TOutboxTestContext.Outbox: IDbSet<TOutboxMessage>;
 begin
   Result := Entities<TOutboxMessage>;
+end;
+
+function TOutboxTestContext.Inbox: IDbSet<TInboxMessage>;
+begin
+  Result := Entities<TInboxMessage>;
 end;
 
 { TSpyPublisher }
@@ -123,6 +138,11 @@ begin
     'CREATE TABLE dext_outbox (Id INTEGER PRIMARY KEY AUTOINCREMENT, ' +
     'MessageId TEXT, EventType TEXT, Payload TEXT, Status INTEGER, Attempts INTEGER, ' +
     'CreatedAt DATETIME, ProcessedAt DATETIME, LastError TEXT)');
+  FConn.ExecSQL(
+    'CREATE TABLE dext_inbox (Id INTEGER PRIMARY KEY AUTOINCREMENT, ' +
+    'MessageId TEXT, Consumer TEXT, EventType TEXT, ReceivedAt DATETIME)');
+  FConn.ExecSQL(
+    'CREATE UNIQUE INDEX IX_inbox_msg_consumer ON dext_inbox(MessageId, Consumer)');
 
   FDb := TOutboxTestContext.Create(
     TFireDACConnection.Create(FConn, False), TSQLiteDialect.Create);
@@ -211,6 +231,78 @@ begin
   TOutbox.Enqueue(FDb, 'Never', '{}');
   Count := FConn.ExecSQLScalar('SELECT COUNT(*) FROM dext_outbox');
   Dext.Assertions.Should(Count).Be(0);
+end;
+
+procedure TDextOutboxTests.MeasureLag_ReportsPendingCountAndAge;
+var
+  Order: TOutboxOrder;
+  Msg: TOutboxMessage;
+  Lag: TOutboxLagSnapshot;
+begin
+  Order := TOutboxOrder.Create;
+  Order.Id := 10;
+  Order.Code := 'LAG-1';
+  FDb.Orders.Add(Order);
+  Msg := TOutbox.Enqueue(FDb, 'OrderCreated', '{"id":10}');
+  Msg.CreatedAt := Now - (1 / 24 / 60); // ~1 minute ago
+  FDb.SaveChanges;
+
+  Lag := TOutbox.MeasureLag(FDb);
+  Dext.Assertions.Should(Lag.PendingCount).Be(1);
+  Dext.Assertions.Should(Lag.MaxLagMs > 0).BeTrue;
+end;
+
+procedure TDextOutboxTests.ProcessPending_EmitsLagMetrics;
+var
+  Order: TOutboxOrder;
+  Spy: IOutboxPublisher;
+  SpyObj: TSpyPublisher;
+  FlushJson: string;
+begin
+  Order := TOutboxOrder.Create;
+  Order.Id := 11;
+  Order.Code := 'LAG-2';
+  FDb.Orders.Add(Order);
+  TOutbox.Enqueue(FDb, 'OrderCreated', '{"id":11}');
+  FDb.SaveChanges;
+
+  SpyObj := TSpyPublisher.Create;
+  Spy := SpyObj;
+  Dext.Assertions.Should(TOutbox.ProcessPending(FDb, Spy)).Be(1);
+
+  FlushJson := TMetrics.Flush;
+  Dext.Assertions.Should(Pos('outbox.pending.count', FlushJson) > 0).BeTrue;
+  Dext.Assertions.Should(Pos('outbox.published', FlushJson) > 0).BeTrue;
+end;
+
+procedure TDextOutboxTests.Inbox_TryAccept_FirstWinsSecondRejects;
+var
+  Rows: IList<TInboxMessage>;
+begin
+  Dext.Assertions.Should(
+    TInbox.TryAccept(FDb, 'msg-1', 'OrderProjector', 'OrderCreated')).BeTrue;
+  FDb.SaveChanges;
+
+  Dext.Assertions.Should(
+    TInbox.TryAccept(FDb, 'msg-1', 'OrderProjector', 'OrderCreated')).BeFalse;
+  Dext.Assertions.Should(TInbox.HasProcessed(FDb, 'msg-1', 'OrderProjector')).BeTrue;
+
+  Rows := FDb.Inbox.ToList;
+  Dext.Assertions.Should(Rows.Count).Be(1);
+  Dext.Assertions.Should(Rows[0].Consumer).Be('OrderProjector');
+end;
+
+procedure TDextOutboxTests.Inbox_DifferentConsumers_BothAccept;
+begin
+  Dext.Assertions.Should(
+    TInbox.TryAccept(FDb, 'msg-2', 'ProjectorA', 'OrderCreated')).BeTrue;
+  Dext.Assertions.Should(
+    TInbox.TryAccept(FDb, 'msg-2', 'ProjectorB', 'OrderCreated')).BeTrue;
+  FDb.SaveChanges;
+
+  Dext.Assertions.Should(FDb.Inbox.ToList.Count).Be(2);
+  Dext.Assertions.Should(TInbox.HasProcessed(FDb, 'msg-2', 'ProjectorA')).BeTrue;
+  Dext.Assertions.Should(TInbox.HasProcessed(FDb, 'msg-2', 'ProjectorB')).BeTrue;
 end;
 
 end.

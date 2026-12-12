@@ -132,6 +132,13 @@ type
     procedure SavedChanges(const Context: IDbContext; AffectedRows: Integer); override;
   end;
 
+  /// <summary>Snapshot of pending outbox lag (local DB health / metrics).</summary>
+  TOutboxLagSnapshot = record
+    PendingCount: Integer;
+    MaxLagMs: Double;
+    OldestCreatedAt: TDateTime;
+  end;
+
   /// <summary>Static helpers to enqueue and relay outbox messages.</summary>
   TOutbox = class
   public
@@ -147,12 +154,56 @@ type
     /// </summary>
     class function ProcessPending(Context: TDbContext; const Publisher: IOutboxPublisher;
       ABatchSize: Integer = 50): Integer; static;
+
+    /// <summary>Pending count and age of the oldest pending row.</summary>
+    class function MeasureLag(Context: TDbContext): TOutboxLagSnapshot; static;
+  end;
+
+  /// <summary>
+  ///   Consumer-side inbox row. Unique on (MessageId, Consumer) so each handler
+  ///   processes a given outbox message at most once (local DB).
+  /// </summary>
+  {$M+}
+  [Table('dext_inbox')]
+  TInboxMessage = class
+  private
+    FId: Int64;
+    FMessageId: string;
+    FConsumer: string;
+    FEventType: string;
+    FReceivedAt: TDateTime;
+  public
+    [PK, AutoInc]
+    property Id: Int64 read FId write FId;
+    [Required, MaxLength(64)]
+    property MessageId: string read FMessageId write FMessageId;
+    [Required, MaxLength(128)]
+    property Consumer: string read FConsumer write FConsumer;
+    [MaxLength(200)]
+    property EventType: string read FEventType write FEventType;
+    property ReceivedAt: TDateTime read FReceivedAt write FReceivedAt;
+  end;
+  {$M-}
+
+  /// <summary>Inbox helpers: claim a message id for a named consumer (dedup).</summary>
+  TInbox = class
+  public
+    /// <summary>
+    ///   Returns True and stages an inbox row when (MessageId, Consumer) is new.
+    ///   Returns False when already accepted. Caller must SaveChanges.
+    /// </summary>
+    class function TryAccept(const Context: IDbContext; const AMessageId, AConsumer: string;
+      const AEventType: string = ''): Boolean; static;
+    class function HasProcessed(const Context: IDbContext; const AMessageId,
+      AConsumer: string): Boolean; static;
   end;
 
 implementation
 
 uses
-  System.JSON;
+  System.JSON,
+  System.DateUtils,
+  Dext.Telemetry.Metrics;
 
 { TDiagnosticOutboxPublisher }
 
@@ -228,6 +279,33 @@ begin
   Context.DataSet(TypeInfo(TOutboxMessage)).Add(Result);
 end;
 
+class function TOutbox.MeasureLag(Context: TDbContext): TOutboxLagSnapshot;
+var
+  All: IList<TOutboxMessage>;
+  Msg: TOutboxMessage;
+  NowTs: TDateTime;
+  LagMs: Double;
+begin
+  Result.PendingCount := 0;
+  Result.MaxLagMs := 0;
+  Result.OldestCreatedAt := 0;
+  if Context = nil then
+    Exit;
+
+  All := Context.Entities<TOutboxMessage>.ToList;
+  NowTs := Now;
+  for Msg in All do
+    if Msg.Status = OutboxPending then
+    begin
+      Inc(Result.PendingCount);
+      if (Result.OldestCreatedAt = 0) or (Msg.CreatedAt < Result.OldestCreatedAt) then
+        Result.OldestCreatedAt := Msg.CreatedAt;
+      LagMs := MilliSecondsBetween(NowTs, Msg.CreatedAt);
+      if LagMs > Result.MaxLagMs then
+        Result.MaxLagMs := LagMs;
+    end;
+end;
+
 class function TOutbox.ProcessPending(Context: TDbContext; const Publisher: IOutboxPublisher;
   ABatchSize: Integer): Integer;
 var
@@ -237,6 +315,10 @@ var
   Batch: IList<TOutboxMessage>;
   Limit: Integer;
   Index: Integer;
+  Lag: TOutboxLagSnapshot;
+  LagMs: Double;
+  Payload: TJSONObject;
+  NowTs: TDateTime;
 begin
   Result := 0;
   if (Context = nil) or (Publisher = nil) then
@@ -246,20 +328,31 @@ begin
   if Limit <= 0 then
     Limit := 50;
 
+  Lag := MeasureLag(Context);
+  TMetrics.Gauge('outbox.pending.count', Lag.PendingCount);
+  TMetrics.Gauge('outbox.lag.max_ms', Lag.MaxLagMs);
+  Payload := TJSONObject.Create;
+  Payload.AddPair('pendingCount', TJSONNumber.Create(Lag.PendingCount));
+  Payload.AddPair('maxLagMs', TJSONNumber.Create(Lag.MaxLagMs));
+  TDiagnosticSource.Instance.Write('Outbox.Lag', Payload, 'OUTBOX');
+
   All := Context.Entities<TOutboxMessage>.ToList;
   Batch := TCollections.CreateList<TOutboxMessage>;
   for Msg in All do
     if (Msg.Status = OutboxPending) and (Batch.Count < Limit) then
       Batch.Add(Msg);
 
+  NowTs := Now;
   for Index := 0 to Batch.Count - 1 do
   begin
     Current := Batch[Index];
     Current.Attempts := Current.Attempts + 1;
     try
       Publisher.Publish(Current);
+      LagMs := MilliSecondsBetween(NowTs, Current.CreatedAt);
+      TMetrics.Histogram('outbox.lag.ms', LagMs);
       Current.Status := OutboxPublished;
-      Current.ProcessedAt := Now;
+      Current.ProcessedAt := NowTs;
       Current.LastError := '';
       Context.Entities<TOutboxMessage>.Update(Current);
       Inc(Result);
@@ -267,6 +360,7 @@ begin
       on E: Exception do
       begin
         Current.LastError := E.Message;
+        TMetrics.Increment('outbox.publish.failures');
         if Current.Attempts >= 5 then
         begin
           Current.Status := OutboxFailed;
@@ -278,7 +372,52 @@ begin
   end;
 
   if Batch.Count > 0 then
+  begin
+    if Result > 0 then
+      TMetrics.Increment('outbox.published', Result);
     Context.SaveChanges;
+  end;
+end;
+
+{ TInbox }
+
+class function TInbox.HasProcessed(const Context: IDbContext; const AMessageId,
+  AConsumer: string): Boolean;
+var
+  Ctx: TDbContext;
+  All: IList<TInboxMessage>;
+  Row: TInboxMessage;
+begin
+  Result := False;
+  if (Context = nil) or (AMessageId = '') or (AConsumer = '') then
+    Exit;
+  if not (Context is TDbContext) then
+    Exit;
+  Ctx := TDbContext(Context);
+  All := Ctx.Entities<TInboxMessage>.ToList;
+  for Row in All do
+    if SameText(Row.MessageId, AMessageId) and SameText(Row.Consumer, AConsumer) then
+      Exit(True);
+end;
+
+class function TInbox.TryAccept(const Context: IDbContext; const AMessageId, AConsumer: string;
+  const AEventType: string): Boolean;
+var
+  Row: TInboxMessage;
+begin
+  Result := False;
+  if (Context = nil) or (AMessageId = '') or (AConsumer = '') then
+    Exit;
+  if HasProcessed(Context, AMessageId, AConsumer) then
+    Exit(False);
+
+  Row := TInboxMessage.Create;
+  Row.MessageId := AMessageId;
+  Row.Consumer := AConsumer;
+  Row.EventType := AEventType;
+  Row.ReceivedAt := Now;
+  Context.DataSet(TypeInfo(TInboxMessage)).Add(Row);
+  Result := True;
 end;
 
 end.
