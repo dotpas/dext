@@ -428,7 +428,7 @@ begin
   TGzipTestController.Create.Free; // Force linker to keep TGzipTestController
 
   Builder := TWebHost.CreateDefaultBuilder
-    .UseUrls('http://127.0.0.1:60455');
+    .UseUrls('http://127.0.0.1:0'); // Dynamic port — avoids http.sys ERROR_SHARING_VIOLATION on fixed URLs
   (Builder as TWebHostBuilder).ConfigureServicesExtended(procedure(Services: TDextServices)
     begin
       Services.AddControllers;
@@ -491,7 +491,7 @@ var
   RawLine: string;
 begin
   Builder := TWebHost.CreateDefaultBuilder
-    .UseUrls('http://127.0.0.1:60456');
+    .UseUrls('http://127.0.0.1:0'); // Dynamic port — avoids http.sys ERROR_SHARING_VIOLATION on fixed URLs
 
   Builder.Configure(procedure(App: IApplicationBuilder)
     begin
