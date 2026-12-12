@@ -90,7 +90,7 @@ Eliminar o custo de conversão `UTF-8` <-> `UTF-16` (UnicodeString) no core do f
 - [x] **Tasks Fluentes Core**: Implementação base (`TAsyncTask`, `ThenBy`, `WithCancellation`).
 - [x] **Callbacks Não-Sincronizados**: Execução de callbacks em thread de background (evitando gargalos na Main Thread).
 - [ ] **Testing Scheduler**: Scheduler para permitir testes unitários determinísticos de código assíncrono.
-- [ ] **Padrões de Composição (Fork/Join)**: `WhenAll` e `WhenAny`.
+- [x] **Padrões de Composição (Fork/Join)**: `WhenAll` e `WhenAny` ([S88](../../Specs/S88-Async-WhenAll-WhenAny.md)); agregação tipada ainda adiada.
 - [ ] **Padrões de Resiliência**: `Retry`, `Circuit Breaker` e `Timeout`.
 - [ ] **Relatório de Progresso**: Suporte a `IProgress<T>` para notificações granulares.
 

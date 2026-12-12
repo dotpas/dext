@@ -190,6 +190,18 @@ type
     /// </summary>
     class function WaitPumping(const ATask: ITask;
       ATimeoutMs: Cardinal = INFINITE): Boolean; static;
+
+    /// <summary>
+    ///   Returns a task that completes when every task in <paramref name="ATasks"/>
+    ///   has finished (Completed / Canceled / Exception). Empty input completes immediately.
+    /// </summary>
+    class function WhenAll(const ATasks: array of ITask): IAsyncTask; static;
+
+    /// <summary>
+    ///   Returns a task that completes as soon as any task in <paramref name="ATasks"/>
+    ///   finishes. Empty input completes immediately.
+    /// </summary>
+    class function WhenAny(const ATasks: array of ITask): IAsyncTask; static;
   end;
 
 implementation
@@ -482,6 +494,42 @@ begin
     end, 
     nil
   );
+end;
+
+class function TAsyncTask.WhenAll(const ATasks: array of ITask): IAsyncTask;
+var
+  Snapshot: TArray<ITask>;
+  Index: Integer;
+begin
+  SetLength(Snapshot, Length(ATasks));
+  for Index := 0 to High(ATasks) do
+    Snapshot[Index] := ATasks[Index];
+
+  Result := TAsyncTask.Run(
+    procedure
+    begin
+      if Length(Snapshot) = 0 then
+        Exit;
+      TTask.WaitForAll(Snapshot);
+    end).Start;
+end;
+
+class function TAsyncTask.WhenAny(const ATasks: array of ITask): IAsyncTask;
+var
+  Snapshot: TArray<ITask>;
+  Index: Integer;
+begin
+  SetLength(Snapshot, Length(ATasks));
+  for Index := 0 to High(ATasks) do
+    Snapshot[Index] := ATasks[Index];
+
+  Result := TAsyncTask.Run(
+    procedure
+    begin
+      if Length(Snapshot) = 0 then
+        Exit;
+      TTask.WaitForAny(Snapshot);
+    end).Start;
 end;
 
 end.
