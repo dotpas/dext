@@ -253,7 +253,9 @@ type
     function NotBe(Unexpected: Double): ShouldDouble;
     function BeApproximately(Expected, Tolerance: Double): ShouldDouble;
     function BeGreaterThan(Expected: Double): ShouldDouble;
+    function BeGreaterOrEqualTo(Expected: Double): ShouldDouble;
     function BeLessThan(Expected: Double): ShouldDouble;
+    function BeLessOrEqualTo(Expected: Double): ShouldDouble;
     function BeInRange(Min, Max: Double): ShouldDouble;
     function BePositive: ShouldDouble;
     function BeNegative: ShouldDouble;
@@ -278,7 +280,9 @@ type
     function Be(Expected: Int64): ShouldInt64;
     function NotBe(Unexpected: Int64): ShouldInt64;
     function BeGreaterThan(Expected: Int64): ShouldInt64;
+    function BeGreaterOrEqualTo(Expected: Int64): ShouldInt64;
     function BeLessThan(Expected: Int64): ShouldInt64;
+    function BeLessOrEqualTo(Expected: Int64): ShouldInt64;
     function BeInRange(Min, Max: Int64): ShouldInt64;
     function BePositive: ShouldInt64;
     function BeNegative: ShouldInt64;
@@ -1387,10 +1391,24 @@ begin
   Result := Self;
 end;
 
+function ShouldDouble.BeGreaterOrEqualTo(Expected: Double): ShouldDouble;
+begin
+  if FValue < Expected then
+    Fail(Format('Expected %g to be greater than or equal to %g', [FValue, Expected]));
+  Result := Self;
+end;
+
 function ShouldDouble.BeLessThan(Expected: Double): ShouldDouble;
 begin
   if FValue >= Expected then
     Fail(Format('Expected %g to be less than %g', [FValue, Expected]));
+  Result := Self;
+end;
+
+function ShouldDouble.BeLessOrEqualTo(Expected: Double): ShouldDouble;
+begin
+  if FValue > Expected then
+    Fail(Format('Expected %g to be less than or equal to %g', [FValue, Expected]));
   Result := Self;
 end;
 
@@ -2608,10 +2626,24 @@ begin
   Result := Self;
 end;
 
+function ShouldInt64.BeGreaterOrEqualTo(Expected: Int64): ShouldInt64;
+begin
+  if FValue < Expected then
+    Fail(Format('Expected %d to be greater than or equal to %d', [FValue, Expected]));
+  Result := Self;
+end;
+
 function ShouldInt64.BeLessThan(Expected: Int64): ShouldInt64;
 begin
   if FValue >= Expected then
     Fail(Format('Expected %d to be less than %d', [FValue, Expected]));
+  Result := Self;
+end;
+
+function ShouldInt64.BeLessOrEqualTo(Expected: Int64): ShouldInt64;
+begin
+  if FValue > Expected then
+    Fail(Format('Expected %d to be less than or equal to %d', [FValue, Expected]));
   Result := Self;
 end;
 

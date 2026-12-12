@@ -202,6 +202,8 @@ Should(Name).StartWith('John').AndAlso.EndWith('Doe');
 // Numeric comparisons
 Should(Count).BeGreaterThan(0);
 Should(Count).BeLessThan(100);
+Should(Count).BeGreaterOrEqualTo(1);   // Integer, Int64 and Double
+Should(Total).BeLessOrEqualTo(Limit);
 
 // Collections
 Should(List).Contain(Item);
