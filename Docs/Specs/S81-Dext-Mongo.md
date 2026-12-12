@@ -16,6 +16,7 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 - POCO mapping + `[BsonId]` / `[BsonElement]` / `[BsonIgnore]` — done (`TMongoMapper`, `TMongoCollectionOf<T>`)
 - Telemetry spans (`db.system=mongodb`) — done
 - CLI template `dext new mongo-api` — local MVP (AddMongo memory path)
+- Aggregation / bulk / indexes (memory): `$match`/`$project`/`$group`/`$sort`/`$skip`/`$limit`/`$count`, `InsertMany`, `CreateIndex` — done
 - FireDAC Mongo (`DEXT_ENABLE_DB_MONGODB`) — secondary compat path (unchanged)
 - Native wire protocol / live Atlas round-trip — deferred (pluggable `IMongoDocumentStore`)
 
@@ -36,6 +37,7 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 |------|------|
 | `Dext.Mongo.Attributes` | `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` |
 | `Dext.Mongo.Client` | Client/database/collection + mapper |
-| `Dext.Mongo.Memory` | In-memory `IMongoDocumentStore` |
+| `Dext.Mongo.Aggregate` | Pipeline runner for memory store |
+| `Dext.Mongo.Memory` | In-memory `IMongoDocumentStore` (+ indexes/bulk/agg) |
 | `Dext.Mongo.Extensions` | `AddMongo` DI |
 | `Dext.Mongo` | Facade |

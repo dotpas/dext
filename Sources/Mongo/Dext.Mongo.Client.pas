@@ -85,6 +85,17 @@ type
     function DeleteMany(const AFilterJson: string): Integer;
     /// <summary>Counts documents matching the filter.</summary>
     function CountDocuments(const AFilterJson: string = '{}'): Integer;
+    /// <summary>Inserts many JSON documents; returns their <c>_id</c> values.</summary>
+    function InsertMany(const ADocumentsJson: IList<string>): IList<string>;
+    /// <summary>Runs an aggregation pipeline (JSON array of stages).</summary>
+    function Aggregate(const APipelineJson: string): IList<string>;
+    /// <summary>Creates an index; returns the index name.</summary>
+    function CreateIndex(const AKeysJson: string; const AName: string = '';
+      AUnique: Boolean = False): string;
+    /// <summary>Lists index definitions as JSON objects.</summary>
+    function ListIndexes: IList<string>;
+    /// <summary>Drops an index by name.</summary>
+    function DropIndex(const AName: string): Boolean;
     property Name: string read GetName;
   end;
 
@@ -117,6 +128,13 @@ type
     function DeleteOne(const ADatabase, ACollection, AFilterJson: string): Integer;
     function DeleteMany(const ADatabase, ACollection, AFilterJson: string): Integer;
     function CountDocuments(const ADatabase, ACollection, AFilterJson: string): Integer;
+    function InsertMany(const ADatabase, ACollection: string;
+      const ADocumentsJson: IList<string>): IList<string>;
+    function Aggregate(const ADatabase, ACollection, APipelineJson: string): IList<string>;
+    function CreateIndex(const ADatabase, ACollection, AKeysJson, AName: string;
+      AUnique: Boolean): string;
+    function ListIndexes(const ADatabase, ACollection: string): IList<string>;
+    function DropIndex(const ADatabase, ACollection, AName: string): Boolean;
   end;
 
   /// <summary>Maps POCOs to/from Mongo JSON documents using BSON attributes.</summary>
@@ -175,6 +193,12 @@ type
     function DeleteOne(const AFilterJson: string): Integer;
     function DeleteMany(const AFilterJson: string): Integer;
     function CountDocuments(const AFilterJson: string = '{}'): Integer;
+    function InsertMany(const ADocumentsJson: IList<string>): IList<string>;
+    function Aggregate(const APipelineJson: string): IList<string>;
+    function CreateIndex(const AKeysJson: string; const AName: string = '';
+      AUnique: Boolean = False): string;
+    function ListIndexes: IList<string>;
+    function DropIndex(const AName: string): Boolean;
   end;
 
   TMongoDatabase = class(TInterfacedObject, IMongoDatabase)
@@ -542,6 +566,52 @@ end;
 function TMongoCollection.CountDocuments(const AFilterJson: string): Integer;
 begin
   Result := FStore.CountDocuments(FDatabase, FName, AFilterJson);
+end;
+
+function TMongoCollection.InsertMany(const ADocumentsJson: IList<string>): IList<string>;
+var
+  Span: TSpan;
+begin
+  Span := TTracer.BeginSpan('Mongo.InsertMany', 'MONGODB');
+  try
+    Span.SetAttribute('db.system', 'mongodb');
+    Span.SetAttribute('db.name', FDatabase);
+    Span.SetAttribute('db.collection', FName);
+    Result := FStore.InsertMany(FDatabase, FName, ADocumentsJson);
+  finally
+    Span.Finish;
+  end;
+end;
+
+function TMongoCollection.Aggregate(const APipelineJson: string): IList<string>;
+var
+  Span: TSpan;
+begin
+  Span := TTracer.BeginSpan('Mongo.Aggregate', 'MONGODB');
+  try
+    Span.SetAttribute('db.system', 'mongodb');
+    Span.SetAttribute('db.name', FDatabase);
+    Span.SetAttribute('db.collection', FName);
+    Result := FStore.Aggregate(FDatabase, FName, APipelineJson);
+  finally
+    Span.Finish;
+  end;
+end;
+
+function TMongoCollection.CreateIndex(const AKeysJson: string; const AName: string;
+  AUnique: Boolean): string;
+begin
+  Result := FStore.CreateIndex(FDatabase, FName, AKeysJson, AName, AUnique);
+end;
+
+function TMongoCollection.ListIndexes: IList<string>;
+begin
+  Result := FStore.ListIndexes(FDatabase, FName);
+end;
+
+function TMongoCollection.DropIndex(const AName: string): Boolean;
+begin
+  Result := FStore.DropIndex(FDatabase, FName, AName);
 end;
 
 { TMongoDatabase }

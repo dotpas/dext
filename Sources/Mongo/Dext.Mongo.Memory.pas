@@ -47,11 +47,15 @@ type
   private
     FLock: TCriticalSection;
     FData: IDictionary<string, IList<string>>;
+    FIndexes: IDictionary<string, IList<string>>;
     function KeyOf(const ADatabase, ACollection: string): string;
     function GetBucket(const ADatabase, ACollection: string; ACreate: Boolean): IList<string>;
+    function GetIndexBucket(const ADatabase, ACollection: string; ACreate: Boolean): IList<string>;
     function MatchesFilter(const ADocumentJson, AFilterJson: string): Boolean;
     function EnsureId(const ADocumentJson: string): string;
     function MergeUpdate(const ADocumentJson, AUpdateJson: string): string;
+    procedure EnforceUniqueIndexes(const ADatabase, ACollection, ADocumentJson: string);
+    function DefaultIndexName(const AKeysJson: string): string;
   public
     constructor Create;
     destructor Destroy; override;
@@ -61,15 +65,26 @@ type
     function DeleteOne(const ADatabase, ACollection, AFilterJson: string): Integer;
     function DeleteMany(const ADatabase, ACollection, AFilterJson: string): Integer;
     function CountDocuments(const ADatabase, ACollection, AFilterJson: string): Integer;
+    function InsertMany(const ADatabase, ACollection: string;
+      const ADocumentsJson: IList<string>): IList<string>;
+    function Aggregate(const ADatabase, ACollection, APipelineJson: string): IList<string>;
+    function CreateIndex(const ADatabase, ACollection, AKeysJson, AName: string;
+      AUnique: Boolean): string;
+    function ListIndexes(const ADatabase, ACollection: string): IList<string>;
+    function DropIndex(const ADatabase, ACollection, AName: string): Boolean;
   end;
 
 implementation
+
+uses
+  Dext.Mongo.Aggregate;
 
 constructor TMemoryMongoStore.Create;
 begin
   inherited Create;
   FLock := TCriticalSection.Create;
   FData := TCollections.CreateDictionary<string, IList<string>>;
+  FIndexes := TCollections.CreateDictionary<string, IList<string>>;
 end;
 
 destructor TMemoryMongoStore.Destroy;
@@ -98,6 +113,24 @@ begin
     end;
     Result := TCollections.CreateList<string>;
     FData.AddOrSetValue(Key, Result);
+  end;
+end;
+
+function TMemoryMongoStore.GetIndexBucket(const ADatabase, ACollection: string;
+  ACreate: Boolean): IList<string>;
+var
+  Key: string;
+begin
+  Key := KeyOf(ADatabase, ACollection);
+  if not FIndexes.TryGetValue(Key, Result) then
+  begin
+    if not ACreate then
+    begin
+      Result := TCollections.CreateList<string>;
+      Exit;
+    end;
+    Result := TCollections.CreateList<string>;
+    FIndexes.AddOrSetValue(Key, Result);
   end;
 end;
 
@@ -192,6 +225,97 @@ begin
   end;
 end;
 
+function TMemoryMongoStore.DefaultIndexName(const AKeysJson: string): string;
+var
+  Keys: TJSONObject;
+  Pair: TJSONPair;
+  Parts: string;
+begin
+  Keys := TJSONObject.ParseJSONValue(AKeysJson) as TJSONObject;
+  if Keys = nil then
+    Exit('idx_1');
+  try
+    Parts := '';
+    for Pair in Keys do
+    begin
+      if Parts <> '' then
+        Parts := Parts + '_';
+      Parts := Parts + Pair.JsonString.Value + '_1';
+    end;
+    if Parts = '' then
+      Result := 'idx_1'
+    else
+      Result := Parts;
+  finally
+    Keys.Free;
+  end;
+end;
+
+procedure TMemoryMongoStore.EnforceUniqueIndexes(const ADatabase, ACollection,
+  ADocumentJson: string);
+var
+  Indexes: IList<string>;
+  Bucket: IList<string>;
+  IndexJson: string;
+  IndexObj: TJSONObject;
+  Keys: TJSONObject;
+  UniqueVal: TJSONValue;
+  Pair: TJSONPair;
+  Filter: TJSONObject;
+  Doc: TJSONObject;
+  FieldVal: TJSONValue;
+  Existing: string;
+  FilterJson: string;
+begin
+  // Caller must already hold FLock.
+  Indexes := GetIndexBucket(ADatabase, ACollection, False);
+  Bucket := GetBucket(ADatabase, ACollection, False);
+  Doc := TJSONObject.ParseJSONValue(ADocumentJson) as TJSONObject;
+  if Doc = nil then
+    Exit;
+  try
+    for IndexJson in Indexes do
+    begin
+      IndexObj := TJSONObject.ParseJSONValue(IndexJson) as TJSONObject;
+      if IndexObj = nil then
+        Continue;
+      try
+        UniqueVal := IndexObj.Values['unique'];
+        if not ((UniqueVal is TJSONTrue) or
+          ((UniqueVal is TJSONBool) and TJSONBool(UniqueVal).AsBoolean)) then
+          Continue;
+        Keys := IndexObj.Values['key'] as TJSONObject;
+        if Keys = nil then
+          Continue;
+        Filter := TJSONObject.Create;
+        try
+          for Pair in Keys do
+          begin
+            FieldVal := Doc.Values[Pair.JsonString.Value];
+            if FieldVal = nil then
+              Continue;
+            Filter.AddPair(Pair.JsonString.Value, FieldVal.Clone as TJSONValue);
+          end;
+          if Filter.Count = 0 then
+            Continue;
+          FilterJson := Filter.ToJSON;
+          for Existing in Bucket do
+            if MatchesFilter(Existing, FilterJson) then
+              raise EDextMongoException.CreateFmt(
+                'Duplicate key for unique index "%s"',
+                [IndexObj.Values['name'].Value]);
+        finally
+          Filter.Free;
+        end;
+      finally
+        IndexObj.Free;
+      end;
+    end;
+  finally
+    Doc.Free;
+  end;
+end;
+
 function TMemoryMongoStore.InsertOne(const ADatabase, ACollection,
   ADocumentJson: string): string;
 var
@@ -202,6 +326,7 @@ begin
   FLock.Enter;
   try
     Stored := EnsureId(ADocumentJson);
+    EnforceUniqueIndexes(ADatabase, ACollection, Stored);
     Doc := TJSONObject.ParseJSONValue(Stored) as TJSONObject;
     try
       Result := Doc.Values['_id'].Value;
@@ -305,6 +430,136 @@ function TMemoryMongoStore.CountDocuments(const ADatabase, ACollection,
   AFilterJson: string): Integer;
 begin
   Result := Find(ADatabase, ACollection, AFilterJson).Count;
+end;
+
+function TMemoryMongoStore.InsertMany(const ADatabase, ACollection: string;
+  const ADocumentsJson: IList<string>): IList<string>;
+var
+  Doc: string;
+  Bucket: IList<string>;
+  Stored: string;
+  Parsed: TJSONObject;
+  Id: string;
+begin
+  if ADocumentsJson = nil then
+    raise EArgumentNilException.Create('ADocumentsJson');
+  Result := TCollections.CreateList<string>;
+  FLock.Enter;
+  try
+    Bucket := GetBucket(ADatabase, ACollection, True);
+    for Doc in ADocumentsJson do
+    begin
+      Stored := EnsureId(Doc);
+      EnforceUniqueIndexes(ADatabase, ACollection, Stored);
+      Parsed := TJSONObject.ParseJSONValue(Stored) as TJSONObject;
+      try
+        Id := Parsed.Values['_id'].Value;
+      finally
+        Parsed.Free;
+      end;
+      Bucket.Add(Stored);
+      Result.Add(Id);
+    end;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TMemoryMongoStore.Aggregate(const ADatabase, ACollection,
+  APipelineJson: string): IList<string>;
+var
+  Docs: IList<string>;
+begin
+  Docs := Find(ADatabase, ACollection, '{}');
+  Result := TMongoAggregateRunner.Run(Docs, APipelineJson);
+end;
+
+function TMemoryMongoStore.CreateIndex(const ADatabase, ACollection, AKeysJson,
+  AName: string; AUnique: Boolean): string;
+var
+  Bucket: IList<string>;
+  Name: string;
+  Def: TJSONObject;
+  Keys: TJSONValue;
+begin
+  Keys := TJSONObject.ParseJSONValue(AKeysJson);
+  if not (Keys is TJSONObject) then
+  begin
+    Keys.Free;
+    raise EDextMongoException.Create('CreateIndex keys must be a JSON object');
+  end;
+  if AName = '' then
+    Name := DefaultIndexName(AKeysJson)
+  else
+    Name := AName;
+  Result := Name;
+  Def := TJSONObject.Create;
+  try
+    Def.AddPair('name', Name);
+    Def.AddPair('key', Keys);
+    if AUnique then
+      Def.AddPair('unique', TJSONTrue.Create)
+    else
+      Def.AddPair('unique', TJSONFalse.Create);
+    FLock.Enter;
+    try
+      Bucket := GetIndexBucket(ADatabase, ACollection, True);
+      Bucket.Add(Def.ToJSON);
+    finally
+      FLock.Leave;
+    end;
+  finally
+    Def.Free;
+  end;
+end;
+
+function TMemoryMongoStore.ListIndexes(const ADatabase,
+  ACollection: string): IList<string>;
+var
+  Bucket: IList<string>;
+  Item: string;
+begin
+  Result := TCollections.CreateList<string>;
+  FLock.Enter;
+  try
+    Bucket := GetIndexBucket(ADatabase, ACollection, False);
+    for Item in Bucket do
+      Result.Add(Item);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TMemoryMongoStore.DropIndex(const ADatabase, ACollection,
+  AName: string): Boolean;
+var
+  Bucket: IList<string>;
+  Index: Integer;
+  IndexObj: TJSONObject;
+begin
+  Result := False;
+  FLock.Enter;
+  try
+    Bucket := GetIndexBucket(ADatabase, ACollection, False);
+    for Index := 0 to Bucket.Count - 1 do
+    begin
+      IndexObj := TJSONObject.ParseJSONValue(Bucket[Index]) as TJSONObject;
+      if IndexObj = nil then
+        Continue;
+      try
+        if (IndexObj.Values['name'] <> nil) and
+          (IndexObj.Values['name'].Value = AName) then
+        begin
+          Bucket.Delete(Index);
+          Exit(True);
+        end;
+      finally
+        IndexObj.Free;
+      end;
+    end;
+  finally
+    FLock.Leave;
+  end;
 end;
 
 end.
