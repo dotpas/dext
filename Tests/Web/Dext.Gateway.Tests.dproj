@@ -36,6 +36,7 @@
         <DCCReference Include="DextGatewayTests.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Gateway.Jwt.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Gateway.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.Gateway.Yaml.pas"/>
         <DCCReference Include="..\Common\Dext.Web.Mocks.pas"/>
     </ItemGroup>
     <Import Project="$(BDS)\Bin\CodeGear.Delphi.Targets" Condition="Exists('$(BDS)\Bin\CodeGear.Delphi.Targets')"/>

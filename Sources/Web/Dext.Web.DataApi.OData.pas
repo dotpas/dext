@@ -71,10 +71,35 @@ type
       const AResolve: TOdataPropertyResolver; AMaxPageSize: Integer): Boolean; overload; static;
   end;
 
+  /// <summary>Minimal CSDL / <c>$metadata</c> document builder (MVP).</summary>
+  TOdataMetadata = class
+  public
+    /// <summary>Returns a tiny Edmx skeleton naming <paramref name="AEntitySet"/>.</summary>
+    class function BuildCsdl(const AEntitySet, AEntityType: string): string; static;
+  end;
+
+  /// <summary>One part of an OData <c>$batch</c> multipart request (MVP).</summary>
+  TOdataBatchPart = record
+    Method: string;
+    Url: string;
+    Body: string;
+  end;
+
+  /// <summary>Parses a simplified multipart batch body into parts.</summary>
+  TOdataBatch = class
+  public
+    /// <summary>
+    ///   Parses lines shaped as <c>METHOD url</c> optionally followed by a body line
+    ///   until a blank line. Enough for unit-level batch MVP without full MIME.
+    /// </summary>
+    class function ParseSimple(const ABody: string): TArray<TOdataBatchPart>; static;
+  end;
+
 implementation
 
 uses
   System.RegularExpressions,
+  System.Generics.Collections,
   Dext.Specifications.Parser,
   Dext.Specifications.OrderBy;
 
@@ -255,6 +280,85 @@ begin
   begin
     if IsTrueLiteral(AValue) then
       AWantCount := True;
+  end;
+end;
+
+{ TOdataMetadata }
+
+class function TOdataMetadata.BuildCsdl(const AEntitySet, AEntityType: string): string;
+var
+  SetName, TypeName: string;
+begin
+  SetName := Trim(AEntitySet);
+  TypeName := Trim(AEntityType);
+  if SetName = '' then
+    SetName := 'Entities';
+  if TypeName = '' then
+    TypeName := 'Entity';
+  Result :=
+    '<?xml version="1.0" encoding="utf-8"?>' + sLineBreak +
+    '<edmx:Edmx Version="4.0" xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx">' + sLineBreak +
+    '  <edmx:DataServices>' + sLineBreak +
+    '    <Schema Namespace="Dext" xmlns="http://docs.oasis-open.org/odata/ns/edm">' + sLineBreak +
+    '      <EntityType Name="' + TypeName + '">' + sLineBreak +
+    '        <Key><PropertyRef Name="Id"/></Key>' + sLineBreak +
+    '        <Property Name="Id" Type="Edm.String" Nullable="false"/>' + sLineBreak +
+    '      </EntityType>' + sLineBreak +
+    '      <EntityContainer Name="Container">' + sLineBreak +
+    '        <EntitySet Name="' + SetName + '" EntityType="Dext.' + TypeName + '"/>' + sLineBreak +
+    '      </EntityContainer>' + sLineBreak +
+    '    </Schema>' + sLineBreak +
+    '  </edmx:DataServices>' + sLineBreak +
+    '</edmx:Edmx>';
+end;
+
+{ TOdataBatch }
+
+class function TOdataBatch.ParseSimple(const ABody: string): TArray<TOdataBatchPart>;
+var
+  Lines: TArray<string>;
+  I: Integer;
+  Line: string;
+  Part: TOdataBatchPart;
+  Parts: TList<TOdataBatchPart>;
+  Tokens: TArray<string>;
+begin
+  Parts := TList<TOdataBatchPart>.Create;
+  try
+    Lines := ABody.Replace(#13#10, #10).Replace(#13, #10).Split([#10]);
+    I := 0;
+    while I < Length(Lines) do
+    begin
+      Line := Trim(Lines[I]);
+      Inc(I);
+      if Line = '' then
+        Continue;
+      if Line.StartsWith('--') then
+        Continue;
+      Tokens := Line.Split([' ']);
+      if Length(Tokens) < 2 then
+        Continue;
+      Part := Default(TOdataBatchPart);
+      Part.Method := UpperCase(Trim(Tokens[0]));
+      Part.Url := Trim(Tokens[1]);
+      Part.Body := '';
+      if (I < Length(Lines)) and (Trim(Lines[I]) <> '') and not Trim(Lines[I]).StartsWith('--') then
+      begin
+        // Optional single body line for MVP
+        if not (SameText(Copy(Trim(Lines[I]), 1, 4), 'GET ') or
+                SameText(Copy(Trim(Lines[I]), 1, 5), 'POST ') or
+                SameText(Copy(Trim(Lines[I]), 1, 4), 'PUT ') or
+                SameText(Copy(Trim(Lines[I]), 1, 7), 'DELETE ')) then
+        begin
+          Part.Body := Trim(Lines[I]);
+          Inc(I);
+        end;
+      end;
+      Parts.Add(Part);
+    end;
+    Result := Parts.ToArray;
+  finally
+    Parts.Free;
   end;
 end;
 

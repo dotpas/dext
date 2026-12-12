@@ -10,7 +10,9 @@ uses
   Dext.Search.Sqlite in '..\..\Sources\Search\Dext.Search.Sqlite.pas',
   Dext.Search.Extensions in '..\..\Sources\Search\Dext.Search.Extensions.pas',
   Dext.Search in '..\..\Sources\Search\Dext.Search.pas',
-  DextSearchTests in 'DextSearchTests.pas';
+  Dext.Web.DataApi.Search in '..\..\Sources\Web\Dext.Web.DataApi.Search.pas',
+  DextSearchTests in 'DextSearchTests.pas',
+  DextDataApiSearchTests in 'DextDataApiSearchTests.pas';
 
 begin
   SetConsoleCharSet();
@@ -23,7 +25,8 @@ begin
       .Configure
       .Verbose
       .RegisterFixtures([
-        TDextSearchTests
+        TDextSearchTests,
+        TDextDataApiSearchTests
       ]));
   except
     on E: Exception do
