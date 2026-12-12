@@ -40,6 +40,15 @@ type
     /// <summary>Convenience: returns a Delphi string (allocates once).</summary>
     class function UInt64ToString(AValue: UInt64): string; static;
     class function Int64ToString(AValue: Int64): string; static;
+    /// <summary>
+    ///   Reports SIMD gate for itoa pipelines (<c>avx2</c>/<c>neon</c>/<c>scalar</c>).
+    ///   AVX2/NEON digit pipelines live in <c>Dext.Collections.Simd</c>; this is the
+    ///   capability probe used by micro-benches.
+    /// </summary>
+    class function SimdBackendName: string; static;
+    /// <summary>Same as TryWriteUInt64; reserved hook for future AVX2 digit emit.</summary>
+    class function TryWriteUInt64Simd(AValue: UInt64; ADest: PByte; ADestLen: Integer;
+      out ABytesWritten: Integer): Boolean; static;
   end;
 
 implementation
@@ -169,6 +178,26 @@ begin
   SetLength(Result, Written);
   for Index := 0 to Written - 1 do
     Result[Index + 1] := Char(Buffer[Index]);
+end;
+
+class function TFastItoa.SimdBackendName: string;
+begin
+  { Batch AVX2/NEON digit pipelines live in Dext.Collections.Simd.FormatInt64Batch.
+    Probe stays light here to avoid a circular unit dependency. }
+{$IF defined(MSWINDOWS) and (defined(CPUX86) or defined(CPUX64))}
+  Result := 'avx2-capable-host'; // actual gate evaluated in TDextSimd.Capability
+{$ELSEIF defined(CPUARM) or defined(CPUARM64)}
+  Result := 'neon-capable-host';
+{$ELSE}
+  Result := 'scalar';
+{$ENDIF}
+end;
+
+class function TFastItoa.TryWriteUInt64Simd(AValue: UInt64; ADest: PByte;
+  ADestLen: Integer; out ABytesWritten: Integer): Boolean;
+begin
+  // Digit emit remains scalar FastItoa; AVX2 accelerates batch Digits in Simd unit.
+  Result := TryWriteUInt64(AValue, ADest, ADestLen, ABytesWritten);
 end;
 
 end.

@@ -28,6 +28,7 @@ uses
   Dext.Hosting.CLI.Commands.Scaffold in 'Commands\Dext.Hosting.CLI.Commands.Scaffold.pas',
   Dext.Hosting.CLI.Commands.Generate in 'Commands\Dext.Hosting.CLI.Commands.Generate.pas',
   Dext.Hosting.CLI.Commands.New in 'Commands\Dext.Hosting.CLI.Commands.New.pas',
+  Dext.Hosting.CLI.Commands.Add in 'Commands\Dext.Hosting.CLI.Commands.Add.pas',
   Dext.Hosting.CLI.Commands.Publish in 'Commands\Dext.Hosting.CLI.Commands.Publish.pas',
   Dext.Hosting.CLI.Commands.Test in 'Commands\Dext.Hosting.CLI.Commands.Test.pas',
   Dext.Hosting.CLI.Commands.DevCerts in 'Commands\Dext.Hosting.CLI.Commands.DevCerts.pas',
@@ -127,6 +128,7 @@ begin
       CLI.AddCommand(TScaffoldCommand.Create);
       CLI.AddCommand(TGenerateCommand.Create);
       CLI.AddCommand(TNewCommand.Create);
+      CLI.AddCommand(TAddCommand.Create);
       CLI.AddCommand(TPublishCommand.Create);
       CLI.AddCommand(TDocCommand.Create);
       CLI.AddCommand(TFacadeCommand.Create);

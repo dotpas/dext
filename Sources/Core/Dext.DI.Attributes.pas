@@ -67,11 +67,16 @@ type
   private
     FServiceKey: string;
   public
-    constructor Create(const AServiceKey: string);
+    constructor Create(const AServiceKey: string); overload;
+    /// <summary>S89: non-string Integer key encoded as <c>i:N</c>.</summary>
+    constructor Create(AServiceKey: Integer); overload;
     property ServiceKey: string read FServiceKey;
   end;
 
 implementation
+
+uses
+  System.SysUtils;
 
 { InjectAttribute }
 
@@ -93,6 +98,12 @@ constructor FromKeyedServicesAttribute.Create(const AServiceKey: string);
 begin
   inherited Create;
   FServiceKey := AServiceKey;
+end;
+
+constructor FromKeyedServicesAttribute.Create(AServiceKey: Integer);
+begin
+  inherited Create;
+  FServiceKey := 'i:' + IntToStr(AServiceKey);
 end;
 
 end.

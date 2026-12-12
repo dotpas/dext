@@ -40,8 +40,9 @@ type
   TDextUiBackend = (
     ubMemory,
     ubVcl,
-    ubFmx
-    // ubSkia, ubWeb — reserved; require separate packages/defines
+    ubFmx,
+    ubSkia,
+    ubWeb
   );
 
   /// <summary>Pluggable backend for a <see cref="TUiWidget"/> tree.</summary>
