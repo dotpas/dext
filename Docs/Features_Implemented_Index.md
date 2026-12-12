@@ -54,7 +54,7 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **Property Handlers** — `TPropertyHandler` for optimized property access with getter/setter caching.
 
 ### 1.2 Dependency Injection (`Dext.DI.Core`, `Dext.DI.Interfaces`, `Dext.DI.Attributes`)
-- **TDextServices** — Fluent facade for service registration. Methods: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`.
+- **TDextServices** — Fluent facade for service registration. Methods: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`, `AddKeyedSingleton` / `AddKeyedTransient` / `GetRequiredKeyedService` (S89).
 - **Interface/Implementation Mapping** — Complete decoupling between definitions and concrete logic.
 - **TServiceCollection** — Internal repository of `TServiceDescriptor` with reverse search (LIFO) to allow registration overrides.
 - **TDextServiceProvider** — IoC container with hybrid storage: `FSingletonInstances` (ARC/Interfaces) + `FSingletonObjects` (Non-ARC/Manual Classes) + `FScopedInstances`/`FScopedObjects` for scoping.

@@ -83,6 +83,7 @@ Status | Task | Spec | Description
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Landed this Evolution track
+- [x] **Keyed DI (MVP)**: [S89](Specs/S89-Keyed-DI.md) `AddKeyedSingleton` / `GetRequiredKeyedService` (keyed scoped + attributes deferred).
 - [x] **FastItoa (scalar MVP)**: [S29](Specs/S29-Simd-Fast-Itoa.md) Base-100 zero-alloc writers + `TByteSpan` / ValueConverters (AVX2/NEON batch deferred).
 
 ### Wave A–C bets (draft specs)
@@ -175,6 +176,7 @@ Status | Tarefa | Spec | Descrição
 > **Plano vivo:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — ondas A–E, decisões (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Entregue nesta trilha Evolution
+- [x] **Keyed DI (MVP)**: [S89](Specs/S89-Keyed-DI.md) `AddKeyedSingleton` / `GetRequiredKeyedService` (scoped keyed + atributos adiados).
 - [x] **FastItoa (MVP escalar)**: [S29](Specs/S29-Simd-Fast-Itoa.md) writers Base-100 zero-alloc + `TByteSpan` / ValueConverters (batch AVX2/NEON adiado).
 
 
