@@ -176,11 +176,13 @@ Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
 - [ ] MinIO / Azurite / LocalStack container integration tests
 - [ ] Mongo Atlas wire (tracked under [S81](S81-Dext-Mongo.md))
 
+Operator install / subscribe matrix (env vars and what is gated): [Book — External cloud resources](../Book/08-testing/external-cloud-resources.md).
+
 ## 6. Verification Plan
 
 ### Automated Tests
 - [x] Unit tests validating AWS Signature V4 generator (`Tests/Cloud`).
-- [ ] Local integration tests using MinIO container.
+- [ ] Local integration tests using MinIO container (see external-cloud-resources).
 - [ ] Oracle Cloud OCI Object Storage compatibility tests.
 
 ### Manual Verification

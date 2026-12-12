@@ -48,6 +48,20 @@ Url := Storage.GetPresignedUrl(Bucket, Key, ExpiryMinutes);
 - Cosmos: `Services.UseCosmosDb(Account, MasterKey)` → `IDextDocumentDbProvider` Upsert/Get/Delete.
 - Entra ID for HTTP APIs: `UseEntraIdAuthentication` (Web Auth / S06), not a Cloud unit.
 
+## External / gated tests
+
+Unit SigV4 / builder tests need no account. Live paths need emulators or subscriptions — see Book [`08-testing/external-cloud-resources.md`](../Book/08-testing/external-cloud-resources.md):
+
+| Resource | Gate |
+|----------|------|
+| MinIO / LocalStack | S3 (and SQS/SES on LocalStack) container round-trip — suite TBD |
+| Azurite | Azure Blob live — suite TBD |
+| `DEXT_LAMBDA_ROLE_ARN` | S80 `deploy-function.ps1` smoke (not unit/RIE) |
+| SendGrid API key | Live `SendAsync` |
+| Cosmos account + key | Live document CRUD |
+| Atlas `mongodb+srv` | Live Mongo after S81 wire (memory store tests are free) |
+
 ## Refs
 
 - Spec S53, Book `12-networking/cloud-object-storage.md` (EN/PT)
+- Book `08-testing/external-cloud-resources.md`

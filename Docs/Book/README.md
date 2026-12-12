@@ -91,6 +91,7 @@
 - [Snapshots](08-testing/snapshots.md) - JSON snapshot testing
 - [Non-Dext projects](08-testing/non-dext-projects.md) - DUnit* in Explorer without rewrite
 - [Test Explorer](08-testing/test-explorer.md) - Build the DLL, install, DUnit and Google Test projects, coverage on Win64x only
+- [External cloud resources](08-testing/external-cloud-resources.md) ⭐ **NEW** - MinIO / Azurite / LocalStack / Lambda role / SendGrid / Cosmos / Atlas
 
 #### [9. CLI Tool](09-cli/README.md)
 
