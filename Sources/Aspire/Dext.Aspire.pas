@@ -19,7 +19,8 @@ unit Dext.Aspire;
 interface
 
 uses
-  Dext.Aspire.AppHost;
+  Dext.Aspire.AppHost,
+  Dext.Aspire.Runtime;
 
 type
   TAppHostResourceKind = Dext.Aspire.AppHost.TAppHostResourceKind;
@@ -27,6 +28,10 @@ type
   IAppHostProjectResource = Dext.Aspire.AppHost.IAppHostProjectResource;
   IDistributedApplication = Dext.Aspire.AppHost.IDistributedApplication;
   TDistributedApplicationBuilder = Dext.Aspire.AppHost.TDistributedApplicationBuilder;
+  TSpawnKind = Dext.Aspire.Runtime.TSpawnKind;
+  TSpawnedProcess = Dext.Aspire.Runtime.TSpawnedProcess;
+  TAspireDockerSpec = Dext.Aspire.Runtime.TAspireDockerSpec;
+  TAspireProcessRuntime = Dext.Aspire.Runtime.TAspireProcessRuntime;
 
 implementation
 
