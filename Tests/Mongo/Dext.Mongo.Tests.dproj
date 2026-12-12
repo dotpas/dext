@@ -38,6 +38,8 @@
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Client.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Aggregate.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Memory.pas"/>
+        <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Bson.pas"/>
+        <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Wire.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.pas"/>
     </ItemGroup>

@@ -116,7 +116,10 @@
         <DCCReference Include="..\..\Sources\Search\Dext.Search.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Attributes.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Client.pas"/>
+        <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Aggregate.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Memory.pas"/>
+        <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Bson.pas"/>
+        <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Wire.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Mongo\Dext.Mongo.pas"/>
         <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.pas"/>

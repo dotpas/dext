@@ -24,7 +24,8 @@ uses
   Dext.DI.Interfaces,
   Dext.DI.Core,
   Dext.Mongo.Client,
-  Dext.Mongo.Memory;
+  Dext.Mongo.Memory,
+  Dext.Mongo.Wire;
 
 type
   /// <summary>Service collection helpers for Mongo.</summary>
@@ -40,6 +41,16 @@ type
     class function AddMongo(const AServices: IServiceCollection;
       const AConnectionString: string;
       const AStore: IMongoDocumentStore): IServiceCollection; overload; static;
+    /// <summary>
+    ///   Registers a wire-backed client using a mock OP_MSG transport (unit path).
+    /// </summary>
+    class function AddMongoWireMock(const AServices: IServiceCollection;
+      const AConnectionString: string): IServiceCollection; static;
+    /// <summary>
+    ///   Registers a TCP/TLS wire client from the URI (live Atlas path; tests Ignore).
+    /// </summary>
+    class function AddMongoWire(const AServices: IServiceCollection;
+      const AConnectionString: string): IServiceCollection; static;
   end;
 
 implementation
@@ -67,6 +78,24 @@ begin
     TServiceType.FromInterface(TypeInfo(IMongoClient)),
     Client);
   Result := AServices;
+end;
+
+class function TMongoServiceExtensions.AddMongoWireMock(
+  const AServices: IServiceCollection;
+  const AConnectionString: string): IServiceCollection;
+var
+  Transport: IMongoWireTransport;
+begin
+  Transport := TMockMongoWireTransport.Create;
+  Result := AddMongo(AServices, AConnectionString, TWireMongoStore.Create(Transport));
+end;
+
+class function TMongoServiceExtensions.AddMongoWire(
+  const AServices: IServiceCollection;
+  const AConnectionString: string): IServiceCollection;
+begin
+  Result := AddMongo(AServices, AConnectionString,
+    TWireMongoStore.CreateTcpFromUri(AConnectionString));
 end;
 
 end.

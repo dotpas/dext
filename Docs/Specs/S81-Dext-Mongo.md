@@ -18,7 +18,7 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 - CLI template `dext new mongo-api` — local MVP (AddMongo memory path)
 - Aggregation / bulk / indexes (memory): `$match`/`$project`/`$group`/`$sort`/`$skip`/`$limit`/`$count`, `InsertMany`, `CreateIndex` — done
 - FireDAC Mongo (`DEXT_ENABLE_DB_MONGODB`) — secondary compat path (unchanged)
-- Native wire protocol / live Atlas round-trip — deferred (pluggable `IMongoDocumentStore`)
+- Native wire protocol (BSON + OP_MSG, mock + TCP transports via `IMongoDocumentStore`) — done (unit/mocked); live Atlas TLS/SCRAM round-trip — pending (Ignore / Cesar-gated)
 
 ## Non-goals
 
@@ -39,5 +39,7 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 | `Dext.Mongo.Client` | Client/database/collection + mapper |
 | `Dext.Mongo.Aggregate` | Pipeline runner for memory store |
 | `Dext.Mongo.Memory` | In-memory `IMongoDocumentStore` (+ indexes/bulk/agg) |
-| `Dext.Mongo.Extensions` | `AddMongo` DI |
+| `Dext.Mongo.Bson` | Minimal BSON codec for OP_MSG bodies |
+| `Dext.Mongo.Wire` | OP_MSG framing, mock/TCP transport, `TWireMongoStore` |
+| `Dext.Mongo.Extensions` | `AddMongo` / `AddMongoWire` / `AddMongoWireMock` DI |
 | `Dext.Mongo` | Facade |

@@ -18,6 +18,8 @@ uses
   Dext.Testing.Attributes,
   Dext.Mongo,
   Dext.Mongo.Client,
+  Dext.Mongo.Bson,
+  Dext.Mongo.Wire,
   Dext.Collections;
 
 type
@@ -51,6 +53,17 @@ type
     procedure Memory_Aggregate_MatchGroupSortLimit;
     [Test]
     procedure Memory_UniqueIndex_RejectsDuplicate;
+    [Test]
+    procedure Bson_RoundTrip_ObjectAndArray;
+    [Test]
+    procedure OpMsg_BuildExtract_PreservesDocument;
+    [Test]
+    procedure WireMock_InsertFindUpdateDelete;
+    [Test]
+    procedure WireMock_Aggregate_AndIndexes;
+    [Test]
+    [Ignore('Requires live MongoDB Atlas cluster (DFE-26)')]
+    procedure LiveAtlas_HelloRoundTrip_Pending;
   end;
 
 implementation
@@ -207,6 +220,91 @@ begin
   Dext.Assertions.Should(Raised).BeTrue;
   Dext.Assertions.Should(Col.DropIndex('sku_1')).BeTrue;
   Dext.Assertions.Should(Col.ListIndexes.Count).Be(0);
+end;
+
+procedure TDextMongoTests.Bson_RoundTrip_ObjectAndArray;
+var
+  Bson: TBytes;
+  Json: string;
+begin
+  Bson := TMongoBson.FromJson('{"a":1,"b":"x","c":true,"d":null,"e":[1,2]}');
+  Dext.Assertions.Should(Length(Bson) > 4).BeTrue;
+  Json := TMongoBson.ToJson(Bson);
+  Dext.Assertions.Should(Json).Contain('"a":1');
+  Dext.Assertions.Should(Json).Contain('"b":"x"');
+  Dext.Assertions.Should(Json).Contain('"c":true');
+end;
+
+procedure TDextMongoTests.OpMsg_BuildExtract_PreservesDocument;
+var
+  Msg: TBytes;
+  Doc: string;
+begin
+  Msg := TMongoOpMsg.Build('{"hello":1,"$db":"admin"}');
+  Dext.Assertions.Should(TMongoOpMsg.OpCodeOf(Msg)).Be(MONGO_OP_MSG);
+  Doc := TMongoOpMsg.ExtractDocumentJson(Msg);
+  Dext.Assertions.Should(Doc).Contain('"hello":1');
+  Dext.Assertions.Should(Doc).Contain('"$db":"admin"');
+end;
+
+procedure TDextMongoTests.WireMock_InsertFindUpdateDelete;
+var
+  Transport: IMongoWireTransport;
+  Store: IMongoDocumentStore;
+  Client: IMongoClient;
+  Col: IMongoCollection;
+  Id: string;
+begin
+  Transport := TMockMongoWireTransport.Create;
+  Store := TWireMongoStore.Create(Transport);
+  Client := TMongoClient.Create('mongodb://localhost:27017', Store);
+  Col := Client.GetDatabase('demo').GetCollection('items');
+
+  Id := Col.InsertOne('{"name":"wire","qty":1}');
+  Dext.Assertions.Should(Id <> '').BeTrue;
+  Dext.Assertions.Should(Col.CountDocuments).Be(1);
+  Dext.Assertions.Should(Col.FindOne('{"name":"wire"}')).Contain('"qty":1');
+  Dext.Assertions.Should(Col.UpdateOne('{"name":"wire"}', '{"qty":9}')).Be(1);
+  Dext.Assertions.Should(Col.FindOne('{"name":"wire"}')).Contain('"qty":9');
+  Dext.Assertions.Should(Col.DeleteOne('{"name":"wire"}')).Be(1);
+  Dext.Assertions.Should(Col.CountDocuments).Be(0);
+end;
+
+procedure TDextMongoTests.WireMock_Aggregate_AndIndexes;
+var
+  Transport: IMongoWireTransport;
+  Client: IMongoClient;
+  Col: IMongoCollection;
+  Docs: IList<string>;
+begin
+  Transport := TMockMongoWireTransport.Create;
+  Client := TMongoClient.Create('mongodb+srv://u:p@h.example.net/db',
+    TWireMongoStore.Create(Transport));
+  Col := Client.GetDatabase('demo').GetCollection('sales');
+  Col.InsertOne('{"cat":"fruit","qty":5}');
+  Col.InsertOne('{"cat":"fruit","qty":3}');
+  Docs := Col.Aggregate(
+    '[{"$match":{"cat":"fruit"}},{"$group":{"_id":"$cat","total":{"$sum":"$qty"}}}]');
+  Dext.Assertions.Should(Docs.Count).Be(1);
+  Dext.Assertions.Should(Docs[0]).Contain('"total":8');
+
+  Dext.Assertions.Should(Col.CreateIndex('{"sku":1}', 'sku_1', True)).Be('sku_1');
+  Dext.Assertions.Should(Col.ListIndexes.Count).Be(1);
+  Dext.Assertions.Should(Col.DropIndex('sku_1')).BeTrue;
+  Dext.Assertions.Should(Col.ListIndexes.Count).Be(0);
+end;
+
+procedure TDextMongoTests.LiveAtlas_HelloRoundTrip_Pending;
+var
+  Store: IMongoDocumentStore;
+  Client: IMongoClient;
+begin
+  // Cesar-gated: needs DEXT_MONGO_ATLAS_URI + TLS SCRAM against live Atlas.
+  Store := TWireMongoStore.CreateTcpFromUri(
+    GetEnvironmentVariable('DEXT_MONGO_ATLAS_URI'));
+  Client := TMongoClient.Create(GetEnvironmentVariable('DEXT_MONGO_ATLAS_URI'), Store);
+  Dext.Assertions.Should(
+    Client.GetDatabase('admin').GetCollection('x').CountDocuments >= 0).BeTrue;
 end;
 
 end.

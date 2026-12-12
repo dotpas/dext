@@ -23,6 +23,8 @@ uses
   Dext.Mongo.Client,
   Dext.Mongo.Aggregate,
   Dext.Mongo.Memory,
+  Dext.Mongo.Bson,
+  Dext.Mongo.Wire,
   Dext.Mongo.Extensions;
 
 type
@@ -45,6 +47,12 @@ type
 
   TMongoAggregateRunner = Dext.Mongo.Aggregate.TMongoAggregateRunner;
   TMemoryMongoStore = Dext.Mongo.Memory.TMemoryMongoStore;
+  TMongoBson = Dext.Mongo.Bson.TMongoBson;
+  IMongoWireTransport = Dext.Mongo.Wire.IMongoWireTransport;
+  TMongoOpMsg = Dext.Mongo.Wire.TMongoOpMsg;
+  TMockMongoWireTransport = Dext.Mongo.Wire.TMockMongoWireTransport;
+  TTcpMongoWireTransport = Dext.Mongo.Wire.TTcpMongoWireTransport;
+  TWireMongoStore = Dext.Mongo.Wire.TWireMongoStore;
   TMongoServiceExtensions = Dext.Mongo.Extensions.TMongoServiceExtensions;
 
 implementation
