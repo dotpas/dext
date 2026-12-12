@@ -1,12 +1,13 @@
 # 📑 S53: Cloud Object Storage & Essential Services Specification
 
-**Status:** 🟡 Implementing (S3 + Azure + queues + email + Cosmos)  
+**Status:** 🟢 Delivered MVP (S3 + Azure + queues + email + Cosmos); container live tests still open  
 **Owner:** Cesar Romero & Engineering Team  
 **Reviewers:** Architecture Team, Community  
 **Created:** 2026-07-08  
-**Last Updated:** 2026-11-16  
+**Last Updated:** 2026-12-12  
 **Dependencies:** S20 (Fluent REST & HTTP Engine)  
-**Branch:** `feature/cloud-object-storage`
+**Branch:** `feature/cloud-object-storage`  
+**GitHub:** Fixes [#148](https://github.com/dotpas/dext/issues/148) — `IDextStorageProvider` + SigV4 S3-compatible client (AWS/MinIO), path-style and virtual-hosted, `UseS3` / `UseMinIO`
 
 ---
 
