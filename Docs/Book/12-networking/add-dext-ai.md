@@ -54,6 +54,64 @@ Chat.ChatStream('Hello',
   end);
 ```
 
+## Hub token streaming
+
+`TDextAIHubStreamer` fans tokens into a Hub-shaped sink (and keeps an in-memory event list for tests):
+
+```pascal
+uses Dext.AI.Hubs.Streaming;
+
+Streamer := TDextAIHubStreamer.Create;
+try
+  Streamer.StreamChat(Chat, 'Explain DataAPI',
+    procedure(const Ev: TAiHubStreamEvent)
+    begin
+      // Ev.Kind / Ev.Payload — forward to Hub clients
+    end);
+finally
+  Streamer.Free;
+end;
+```
+
+## MCP bridge + `dext add mcp-tools`
+
+Bridge domain and DataAPI handlers onto an MCP server with an auth policy:
+
+```pascal
+uses Dext.AI.MCP.Bridge;
+
+Bridge := TMCPDomainBridge.Create(Server, TMCPAllowAllPolicy.Create);
+Bridge.MapDomain('orders.list',
+  function(const Args: TJsonObject; const Ctx: TMCPBridgeContext): string
+  begin
+    Result := ListOrdersJson;
+  end);
+```
+
+Policies: `TMCPAllowAllPolicy`, `TMCPDenyAllPolicy`, `TMCPNamedAllowPolicy`. Context carries `Principal` (`Anonymous` / `ForPrincipal`).
+
+Scaffold stubs into a project:
+
+```bash
+dext add mcp-tools
+dext add mcp-tools --output src\Mcp
+```
+
+## Embeddings and RAG stubs
+
+```pascal
+uses Dext.AI.Embeddings, Dext.AI.Rag, Dext.Search.Vector;
+
+TDextEmbeddingsExtensions.AddDextEmbeddings(Services); // THashEmbeddings
+
+Rag := TDextRagRetriever.Create(
+  Embeddings, VectorStore, TextSearch, smHybrid);
+Rag.Index('docs', '1', 'DataAPI OData filters');
+Hits := Rag.Retrieve('docs', 'odata filter', 5);
+```
+
+Hash embeddings and the in-memory vector store are unit-path stubs — swap providers when you wire a live model or Atlas Vector Search.
+
 ## Scaffold
 
 ```bash
@@ -63,4 +121,4 @@ dext new ai-agent MyAgent --provider ollama:llama3.2
 
 Generates a host with `AddDextAI`, `MapAIChat`, and `MapAIChatStream`. Ollama needs no API key; pull a model locally for smoke tests.
 
-MCP bridges, Hub streaming, and RAG embeddings remain deferred — see [S79](../../Specs/S79-AddDextAI.md).
+See [S79](../../Specs/S79-AddDextAI.md).

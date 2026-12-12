@@ -17,6 +17,18 @@ Mostra a versão atual do framework e do CLI.
 dext --version
 ```
 
+## Evolution (`new` / `add` / `publish`)
+
+| Comando | Descrição |
+|---------|-----------|
+| `dext new cloud` | Scaffold `AddDextCloud` + ping |
+| `dext new lambda` / `dext publish lambda` | Runtime Lambda + pacote (`--dry-run`) |
+| `dext new mongo-api` | API documental Mongo |
+| `dext new azure-function` | Custom handler Azure Functions |
+| `dext new apphost` | Topologia Aspire AppHost |
+| `dext new ai-agent` | Host AddDextAI + MapAIChat / SSE |
+| `dext add mcp-tools` | Stubs de tools MCP no projeto |
+
 ## Migrations (`migrate:`)
 
 | Comando | Descrição |

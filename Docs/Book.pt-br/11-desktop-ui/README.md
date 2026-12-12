@@ -16,7 +16,7 @@
 | **Magic Binding** | Binding bidirecional automático via atributos |
 | **Padrões MVVM** | Arquitetura limpa com ViewModel e Controller |
 | **Testabilidade** | Suporte completo a testes unitários com DI |
-| **UI DSL (S86)** | Árvores de widgets declarativas (memory + VCL) |
+| **UI DSL (S86)** | Árvores de widgets (memory, VCL, scaffolds FMX/Skia/Web) + Navigator DSL |
 
 ### Hospedando um Servidor Web (Sidecar)
 
@@ -36,7 +36,7 @@ FHost.Start; // Não congela a UI!
 - [Magic Binding](magic-binding.md) - Binding declarativo de UI
 - [Padrões MVVM](mvvm-patterns.md) - Guia de arquitetura
 - [Entity DataSet](entity-dataset.md) - Compatibilidade com grids tradicionais DB-Aware
-- [UI DSL multi-renderer](ui-dsl.md) - Árvores de widgets (memory + VCL)
+- [UI DSL multi-renderer](ui-dsl.md) - Árvores de widgets (memory, VCL, FMX/Skia/Web) + Navigator DSL
 
 ---
 

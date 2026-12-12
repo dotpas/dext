@@ -11,7 +11,8 @@ O Dext oferece dois estilos para construir APIs web: **Minimal APIs** e **Contro
 5. [Middleware](middleware.md) - Pipeline de requisições
 6. [View Engines & SSR](view-engines.md) - Renderização de HTML no Servidor
 7. [Localização (i18n)](i18n.md) - Accept-Language, catálogos, gancho SSR
-8. [Servidor Nativo](servidor-nativo.md) - Motores de alta performance http.sys & epoll
+8. [Service scope por requisição](service-scope.md) - Scope DI por request (`dext.serviceScope`)
+9. [Servidor Nativo](servidor-nativo.md) - Motores de alta performance http.sys & epoll
 
 ## Comparação Rápida
 

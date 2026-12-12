@@ -8,15 +8,22 @@ Deep dives into infrastructure and advanced patterns.
 2. [Background Services](background-services.md) - Hosted services
 3. [Configuration](configuration.md) - `IOptions<T>` pattern
 4. [Async API](async-api.md) - `TAsyncTask` and concurrency
-5. [Event Bus](event-bus.md) - In-process publish/subscribe with DI integration
-6. [Event Bus Comparison](event-bus-comparison.md) - Dext vs Delphi Event Bus vs NX Horizon
-7. [Diagnostics & Debugging](diagnostics-debugging.md) - Zero-allocation stack traces and async symbols
-8. [Serialization & Globalization](serialization-globalization.md) - Handling locales and JSON formats
-9. [Resilience Pipeline](resilience.md) - Polly-style fault handling (Retry, Circuit Breaker, Fallback, Timeout)
-10. [Persistent Background Jobs](background-jobs.md) - Out-of-process scheduled/delayed tasks
-11. [Dynamic Query Filters](dynamic-query-filters.md) - Bypassing Soft Delete & Multi-Tenancy filters on demand
-12. [Delphi64RTL Optimization (Win64)](performance-delphi64rtl.md) - Using optimized assembly and SIMD
-13. [Direct Codecs & Static Generation](direct-codecs-static-generation.md) - CLI generator and offset-based readers/writers
+5. [Async Parallel For](async-parallel-for.md) - `MaxDegreeOfParallelism` (S94)
+6. [Async Retry](async-retry.md) / [Timeout](async-timeout.md) / [WhenAll](async-when-all.md) / [Progress](async-progress.md)
+7. [Keyed DI](keyed-di.md) - String and integer service keys (S89)
+8. [FastItoa](fast-itoa.md) - Zero-alloc integer formatting + SIMD batch (S29)
+9. [Distributed lock](distributed-lock.md) - RedLock-style + cluster rate-limit doubles
+10. [Studio schema](studio-schema.md) - `dext-schema.yaml` + mapper MVP
+11. [Tier 2 stubs](tier2-stubs.md) - Audit, saga, notifier, SBOM, protocol stubs
+12. [Event Bus](event-bus.md) - In-process publish/subscribe with DI integration
+13. [Event Bus Comparison](event-bus-comparison.md) - Dext vs Delphi Event Bus vs NX Horizon
+14. [Diagnostics & Debugging](diagnostics-debugging.md) - Zero-allocation stack traces and async symbols
+15. [Serialization & Globalization](serialization-globalization.md) - Handling locales and JSON formats
+16. [Resilience Pipeline](resilience.md) - Retry jitter/predicate, HardAbort timeout, test scheduler
+17. [Persistent Background Jobs](background-jobs.md) - Out-of-process scheduled/delayed tasks
+18. [Dynamic Query Filters](dynamic-query-filters.md) - Bypassing Soft Delete & Multi-Tenancy filters on demand
+19. [Delphi64RTL Optimization (Win64)](performance-delphi64rtl.md) - Using optimized assembly and SIMD
+20. [Direct Codecs & Static Generation](direct-codecs-static-generation.md) - CLI generator and offset-based readers/writers
 
 ## Quick Examples
 

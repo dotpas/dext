@@ -1,6 +1,6 @@
 # Keyed DI (S89)
 
-Registre várias implementações do mesmo serviço sob chaves string.
+Registre várias implementações do mesmo serviço sob chaves (string ou inteiro).
 
 ```pascal
 Services
@@ -16,8 +16,15 @@ Cache := TDextServices.GetRequiredKeyedService<ICache>(Provider, 'memory');
 
 Helpers fluentes: `AddKeyedSingleton<I,T>(Key)`, `AddKeyedScoped<I,T>(Key)`, `GetRequiredKeyedService<I>(Provider, Key)`.
 
-Scoped keyed compartilha uma instância por `CreateScope` e isola entre escopos.
+Keyed scoped compartilha uma instância por `CreateScope` e isola entre scopes.
 
-Injeção no construtor pode pedir a chave com `[FromKeyedServices('memory')]` no parâmetro. `GetService` sem chave nunca devolve registros keyed.
+## Injeção no construtor
+
+```pascal
+constructor TOrderService.Create(
+  [FromKeyedServices('memory')] const ACache: ICache);
+```
+
+Chaves inteiras usam o overload `[FromKeyedServices(42)]` (codificadas como `i:N` internamente). `GetService` sem chave nunca devolve registros keyed.
 
 Ver [S89](../../Specs/S89-Keyed-DI.md).

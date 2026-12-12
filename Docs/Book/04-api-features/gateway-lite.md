@@ -38,4 +38,44 @@ App.UseGateway(
 
 Production default upstream is `THttpGatewayUpstream` (`System.Net.HttpClient`, XE8+).
 
-Redis-backed limits, `gateway.yaml`, Hub/WebSocket proxy, and response aggregation remain deferred — see [S83](../../Specs/S83-Gateway-Lite.md).
+## gateway.yaml
+
+```pascal
+uses Dext.Web.Gateway.Yaml;
+
+Options := TGatewayYamlLoader.Load(
+  'traceHeader: X-Trace-Id' + sLineBreak +
+  '- name: orders / path: /orders / upstream: http://orders.local:8081 / limit: 100 / window: 60');
+App.UseGateway(Options);
+```
+
+Recognized fields: `traceHeader`, and route lines with `name` / `path` / `upstream` / `limit` / `window`.
+
+## BFF aggregation
+
+```pascal
+Calls: TArray<TGatewayBffCall> := [
+  (Name: 'orders'; Method: 'GET'; Url: 'http://orders.local/42'),
+  (Name: 'customer'; Method: 'GET'; Url: 'http://customers.local/7')
+];
+Json := TGatewayBffAggregator.Aggregate(Upstream, Calls);
+// {"orders":…,"customer":…}
+```
+
+## Redis-ready rate limiter
+
+`TRedisReadyRateLimiter` keeps FixedWindow semantics in-process and exposes a `Backend` label (`'memory'` by default) so a multi-instance Redis backend can plug in later without changing call sites.
+
+## Hub / WebSocket and gRPC upstream stubs
+
+`TGatewayUpstreamKind` selects the transport factory:
+
+| Kind | Class | Notes |
+|------|-------|-------|
+| `gukHttp` | `THttpGatewayUpstream` | Production HTTP client |
+| `gukHubWs` | `THubWsGatewayUpstream` | Hub/WebSocket proxy stub (unit path) |
+| `gukGrpc` | `TGrpcGatewayUpstream` | gRPC upstream stub (unit path) |
+
+Live Hub and gRPC wire transports remain operator-gated; the stubs close the Gateway surface for tests and scaffolding.
+
+See [S83](../../Specs/S83-Gateway-Lite.md).

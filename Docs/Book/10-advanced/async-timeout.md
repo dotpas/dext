@@ -14,6 +14,6 @@ TAsyncTask.Run(
   .Await;
 ```
 
-For Polly-style pipelines that compose timeout with retry, use the [Resilience Pipeline (S32)](resilience.md).
+For Polly-style pipelines that compose timeout with retry — including **`HardAbort`** so the caller returns immediately on expiry — use the [Resilience Pipeline (S32)](resilience.md) with `TTimeoutOptions`.
 
 See [S92](../../Specs/S92-Async-Timeout.md).

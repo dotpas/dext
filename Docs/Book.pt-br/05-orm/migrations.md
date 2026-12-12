@@ -146,6 +146,19 @@ Builder.DeleteData('settings', ['Key', 'Value'],
   [['theme', 'dark'], ['lang', 'pt-BR']]);
 ```
 
+### Chaves estrangeiras — `OnDelete` / `OnUpdate`
+
+Quando o Differ descobre ou emite operações de FK, ele preserva as ações referenciais:
+
+```pascal
+Builder.AddForeignKey('orders', 'fk_orders_customer',
+  ['customer_id'], 'customers', ['id'])
+  .OnDelete('CASCADE')
+  .OnUpdate('NO ACTION');
+```
+
+O Pascal gerado pelo Differ inclui `.OnDelete(...)` / `.OnUpdate(...)` quando o modelo carrega esses valores (S90).
+
 ### Execução (Safety Handshake)
 
 Você pode validar a compatibilidade do schema no startup sem rodar migrations:

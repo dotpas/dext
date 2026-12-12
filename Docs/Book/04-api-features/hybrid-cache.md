@@ -19,6 +19,29 @@ Value := Cache.GetOrCreate('user:1',
 
 Miss path: L1 → L2 → factory (stampede-protected) → write-through both layers. L2 hits are promoted into L1.
 
+## Tags and invalidation
+
+Associate cache entries with tags so you can drop a whole group without enumerating keys:
+
+```pascal
+Value := Cache.GetOrCreate('product:42',
+  function: string
+  begin
+    Result := LoadProductJson(42);
+  end,
+  ['catalog', 'product'], 60);
+
+Cache.SetValue('product:99', Payload, ['catalog'], 60);
+
+Cache.InvalidateByTag('catalog'); // removes every key tagged catalog
+if Cache.HasTag('catalog') then
+  // still has live members
+```
+
+## Stampede metrics
+
+`GetOrCreate` serializes concurrent factories for the same key. Inspect counters with `GetStampedeMetrics` (`THybridCacheStampedeMetrics`: factory runs vs stampede avoided).
+
 ## Deep health
 
 ```pascal

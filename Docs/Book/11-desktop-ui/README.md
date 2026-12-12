@@ -16,7 +16,7 @@
 | **Magic Binding** | Automatic two-way data binding via attributes |
 | **MVVM Patterns** | Clean architecture with ViewModel and Controller patterns |
 | **Testability** | Full unit testing support with dependency injection |
-| **UI DSL (S86)** | Declarative widget trees with memory + VCL renderers |
+| **UI DSL (S86)** | Declarative widget trees (memory, VCL, FMX/Skia/Web scaffolds) + Navigator DSL |
 
 ### Hosting a Web Server (Sidecar)
 
@@ -36,7 +36,7 @@ FHost.Start; // Does not freeze the UI!
 - [Magic Binding](magic-binding.md) - Declarative UI data binding
 - [MVVM Patterns](mvvm-patterns.md) - Architecture guide
 - [Entity DataSet](entity-dataset.md) - DB-Aware traditional grid compatibility
-- [Multi-Renderer UI DSL](ui-dsl.md) - Widget trees (memory + VCL)
+- [Multi-Renderer UI DSL](ui-dsl.md) - Widget trees (memory, VCL, FMX/Skia/Web) + Navigator DSL
 
 ---
 

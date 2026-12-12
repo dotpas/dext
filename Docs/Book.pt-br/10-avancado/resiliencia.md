@@ -79,6 +79,25 @@ except
 end;
 ```
 
+`TTimeoutOptions.Create(TimeoutMs, HardAbort := True)` devolve ao caller assim que o orçamento expira (`HardAbort`). Com `HardAbort := False` só o sinal cooperativo de cancelamento é armado, sem abandonar a espera.
+
+### E. Scheduler de teste no Retry
+
+Atribua `TRetryOptions.Scheduler` a um `IAsyncScheduler` para o backoff não dormir wall-clock nos testes:
+
+```pascal
+uses Dext.Threading.Async.Scheduler;
+
+Sched := TTestScheduler.Create;
+Opt := TRetryOptions.Create(3, 100);
+Opt.Jitter := True;
+Opt.Scheduler := Sched;
+Pipeline := TResiliencePipeline.Create.AddRetry(Opt);
+// avance o tempo: Sched.AdvanceBy(100); Sched.RunUntilIdle;
+```
+
+Em produção o padrão continua sendo o scheduler do thread pool.
+
 ---
 
 ## 3. Executando o Pipeline

@@ -1,6 +1,6 @@
 # Async Retry (S91)
 
-Transient-fault retry on the fluent async builder. Cancellation is never retried.
+Retry on the fluent async builder. Cancellation is never retried.
 
 ```pascal
 uses Dext.Threading.Async;
@@ -14,6 +14,6 @@ Value := TAsyncTask.Run<Integer>(
   .Await;
 ```
 
-For Polly-style policies (predicate, exponential backoff, circuit breaker), use the [Resilience Pipeline (S32)](resilience.md).
+For Polly-style policies (predicate, exponential backoff, **jitter**, circuit breaker, and an `IAsyncScheduler` / `TTestScheduler` for tests), use the [Resilience Pipeline (S32)](resilience.md) with `TRetryOptions`.
 
 See [S91](../../Specs/S91-Async-Retry.md).

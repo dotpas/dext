@@ -1,6 +1,6 @@
 # Async Parallel For (S94)
 
-Loop paralelo sobre `[From, To)` na API fluente de async.
+Loop paralelo sobre `[From, To)` na API fluente async.
 
 ```pascal
 uses Dext.Threading.Async;
@@ -11,9 +11,12 @@ TAsyncTask.&For(0, 1000)
     begin
       ProcessItem(I);
     end)
+  .MaxDegreeOfParallelism(4)
   .Await;
 ```
 
-`Start` devolve um `IAsyncTask` para compor com `WaitPumping`. Use `WithCancellation` para parada cooperativa entre índices.
+`MaxDegreeOfParallelism(0)` (padrão) deixa o builder escolher um DOP razoável para o host. `Start` devolve `IAsyncTask` para compor com `WaitPumping`. Passe `WithCancellation` para parada cooperativa entre índices.
 
-Veja [S94](../../Specs/S94-Async-Parallel-For.md).
+Para testes determinísticos de trabalho atrasado, use `TTestScheduler` de `Dext.Threading.Async.Scheduler` (`Post` / `PostDelayed` / `AdvanceBy` / `RunUntilIdle`) — ligue via `TRetryOptions.Scheduler` da Resilience quando o retry não deve dormir wall-clock.
+
+Ver [S94](../../Specs/S94-Async-Parallel-For.md).

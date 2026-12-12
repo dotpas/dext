@@ -1,6 +1,6 @@
 # Async Retry (S91)
 
-Retry de falhas transitórias no builder fluente de async. Cancelamento nunca é retentado.
+Retry no builder fluente async. Cancelamento nunca é retentado.
 
 ```pascal
 uses Dext.Threading.Async;
@@ -14,6 +14,6 @@ Value := TAsyncTask.Run<Integer>(
   .Await;
 ```
 
-Para políticas estilo Polly (predicado, backoff exponencial, circuit breaker), use o [Pipeline de Resiliência (S32)](resiliencia.md).
+Para políticas estilo Polly (predicado, backoff exponencial, **jitter**, circuit breaker e `IAsyncScheduler` / `TTestScheduler` em testes), use o [Pipeline de Resiliência (S32)](resiliencia.md) com `TRetryOptions`.
 
-Veja [S91](../../Specs/S91-Async-Retry.md).
+Ver [S91](../../Specs/S91-Async-Retry.md).
