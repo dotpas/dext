@@ -1,0 +1,40 @@
+{***************************************************************************}
+{  Azure Functions custom handler (dext new azure-function).                }
+{  Pair with host.json customHandler; listen on FUNCTIONS_CUSTOMHANDLER_PORT}
+{***************************************************************************}
+program handler;
+
+{$APPTYPE CONSOLE}
+
+uses
+  System.SysUtils,
+  Dext.AzureFunctions;
+
+var
+  Host: TInMemoryAzureFunctionsHost;
+  Port: string;
+begin
+  Port := TInMemoryAzureFunctionsHost.CustomHandlerPortFromEnv;
+  if Port = '' then
+    Port := '8080';
+
+  Host := TInMemoryAzureFunctionsHost.Create(
+    function(const Inv: TAzureFunctionInvocation): string
+    begin
+      if SameText(Inv.FunctionName, 'HttpTrigger') or
+         SameText(Inv.HttpPath, '/api/HttpTrigger') or
+         SameText(Inv.HttpPath, '/api/health') then
+        Result := TInMemoryAzureFunctionsHost.HttpOkJson(
+          '"{\"ok\":true,\"runtime\":\"dext-azure-handler\",\"project\":\"@ProjectName\"}"')
+      else
+        Result := TInMemoryAzureFunctionsHost.HttpOkJson(
+          '"{\"error\":\"not found\",\"function\":\"' + Inv.FunctionName + '\"}"', 404);
+    end);
+  try
+    Writeln('Dext Azure Functions custom handler scaffold for @ProjectName');
+    Writeln('FUNCTIONS_CUSTOMHANDLER_PORT=' + Port);
+    Writeln('Unit path: use TInMemoryAzureFunctionsHost.Invoke; live bind is next slice.');
+  finally
+    Host.Free;
+  end;
+end.
