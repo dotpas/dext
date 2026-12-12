@@ -82,6 +82,24 @@ type
   end;
 
   /// <summary>
+  ///   One test as the run would execute it: a [TestCase] or generated case
+  ///   is an entry of its own. Returned by TTestRunner.ListTests.
+  /// </summary>
+  TTestListEntry = record
+    UnitName: string;
+    ClassName: string;
+    FixtureName: string;
+    TestName: string;
+    /// <summary>The test name with the case arguments, as the report shows it.</summary>
+    DisplayName: string;
+    Categories: TArray<string>;
+    IsExplicit: Boolean;
+    IgnoreReason: string;
+    /// <summary>Unit.Class.DisplayName: the name -test: and -rerun-failed take.</summary>
+    function FullName: string;
+  end;
+
+  /// <summary>
   ///   Event fired before each test runs.
   /// </summary>
   TTestStartEvent = procedure(const UnitName, Fixture, Test: string) of object;
@@ -341,6 +359,21 @@ type
     ///   Returns the test summary after a run.
     /// </summary>
     class function Summary: TTestSummary;
+
+    /// <summary>
+    ///   The results of the last run, in the order the reports list them.
+    ///   Includes the fixture stages that failed (Constructor, BeforeAll,
+    ///   AfterAll), which have no CodeAddress.
+    /// </summary>
+    class function TestResults: TArray<TTestInfo>;
+
+    /// <summary>
+    ///   The tests a run with this filter would execute, without running any
+    ///   of them: no fixture is created and no hook runs. Each [TestCase] and
+    ///   generated case is an entry. Tests selected with SetSelectedTests are
+    ///   honoured, as in a run. Command line: -list and -list:file.json.
+    /// </summary>
+    class function ListTests(const AFilter: TTestFilter): TArray<TTestListEntry>;
 
     /// <summary>
     ///   True when no test failed and at least one test ran. A run that
@@ -836,6 +869,13 @@ begin
   Skipped := 0;
   Errors := 0;
   TotalDuration := TTimeSpan.Zero;
+end;
+
+{ TTestListEntry }
+
+function TTestListEntry.FullName: string;
+begin
+  Result := UnitName + '.' + ClassName + '.' + DisplayName;
 end;
 
 { TTestFilter }
@@ -2526,6 +2566,52 @@ end;
 class function TTestRunner.Summary: TTestSummary;
 begin
   Result := FSummary;
+end;
+
+class function TTestRunner.TestResults: TArray<TTestInfo>;
+begin
+  if FTestResults = nil then
+    Exit(nil);
+  Result := FTestResults.ToArray;
+end;
+
+class function TTestRunner.ListTests(const AFilter: TTestFilter): TArray<TTestListEntry>;
+var
+  Fixture: TTestFixtureInfo;
+  Method: TRttiMethod;
+  Meta: TTestMethodMeta;
+  Cases: TArray<TArray<TValue>>;
+  Names: TArray<string>;
+  Entries: IList<TTestListEntry>;
+  Entry: TTestListEntry;
+  I: Integer;
+begin
+  if FFixtures = nil then
+    Discover;
+  Entries := TCollections.CreateList<TTestListEntry>;
+  for Fixture in FFixtures do
+    for Method in Fixture.TestMethods do
+    begin
+      Meta := Fixture.Meta(Method);
+      if not AFilter.Matches(Fixture.FixtureClass.UnitName, Fixture.FixtureClass.ClassName,
+         Fixture.Name, Method.Name, Meta.Categories, Meta.IsExplicit, FSelectedTests) then
+        Continue;
+      GetRunCases(Method, Meta, Cases, Names);
+      for I := 0 to High(Cases) do
+      begin
+        Entry := Default(TTestListEntry);
+        Entry.UnitName := Fixture.FixtureClass.UnitName;
+        Entry.ClassName := Fixture.FixtureClass.ClassName;
+        Entry.FixtureName := Fixture.Name;
+        Entry.TestName := Method.Name;
+        Entry.DisplayName := Method.Name + Names[I];
+        Entry.Categories := Meta.Categories;
+        Entry.IsExplicit := Meta.IsExplicit;
+        Entry.IgnoreReason := Meta.IgnoreReason;
+        Entries.Add(Entry);
+      end;
+    end;
+  Result := Entries.ToArray;
 end;
 
 class function TTestRunner.Succeeded: Boolean;

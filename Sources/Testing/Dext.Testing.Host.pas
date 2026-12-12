@@ -255,6 +255,8 @@ var
   Cleaned: string;
   SelectedArr: TArray<string>;
   Idx: Integer;
+  IsListRun: Boolean;
+  RunError: string;
 
 begin
   ParentProcess := GetParentProcessName;
@@ -262,6 +264,7 @@ begin
   IsLogEnabled := False;
   LogFile := '';
   LPort := 0;
+  IsListRun := False;
   {$IFDEF MSWINDOWS}
   IsUI := False;
   {$ENDIF}
@@ -278,7 +281,10 @@ begin
     begin
       if (Index < ParamCount) and (not ParamStr(Index + 1).StartsWith('-')) then
         LPort := StrToIntDef(ParamStr(Index + 1), 0);
-    end;
+    end
+    else if SameText(P, '-list') or SameText(P, '/list') or
+      P.StartsWith('-list:', True) or P.StartsWith('/list:', True) then
+      IsListRun := True;
 
   end;
 
@@ -313,6 +319,9 @@ begin
       SafeWriteLn('CmdLine: ' +  CommandLine);
     end;
     
+    // A run that cannot finish (a hook or the runner raised) ends with 3
+    RunError := '';
+    try
     {$IFDEF MSWINDOWS}
     if IsUI then
     begin
@@ -326,7 +335,9 @@ begin
     else
     {$ENDIF}
     begin
-      SafeWriteLn('Dext Test Host - Console Mode');
+      // -list prints only test names, one per line, for scripts and agents
+      if not IsListRun then
+        SafeWriteLn('Dext Test Host - Console Mode');
       if LPort > 0 then
       begin
         TTestRunner.RegisterListener(TDextTestExplorerListener.Create(LPort));
@@ -384,12 +395,25 @@ begin
       end;
       Config.Run;
     end;
-    
-    // Set exit code based on failure
-    if not TTestRunner.Succeeded then
+    except
+      on E: Exception do
+      begin
+        RunError := E.ClassName + ': ' + E.Message;
+        SafeWriteLn;
+        SafeWriteLn('Test run aborted: ' + RunError);
+      end;
+    end;
+
+    // Exit code: 0 all passed, 1 a test failed, 2 no test ran (and
+    // -allow-empty was not given), 3 the run itself could not finish
+    if RunError <> '' then
+      ExitCode := 3
+    else if TTestRunner.Succeeded then
+      ExitCode := 0
+    else if TTestRunner.Summary.Failed > 0 then
       ExitCode := 1
     else
-      ExitCode := 0;
+      ExitCode := 2;
 
     if IsLogEnabled and (LogFile <> '') then
     begin
@@ -402,7 +426,7 @@ begin
     end;
   finally
     // Pause if not CI/No-Wait
-    if IsConsoleAvailable and not FindCmdLineSwitch('no-wait', ['-', '\'], True) then
+    if IsConsoleAvailable and not IsListRun and not FindCmdLineSwitch('no-wait', ['-', '\'], True) then
     begin
       ConsolePause;
     end;

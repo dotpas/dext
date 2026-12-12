@@ -19,10 +19,13 @@ uses
   System.Diagnostics,
   System.Classes,
   System.SyncObjs,
+  System.JSON,
   Winapi.Windows,
   Dext.Testing,
+  Dext.Testing.Fluent,
   Dext.Testing.Integration,
-  Dext.Testing.Report;
+  Dext.Testing.Report,
+  Dext.Testing.Runner;
 
 type
   [TestFixture('Liquidação')]
@@ -750,6 +753,124 @@ begin
     Format('passed=%d failed=%d', [TTestRunner.Summary.Passed, TTestRunner.Summary.Failed]));
 end;
 
+function LerLinhas(const Arquivo: string): TArray<string>;
+var
+  Linha: string;
+begin
+  Result := nil;
+  if TFile.Exists(Arquivo) then
+    for Linha in TFile.ReadAllLines(Arquivo, TEncoding.UTF8) do
+      if Linha.Trim <> '' then
+        Result := Result + [Linha];
+end;
+
+procedure CheckAgentOutput;
+var
+  Ok, Validas: Boolean;
+  Filtro: TTestFilter;
+  Lista: TArray<TTestListEntry>;
+  Nomes, Arquivo, Eventos, Linha: string;
+  Entrada: TTestListEntry;
+  Valor: TJSONValue;
+  Registro: TArray<string>;
+begin
+  // ListTests names every case and runs nothing
+  TGeradosTests.Somas := '';
+  Filtro := Default(TTestFilter);
+  Filtro.Categories := ['gerados'];
+  Lista := TTestRunner.ListTests(Filtro);
+  Nomes := '';
+  for Entrada in Lista do
+    Nomes := Nomes + Entrada.FullName + ';';
+  Check((Length(Lista) = 18) and Nomes.Contains('TestRunnerRegressions.TGeradosTests.Soma(1, 10);') and
+    (TGeradosTests.Somas = ''),
+    'ListTests names each case as Unit.Class.Test(args) without running it',
+    Format('count=%d somas=%s %s', [Length(Lista), TGeradosTests.Somas, Nomes]));
+
+  // -list:file writes a JSON array and the run counts as a success
+  Arquivo := TPath.Combine(TPath.GetTempPath, 'dext-lista-' + TPath.GetGUIDFileName + '.json');
+  try
+    Ok := TTest.Configure
+      .FilterByCategory('gerados')
+      .ListOnly(Arquivo)
+      .Run;
+    Valor := nil;
+    if TFile.Exists(Arquivo) then
+      Valor := TJSONObject.ParseJSONValue(TFile.ReadAllText(Arquivo, TEncoding.UTF8));
+    try
+      Check(Ok and (Valor is TJSONArray) and (TJSONArray(Valor).Count = 18) and (TGeradosTests.Somas = ''),
+        'ListOnly(file) writes the tests as a JSON array, runs none and succeeds',
+        Format('ok=%s somas=%s', [BoolToStr(Ok, True), TGeradosTests.Somas]));
+    finally
+      Valor.Free;
+    end;
+  finally
+    if TFile.Exists(Arquivo) then
+      TFile.Delete(Arquivo);
+  end;
+
+  // -events:file streams NDJSON, including a fixture stage that failed
+  Eventos := TPath.Combine(TPath.GetTempPath, 'dext-eventos-' + TPath.GetGUIDFileName + '.ndjson');
+  try
+    Ok := TTest.Configure
+      .RegisterFixture(TConstrutorTests)
+      .RegisterFixture(TConstrutorFalhaTests)
+      .FilterByCategory('construtor')
+      .ExportToEvents(Eventos)
+      .Run;
+    Registro := LerLinhas(Eventos);
+    Validas := Length(Registro) > 0;
+    for Linha in Registro do
+    begin
+      Valor := TJSONObject.ParseJSONValue(Linha);
+      Validas := Validas and (Valor is TJSONObject);
+      Valor.Free;
+    end;
+    Check(not Ok and Validas and (Length(Registro) >= 4) and
+      Registro[0].Contains('"event":"run_start"') and
+      Registro[High(Registro)].Contains('"event":"run_complete"') and
+      Registro[High(Registro)].Contains('"failed":1') and
+      string.Join(#10, Registro).Contains('"name":"Construtor_Executou","full_name":"TestRunnerRegressions.TConstrutorTests.Construtor_Executou","result":"passed"') and
+      string.Join(#10, Registro).Contains('"stage":"Constructor"'),
+      'ExportToEvents writes one JSON object per line, from run_start to run_complete, with the failed constructor',
+      string.Join(sLineBreak, Registro));
+  finally
+    if TFile.Exists(Eventos) then
+      TFile.Delete(Eventos);
+  end;
+
+  // The failures of the run are recorded, and RerunFailed runs only them
+  Registro := LerLinhas(FailedTestsFileName);
+  Check((Length(Registro) = 1) and (Registro[0] = 'TestRunnerRegressions.TConstrutorFalhaTests'),
+    'a failed fixture stage is recorded as Unit.Class for -rerun-failed', string.Join(';', Registro));
+
+  Ok := TTest.Configure
+    .RerunFailed
+    .Run;
+  Check(not Ok and (TTestRunner.Summary.TotalTests = 1) and (TTestRunner.Summary.Failed = 1),
+    'RerunFailed runs only what failed in the last run',
+    Format('total=%d failed=%d', [TTestRunner.Summary.TotalTests, TTestRunner.Summary.Failed]));
+
+  Ok := TTest.Configure
+    .FilterByTest('TLiquidacaoTests.Liquidar_Lote')
+    .Run;
+  Check(Ok and (TTestRunner.Summary.TotalTests = 1) and not TFile.Exists(FailedTestsFileName),
+    'FilterByTest runs one test by name, and a run without failures deletes the record',
+    Format('ok=%s total=%d', [BoolToStr(Ok, True), TTestRunner.Summary.TotalTests]));
+
+  Ok := TTest.Configure
+    .FilterByCategory('unidade')
+    .Run;
+  Check(Ok and (TTestRunner.Summary.TotalTests = 2),
+    'a selection by name does not stay for the next run',
+    Format('ok=%s total=%d', [BoolToStr(Ok, True), TTestRunner.Summary.TotalTests]));
+
+  Ok := TTest.Configure
+    .RerunFailed
+    .Run;
+  Check(Ok, 'RerunFailed with nothing recorded runs nothing and succeeds', BoolToStr(Ok, True));
+end;
+
 var
   Ok: Boolean;
   Watch: TStopwatch;
@@ -857,6 +978,7 @@ begin
   CheckGenerated;
   CheckConstructors;
   CheckParallel;
+  CheckAgentOutput;
 
   WriteLn;
   WriteLn(Format('%d failures', [Failures]));
