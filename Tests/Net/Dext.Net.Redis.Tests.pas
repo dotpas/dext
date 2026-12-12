@@ -43,21 +43,28 @@ type
     [TearDown]
     procedure TearDown;
 
+    // Live Redis/Memurai — skipped in the default unit battery (no cloud/local daemon).
+    [Ignore('Requires live Redis on 127.0.0.1:6379')]
     [Test('Ping Server')]
     procedure TestPing;
 
+    [Ignore('Requires live Redis on 127.0.0.1:6379')]
     [Test('Set and Get String Value')]
     procedure TestSetAndGet;
 
+    [Ignore('Requires live Redis on 127.0.0.1:6379')]
     [Test('Delete Key')]
     procedure TestDeleteKey;
 
+    [Ignore('Requires live Redis on 127.0.0.1:6379')]
     [Test('Key Expiration')]
     procedure TestExpire;
 
+    [Ignore('Requires live Redis on 127.0.0.1:6379')]
     [Test('Hash HSet and HGet')]
     procedure TestHashOperations;
 
+    [Ignore('Requires live Memurai/Redis TLS on 127.0.0.1:6380')]
     [Test('Real SSL/TLS Connection to Memurai (port 6380)')]
     procedure TestSSLConnection;
   end;

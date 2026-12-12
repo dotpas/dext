@@ -244,12 +244,15 @@ begin
   Order.Code := 'LAG-1';
   FDb.Orders.Add(Order);
   Msg := TOutbox.Enqueue(FDb, 'OrderCreated', '{"id":10}');
-  Msg.CreatedAt := Now - (1 / 24 / 60); // ~1 minute ago
+  FDb.SaveChanges;
+  // [CreatedAt] stamps Now on insert — move the row into the past after save
+  // so lag is deterministic (same-ms Now would otherwise yield MaxLagMs = 0).
+  Msg.CreatedAt := Now - (5 / 24 / 60); // ~5 minutes ago
   FDb.SaveChanges;
 
   Lag := TOutbox.MeasureLag(FDb);
   Dext.Assertions.Should(Lag.PendingCount).Be(1);
-  Dext.Assertions.Should(Lag.MaxLagMs > 0).BeTrue;
+  Dext.Assertions.Should(Lag.MaxLagMs > 1000).BeTrue;
 end;
 
 procedure TDextOutboxTests.ProcessPending_EmitsLagMetrics;
