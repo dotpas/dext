@@ -45,6 +45,9 @@ type
     Status: TTestResult;
     ErrorMessage: string;
     StackTrace: string;
+    Expected: string;
+    Actual: string;
+    HasValues: Boolean;
   end;
 
   TTestSuiteReport = class
@@ -361,6 +364,9 @@ begin
   TC.Status := Info.Result;
   TC.ErrorMessage := Info.ErrorMessage;
   TC.StackTrace := Info.StackTrace;
+  TC.Expected := Info.Expected;
+  TC.Actual := Info.Actual;
+  TC.HasValues := Info.HasValues;
   FCurrentTestCases.Add(TC);
   Inc(FCurrentSuite.Tests);
   case Info.Result of
@@ -400,8 +406,12 @@ begin
       begin
         TC := Suite.TestCases[J];
         if J > 0 then SB.AppendLine(',');
-        SB.Append(InvariantFormat('      { "className": "%s", "testName": "%s", "duration": %.3f, "status": "%d", "errorMessage": "%s" }',
+        SB.Append(InvariantFormat('      { "className": "%s", "testName": "%s", "duration": %.3f, "status": "%d", "errorMessage": "%s"',
           [TDextEscaping.Json(TC.ClassName), TDextEscaping.Json(TC.TestName), TC.Duration, Ord(TC.Status), TDextEscaping.Json(TC.ErrorMessage)]));
+        if TC.HasValues then
+          SB.Append(', "expected": "' + TDextEscaping.Json(TC.Expected) +
+            '", "actual": "' + TDextEscaping.Json(TC.Actual) + '"');
+        SB.Append(' }');
       end;
       SB.AppendLine(' ] }');
     end;
@@ -594,6 +604,9 @@ begin
   TC.Status := Info.Result;
   TC.ErrorMessage := Info.ErrorMessage;
   TC.StackTrace := Info.StackTrace;
+  TC.Expected := Info.Expected;
+  TC.Actual := Info.Actual;
+  TC.HasValues := Info.HasValues;
   FCurrentTestCases.Add(TC);
   Inc(FCurrentSuite.Tests);
   case Info.Result of
@@ -704,6 +717,9 @@ begin
   TC.Status := Info.Result;
   TC.ErrorMessage := Info.ErrorMessage;
   TC.StackTrace := Info.StackTrace;
+  TC.Expected := Info.Expected;
+  TC.Actual := Info.Actual;
+  TC.HasValues := Info.HasValues;
   FCurrentTestCases.Add(TC);
   Inc(FCurrentSuite.Tests);
   case Info.Result of

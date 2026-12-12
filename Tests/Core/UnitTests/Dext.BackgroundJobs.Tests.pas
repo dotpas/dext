@@ -54,6 +54,8 @@ type
     FStorageFile: string;
     FOptions: TBackgroundJobsOptions;
   public
+    [BeforeAll]
+    procedure WarmUpSqlite;
     [Setup]
     procedure Setup;
     [TearDown]
@@ -108,8 +110,34 @@ begin
   FServices := DextServices.Collection;
 end;
 
+procedure TBackgroundJobsTests.WarmUpSqlite;
+var
+  Storage: IJobStorage;
+  Job: TJobInfo;
+begin
+  // FireDAC loads the SQLite driver once per process, and keeps it. Loading
+  // it here, outside the tests, keeps that first use out of the leak check.
+  Setup;
+  try
+    FOptions := TBackgroundJobsOptions.Create;
+    FOptions.Provider := 'SQLite';
+    FOptions.ConnectionString := FStorageFile;
+    TDextBackgroundJobsServiceExtensions.AddBackgroundJobs(FServices, FOptions);
+    FProvider := FServices.BuildServiceProvider;
+    Supports(FProvider.GetServiceAsInterface(TypeInfo(IJobStorage)), IJobStorage, Storage);
+    if Storage <> nil then
+      Storage.GetNextJob('default', Job);
+  finally
+    Storage := nil;
+    TearDown;
+  end;
+end;
+
 procedure TBackgroundJobsTests.TearDown;
 begin
+  // TDextJobs keeps the client of the last test (and, through it, the
+  // storage) in a class var: release it with the rest of the test
+  TDextJobs.Initialize(nil);
   FProvider := nil;
   FServices := nil;
   FOptions.Free;

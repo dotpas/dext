@@ -240,17 +240,16 @@ begin
 end;
 ```
 
-## `Assert` (Classic Style)
+## `Assert`
 
-The `Assert` helper from `Dext.Testing` also supports classic-style assertions:
+Dext has no classic `Assert.AreEqual` / `Assert.IsTrue` (those are DUnitX;
+DUnit uses `CheckEquals`). Write every comparison with `Should(...)`. The
+`Assert` record has only:
 
 ```pascal
-Assert.AreEqual(Expected, Actual);
-Assert.AreNotEqual(Expected, Actual);
-Assert.IsTrue(Condition);
-Assert.IsFalse(Condition);
-Assert.IsNil(Obj);
-Assert.IsNotNil(Obj);
+Assert.Fail('reason');                        // fail now
+Assert.Multiple(procedure begin ... end);     // report every failure of the block
+Assert.WillRaise(Action, EMyError, 'part');   // same as Should(Action).Throw
 ```
 
 ## Testing Entities with Child Collections
@@ -300,7 +299,7 @@ begin
 end;
 ```
 
-### Generated cases: `[Values]`, `[Range]`, `[Random]`
+### Generated cases: `[Values]`, `[Range]`, `[Random]`, `[RandomText]`, `[RandomDate]`
 
 Put the values on the parameters and the runner generates every combination
 (the last parameter varies fastest). Each case is named after its values,
@@ -316,6 +315,8 @@ procedure Discount_Is_Accepted(
 - `[Values(...)]`: up to 5 integers, 4 strings, 2 booleans, 2 or 3 doubles. Values are converted to the parameter type (`[Values(1, 2)]` works on a `Currency` parameter).
 - `[Range(Start, Stop, Step)]`: integers from `Start` to `Stop`.
 - `[Random(Min, Max, Count)]`: seeded from the test name, so the same values (and test names) come back in every run. Do not expect new values per run.
+- `[RandomText(MinLength, MaxLength, Count)]` on a string parameter, `[RandomDate('2026-01-01', '2026-12-31', Count)]` on a `TDateTime` parameter: seeded the same way; dates appear in test names as ISO.
+- A failing generated case is shrunk: the runner reruns it toward zero (integers), a shorter prefix (strings) or the first date, and the message ends with `Smallest failing case found: Name(args)` (event field `smallest_case`). Not with `[Timeout]`.
 - `[Combinatorial]` on the method is optional.
 - Every parameter needs a source; a parameter without one, a value that does not convert, or more than 10,000 combinations fail the test with the reason.
 - An `ITestContext` parameter is still injected and needs no values.
@@ -356,6 +357,8 @@ RunTests(TTest.Configure.MaxParallelism(4).RegisterFixtures([...]));  // or -par
 - Left out: RTTI objects, RTL default comparers and encodings, Dext metadata caches, everything they point to, and blocks passed to `RegisterExpectedMemoryLeak`. Strings and buffers alone are not reported.
 - A cache filled on first use: `IgnoreMemoryLeaksOf([TMyCache])`, warm it up in `[BeforeAll]` (outside the check), or `[IgnoreMemoryLeaks]` on the test or fixture.
 - `[Setup]` objects must be freed in `[TearDown]`; a field the test fills and nobody frees is reported.
+- Known first-use objects are left out: the JSON node pool (emptied before each count), `TDextServices.DefaultProvider` (the first provider `TDextServices.BuildServiceProvider` builds), the `CancelAfter` timer, the RTL thread pool. Warm up in `[BeforeAll]`: `Prototype.Entity<T>` and the first FireDAC connection.
+- Own pool: `TMemoryLeakMonitor.AddPoolCleaner(Proc)`; object kept on purpose: `TMemoryLeakMonitor.AddCacheRoot(Func)`. `[IgnoreMemoryLeaks]` also removes the counting layer for that test (code that swaps the memory manager). `DEXT_LEAKS_DETAIL=1` lists every class.
 - Verified on Win32, Win64 and Linux64.
 
 ### Stack traces on Linux64
@@ -451,8 +454,9 @@ Run the suite exe directly with `-no-wait`:
 
 - `-list` prints one `Unit.Class.Test` per line (each case its own line, e.g. `Unit.TFooTests.Sum(1, 10)`) and runs nothing; `-list:file.json` writes a JSON array. Filters apply. Code: `TTest.Configure.ListOnly`, `TTestRunner.ListTests(Filter)`.
 - `-test:Unit.Class.Test` runs one test (also `Class.Test` or `Unit.Class`); repeatable. Code: `FilterByTest`.
-- `-events:file.ndjson` streams one JSON object per line: `run_start`, `test_start`, `test` (`full_name`, `result` = passed/failed/skipped/timeout/error, `duration_ms`, `message`, `exception`, `stack`), `run_complete`; `run_error` if the run stops. A failed constructor/`[BeforeAll]`/`[AfterAll]` is a `test` event with `stage`. Code: `ExportToEvents`.
+- `-events:file.ndjson` streams one JSON object per line: `run_start`, `test_start`, `test` (`full_name`, `result` = passed/failed/skipped/timeout/error, `duration_ms`, `message`, `exception`, `stack`; `expected`/`actual` for a failed `Should(...).Be`; `smallest_case`), `run_complete` (`unstable` lists tests that both passed and failed); `run_error` if the run stops. A failed constructor/`[BeforeAll]`/`[AfterAll]` is a `test` event with `stage`. Code: `ExportToEvents`.
 - Each run writes its failures to `<exe>.failed.txt` (deleted when nothing failed); `-rerun-failed` runs only those. Code: `RerunFailed`, `FailedTestsFileName`.
+- `-repeat:N` (code: `RepeatEachTest(N)`) runs every test N times to find flaky ones; the summary and `run_complete.unstable` name them.
 - Exit codes: 0 passed, 1 a test failed, 2 no test ran (unless `-allow-empty`), 3 the run itself could not finish.
 
 ## Dext Test Explorer

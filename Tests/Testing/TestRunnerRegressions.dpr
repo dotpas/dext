@@ -633,7 +633,7 @@ begin
       TGeradosTests.Somas);
     Check(Coletor.Nomes.Contains('Soma(1, 10);') and Coletor.Nomes.Contains('Texto(b, False);'),
       'a generated case is named after its values', Coletor.Nomes);
-    Check(Coletor.Erros.Contains('Sem_Valores: Parameter "B" of Sem_Valores has no [Values], [Range] or [Random]'),
+    Check(Coletor.Erros.Contains('Sem_Valores: Parameter "B" of Sem_Valores has no [Values], [Range], [Random]'),
       'a parameter without values fails the test with a message that names it', Coletor.Erros);
     Check(not Ok and (TTestRunner.Summary.TotalTests = 6 + 4 + 5 + 2 + 1) and (TTestRunner.Summary.Failed = 1),
       '[Values] on a Currency parameter converts, and the generated cases are counted',
@@ -1083,6 +1083,172 @@ var
   Watch: TStopwatch;
   Coletor: TColetorTimeout;
   Fixtures: TColetorFixtures;
+type
+  [TestFixture('Instavel')]
+  [Category('instavel')]
+  TInstavelTests = class
+  public
+    class var Execucoes: Integer;
+    [Test]
+    procedure Alterna;
+  end;
+
+  [TestFixture('Valores')]
+  [Category('valores')]
+  TValoresTests = class
+  public
+    [Test]
+    procedure Compara;
+    [Test]
+    procedure Sem_Valores;
+  end;
+
+  [TestFixture('Encolhe')]
+  [Category('encolhe')]
+  TEncolheTests = class
+  public
+    [Test]
+    procedure Numero([Random(1, 1000, 5)] N: Integer);
+    [Test]
+    procedure Texto([RandomText(0, 40, 4)] S: string);
+    [Test]
+    procedure Data([RandomDate('2026-01-01', '2026-12-31', 4)] D: TDateTime);
+  end;
+
+  TColetorInfos = class
+  public
+    Infos: TArray<TTestInfo>;
+    procedure Coleta(const Info: TTestInfo);
+  end;
+
+procedure TInstavelTests.Alterna;
+begin
+  Inc(Execucoes);
+  if Odd(Execucoes) then
+    raise Exception.Create('falha nas execuções ímpares');
+end;
+
+procedure TValoresTests.Compara;
+begin
+  Should(41).Be(42);
+end;
+
+procedure TValoresTests.Sem_Valores;
+begin
+  raise Exception.Create('sem comparação');
+end;
+
+procedure TEncolheTests.Numero(N: Integer);
+begin
+  Should(N).BeLessThan(100);
+end;
+
+procedure TEncolheTests.Texto(S: string);
+begin
+  Should(Length(S)).BeLessThan(10);
+end;
+
+procedure TEncolheTests.Data(D: TDateTime);
+begin
+  Should(Trunc(D)).BeLessThan(Trunc(EncodeDate(2026, 6, 1)));
+end;
+
+procedure TColetorInfos.Coleta(const Info: TTestInfo);
+begin
+  Infos := Infos + [Info];
+end;
+
+procedure CheckRepeatValuesShrink;
+var
+  Ok: Boolean;
+  Coletor: TColetorInfos;
+  Info: TTestInfo;
+  Instaveis: TArray<string>;
+  Arquivo, Eventos, Linha, Detalhe: string;
+  ComValores, SemValores, Encolhidos, Falhas: Integer;
+begin
+  // -repeat:N: every test N times, and the summary names the unstable ones
+  TInstavelTests.Execucoes := 0;
+  Ok := TTest.Configure
+    .RegisterFixture(TInstavelTests)
+    .FilterByCategory('instavel')
+    .RepeatEachTest(4)
+    .Run;
+  Instaveis := TTestRunner.UnstableTests;
+  Check(not Ok and (TTestRunner.Summary.TotalTests = 4) and (TTestRunner.Summary.Passed = 2) and
+    (TTestRunner.Summary.Failed = 2) and (Length(Instaveis) = 1) and
+    Instaveis[0].EndsWith('TInstavelTests.Alterna'),
+    'RepeatEachTest runs every test N times and names the unstable ones',
+    Format('total=%d passed=%d failed=%d unstable=%s', [TTestRunner.Summary.TotalTests,
+      TTestRunner.Summary.Passed, TTestRunner.Summary.Failed, string.Join(',', Instaveis)]));
+
+  // expected and actual of a failed comparison, in TTestInfo and in the events
+  Arquivo := TPath.Combine(TPath.GetTempPath, 'dext-valores.ndjson');
+  Coletor := TColetorInfos.Create;
+  try
+    TTestRunner.OnTestComplete := Coletor.Coleta;
+    TTest.Configure
+      .RegisterFixture(TValoresTests)
+      .FilterByCategory('valores')
+      .ExportToEvents(Arquivo)
+      .Run;
+    TTestRunner.OnTestComplete := nil;
+    ComValores := 0;
+    SemValores := 0;
+    for Info in Coletor.Infos do
+      if Info.TestName = 'Compara' then
+      begin
+        if Info.HasValues and (Info.Expected = '42') and (Info.Actual = '41') then
+          Inc(ComValores);
+      end
+      else if not Info.HasValues then
+        Inc(SemValores);
+  finally
+    Coletor.Free;
+  end;
+  Eventos := '';
+  for Linha in LerLinhas(Arquivo) do
+    if Linha.Contains('"Compara"') then
+      Eventos := Linha;
+  Check((ComValores = 1) and (SemValores = 1) and Eventos.Contains('"expected":"42"') and
+    Eventos.Contains('"actual":"41"'),
+    'a failed Be reports expected and actual, in TTestInfo and in -events',
+    Format('com=%d sem=%d evento=%s', [ComValores, SemValores, Eventos]));
+
+  // A generated case that fails is shrunk to the smallest case that still fails
+  Coletor := TColetorInfos.Create;
+  try
+    TTestRunner.OnTestComplete := Coletor.Coleta;
+    TTest.Configure
+      .RegisterFixture(TEncolheTests)
+      .FilterByCategory('encolhe')
+      .Run;
+    TTestRunner.OnTestComplete := nil;
+    Falhas := 0;
+    Encolhidos := 0;
+    Detalhe := '';
+    for Info in Coletor.Infos do
+      if Info.Result = trFailed then
+      begin
+        Inc(Falhas);
+        Detalhe := Detalhe + Info.DisplayName + ' -> ' + Info.SmallestCase + '; ';
+        if (Info.TestName = 'Numero') and
+           ((Info.SmallestCase = '(100)') or (Info.DisplayName = 'Numero(100)')) then
+          Inc(Encolhidos)
+        else if (Info.TestName = 'Texto') and (Length(Info.SmallestCase) = 12) then
+          Inc(Encolhidos)
+        else if (Info.TestName = 'Data') and
+           ((Info.SmallestCase = '(2026-06-01)') or (Info.DisplayName = 'Data(2026-06-01)')) then
+          Inc(Encolhidos);
+      end;
+  finally
+    Coletor.Free;
+  end;
+  Check((Falhas > 2) and (Encolhidos = Falhas),
+    'a failing [Random], [RandomText] or [RandomDate] case is shrunk to the smallest failing one',
+    Detalhe);
+end;
+
 begin
   SetConsoleCharSet;
 
@@ -1188,6 +1354,7 @@ begin
   CheckAgentOutput;
   CheckLeaks;
   CheckLinuxFrames;
+  CheckRepeatValuesShrink;
 
   WriteLn;
   WriteLn(Format('%d failures', [Failures]));

@@ -62,6 +62,10 @@ type
   [TestFixture]
   TValidationFluentTests = class
   public
+    // Prototype.Entity<T> keeps one prototype per class for the whole run:
+    // creating it here keeps that first use out of the leak check (-leaks)
+    [BeforeAll]
+    procedure CreatePrototype;
     [Test]
     procedure Test_Required_Validation;
     [Test]
@@ -143,6 +147,11 @@ begin
 end;
 
 { TValidationFluentTests }
+
+procedure TValidationFluentTests.CreatePrototype;
+begin
+  Prototype.Entity<TSmartTestModel>;
+end;
 
 procedure TValidationFluentTests.Test_Required_Validation;
 var

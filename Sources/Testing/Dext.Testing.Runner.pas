@@ -165,6 +165,11 @@ type
     ///   failed with this message instead of being invoked.
     /// </summary>
     CaseError: string;
+    /// <summary>
+    ///   How many cases come from [TestCase] or [TestCaseSource]; the cases
+    ///   after them were generated, and only those are shrunk on a failure.
+    /// </summary>
+    ExplicitCaseCount: Integer;
     /// <summary>[IgnoreMemoryLeaks] on the method.</summary>
     IgnoreLeaks: Boolean;
   end;
@@ -272,6 +277,7 @@ type
     class var FMaxParallelism: Integer;
     class var FDetectLeaks: Boolean;
     class var FLeakCheckActive: Boolean;
+    class var FRepeatRuns: Integer;
 
     // Assembly-level hooks (execute once for entire test suite)
     class var FAssemblyInitMethod: TRttiMethod;
@@ -316,10 +322,12 @@ type
     class procedure ExecuteParallel(const Fixtures: IList<TTestFixtureInfo>;
       const Results: IDictionary<TTestFixtureInfo, IList<TTestInfo>>);
     class procedure AddResult(const Info: TTestInfo);
+    class function ShrinkFailingCase(Fixture: TTestFixtureInfo; Method: TRttiMethod;
+      Meta: TTestMethodMeta; Instance: TObject; const Values: TArray<TValue>): string;
     class procedure ExecuteTest(Fixture: TTestFixtureInfo;
       Method: TRttiMethod; Meta: TTestMethodMeta; Instance: TObject;
       const TestCaseValues: TArray<TValue>;
-      const TestCaseDisplayName: string);
+      const TestCaseDisplayName: string; CaseIndex: Integer = -1);
     class procedure PrintTestResult(const Info: TTestInfo);
     class procedure PrintSummary;
     class procedure PrintResultChar(Result: TTestResult);
@@ -417,6 +425,21 @@ type
     class procedure SetDetectMemoryLeaks(AValue: Boolean);
     class function DetectMemoryLeaks: Boolean;
     class function MaxParallelism: Integer;
+
+    /// <summary>
+    ///   Runs every test N times in a row (on top of its own [Repeat]), to
+    ///   find tests that pass and fail without a change in the code. Each run
+    ///   is reported as a test of its own; the summary lists the tests that
+    ///   had both results. 0 or 1 runs once. Command line: -repeat:N.
+    /// </summary>
+    class procedure SetRepeatRuns(AValue: Integer);
+    class function RepeatRuns: Integer;
+
+    /// <summary>
+    ///   The tests (Unit.Class.Name) of the last run that both passed and
+    ///   failed: unstable under -repeat:N or [Repeat].
+    /// </summary>
+    class function UnstableTests: TArray<string>;
 
     /// <summary>
     ///   Sets verbose output mode.
@@ -563,6 +586,9 @@ uses
   System.Generics.Collections,
   Dext.Core.Reflection,
   Dext.Core.Activator,
+  Dext.Core.Json.NextGen,
+  Dext.DI.Interfaces,
+  System.Math,
   Dext.Utils;
 
 // ---------------------------------------------------------------------------
@@ -667,6 +693,8 @@ const
 ///   Lifecycle methods may be declared as class procedures; RTTI then needs
 ///   the class, not the instance, or it raises "Invalid class typecast".
 /// </summary>
+procedure RegisterPoolCleaners; forward;
+
 procedure InvokeLifecycle(Method: TRttiMethod; Instance: TObject; FixtureClass: TClass);
 begin
   if Method.IsClassMethod or Method.IsStatic then
@@ -1429,7 +1457,8 @@ begin
   for Param in Method.GetParameters do
     for ParamAttr in Param.GetAttributes do
       if (ParamAttr is ValuesAttribute) or (ParamAttr is RangeAttribute) or
-         (ParamAttr is RandomAttribute) then
+         (ParamAttr is RandomAttribute) or (ParamAttr is RandomTextAttribute) or
+         (ParamAttr is RandomDateAttribute) then
       begin
         Result.HasGeneratedCases := True;
         Result.HasTestCases := True;
@@ -1515,6 +1544,7 @@ begin
   if Meta.HasTestCases then
   begin
     GetTestCasesAndNames(Method, Cases, Names);
+    Meta.ExplicitCaseCount := Length(Cases);
     if Meta.HasGeneratedCases then
     begin
       Meta.CaseError := AppendGeneratedCases(Method, Cases, Names);
@@ -1553,6 +1583,18 @@ end;
 {$IFDEF DEXT_SEED_Q}{$Q+}{$UNDEF DEXT_SEED_Q}{$ENDIF}
 {$IFDEF DEXT_SEED_R}{$R+}{$UNDEF DEXT_SEED_R}{$ENDIF}
 
+/// <summary>
+///   A generated value as it goes into the test name. Dates in ISO format,
+///   so the name does not depend on the machine's locale.
+/// </summary>
+function CaseValueText(const Value: TValue): string;
+begin
+  if (Value.TypeInfo = TypeInfo(TDateTime)) or (Value.TypeInfo = TypeInfo(TDate)) then
+    Result := FormatDateTime('yyyy"-"mm"-"dd', Value.AsType<TDateTime>)
+  else
+    Result := Value.ToString;
+end;
+
 class function TTestRunner.AppendGeneratedCases(Method: TRttiMethod;
   var Cases: TArray<TArray<TValue>>; var Names: TArray<string>): string;
 var
@@ -1568,6 +1610,8 @@ var
   Combo: TArray<TValue>;
   I, P: Integer;
   Name: string;
+  Text: string;
+  Date: TDateTime;
 begin
   Result := '';
   Params := Method.GetParameters;
@@ -1593,10 +1637,23 @@ begin
         for N in RandomAttribute(Attr).GetValues(
           StableSeed(Method.Parent.Name + '.' + Method.Name + '.' + Param.Name)) do
           Vals := Vals + [TValue.From<Integer>(N)];
+      end
+      else if Attr is RandomTextAttribute then
+      begin
+        for Text in RandomTextAttribute(Attr).GetValues(
+          StableSeed(Method.Parent.Name + '.' + Method.Name + '.' + Param.Name)) do
+          Vals := Vals + [TValue.From<string>(Text)];
+      end
+      else if Attr is RandomDateAttribute then
+      begin
+        for Date in RandomDateAttribute(Attr).GetValues(
+          StableSeed(Method.Parent.Name + '.' + Method.Name + '.' + Param.Name)) do
+          Vals := Vals + [TValue.From<TDateTime>(Date)];
       end;
 
     if Length(Vals) = 0 then
-      Exit(Format('Parameter "%s" of %s has no [Values], [Range] or [Random]; ' +
+      Exit(Format('Parameter "%s" of %s has no [Values], [Range], [Random], ' +
+        '[RandomText] or [RandomDate]; ' +
         'in a generated test every parameter needs one', [Param.Name, Method.Name]));
 
     for V := 0 to High(Vals) do
@@ -1633,7 +1690,7 @@ begin
       Combo[P] := Lists[P][Index[P]];
       if Name <> '' then
         Name := Name + ', ';
-      Name := Name + Combo[P].ToString;
+      Name := Name + CaseValueText(Combo[P]);
     end;
     Cases := Cases + [Combo];
     Names := Names + ['(' + Name + ')'];
@@ -1994,7 +2051,10 @@ begin
   begin
     FLeakCheckActive := FDetectLeaks and not FDiscoveryMode;
     if FLeakCheckActive then
+    begin
+      RegisterPoolCleaners;
       TMemoryLeakMonitor.Install;
+    end;
     try
       for Fixture in FFixtures do
         ExecuteFixture(Fixture);
@@ -2097,6 +2157,58 @@ end;
 class function TTestRunner.MaxParallelism: Integer;
 begin
   Result := FMaxParallelism;
+end;
+
+class procedure TTestRunner.SetRepeatRuns(AValue: Integer);
+begin
+  FRepeatRuns := AValue;
+end;
+
+class function TTestRunner.RepeatRuns: Integer;
+begin
+  Result := FRepeatRuns;
+end;
+
+class function TTestRunner.UnstableTests: TArray<string>;
+const
+  PASSED = 1;
+  FAILED = 2;
+var
+  Seen: System.Generics.Collections.TDictionary<string, Integer>;
+  Order: System.Generics.Collections.TList<string>;
+  Info: TTestInfo;
+  Name: string;
+  Flags: Integer;
+begin
+  Result := nil;
+  if FTestResults = nil then
+    Exit;
+  Seen := System.Generics.Collections.TDictionary<string, Integer>.Create;
+  Order := System.Generics.Collections.TList<string>.Create;
+  try
+    for Info in FTestResults do
+    begin
+      if Info.CodeAddress = nil then
+        Continue;
+      Name := Info.UnitName + '.' + Info.ClassName + '.' + Info.DisplayName;
+      if not Seen.TryGetValue(Name, Flags) then
+      begin
+        Flags := 0;
+        Order.Add(Name);
+      end;
+      case Info.Result of
+        trPassed: Flags := Flags or PASSED;
+        trFailed, trTimeout, trError: Flags := Flags or FAILED;
+      end;
+      Seen.AddOrSetValue(Name, Flags);
+    end;
+    for Name in Order do
+      if Seen[Name] = (PASSED or FAILED) then
+        Result := Result + [Name];
+  finally
+    Order.Free;
+    Seen.Free;
+  end;
 end;
 
 class procedure TTestRunner.RunCategory(const Category: string);
@@ -2230,7 +2342,7 @@ begin
         Meta := Fixture.Meta(Method);
         GetRunCases(Method, Meta, TestCases, DisplayNames);
         for I := 0 to High(TestCases) do
-          ExecuteTest(Fixture, Method, Meta, Instance, TestCases[I], DisplayNames[I]);
+          ExecuteTest(Fixture, Method, Meta, Instance, TestCases[I], DisplayNames[I], I);
       end;
 
       // AfterAll (class-level cleanup)
@@ -2259,6 +2371,61 @@ begin
   finally
     if Scope <> nil then
       Scope.Dispose;
+  end;
+end;
+
+var
+  GPoolCleanersRegistered: Boolean;
+
+/// <summary>
+///   The object pools of Dext that keep instances for reuse. Emptied before
+///   each leak check, so a node a test returned to the pool is not reported.
+/// </summary>
+procedure RegisterPoolCleaners;
+begin
+  if GPoolCleanersRegistered then
+    Exit;
+  GPoolCleanersRegistered := True;
+  TMemoryLeakMonitor.AddPoolCleaner(
+    procedure
+    begin
+      TNextGenJsonPool.ClearPool;
+    end);
+  // The first provider TDextServices builds stays as the process default
+  TMemoryLeakMonitor.AddCacheRoot(
+    function: TObject
+    begin
+      if TDextServices.DefaultProvider <> nil then
+        Result := TDextServices.DefaultProvider as TObject
+      else
+        Result := nil;
+    end);
+end;
+
+/// <summary>
+///   The expected and actual values of a failed comparison, when the
+///   exception carries them (EAssertionFailed of Dext.Assertions, read by
+///   RTTI so the runner does not depend on the assertion units).
+/// </summary>
+procedure ReadComparedValues(E: Exception; var Info: TTestInfo);
+var
+  Ctx: TRttiContext;
+  Typ: TRttiType;
+  HasValues, Expected, Actual: TRttiProperty;
+begin
+  if not E.ClassNameIs('EAssertionFailed') then
+    Exit;
+  Typ := Ctx.GetType(E.ClassType);
+  HasValues := Typ.GetProperty('HasValues');
+  Expected := Typ.GetProperty('Expected');
+  Actual := Typ.GetProperty('Actual');
+  if (HasValues = nil) or (Expected = nil) or (Actual = nil) then
+    Exit;
+  if HasValues.GetValue(E).AsBoolean then
+  begin
+    Info.Expected := Expected.GetValue(E).AsString;
+    Info.Actual := Actual.GetValue(E).AsString;
+    Info.HasValues := True;
   end;
 end;
 
@@ -2312,10 +2479,187 @@ begin
     Method.Invoke(Instance, InvokeArgs);
 end;
 
+class function TTestRunner.ShrinkFailingCase(Fixture: TTestFixtureInfo; Method: TRttiMethod;
+  Meta: TTestMethodMeta; Instance: TObject; const Values: TArray<TValue>): string;
+const
+  MAX_ATTEMPTS = 200;
+  KIND_INT = 1;
+  KIND_TEXT = 2;
+  KIND_DATE = 3;
+var
+  Params: TArray<TRttiParameter>;
+  Param: TRttiParameter;
+  Attr: TCustomAttribute;
+  Current: TArray<TValue>;
+  Targets: TArray<TRttiParameter>;
+  P, Pass, Attempts, Kind: Integer;
+  Lo, Hi, Mid, Distance, Target, Value, Sign, MinV, MaxV: Int64;
+  BaseText, Name: string;
+  Changed: Boolean;
+
+  function Fails(const Candidate: TArray<TValue>): Boolean;
+  var
+    Abandoned: Boolean;
+  begin
+    Inc(Attempts);
+    Result := False;
+    try
+      if Assigned(Fixture.SetupMethod) then
+        InvokeLifecycle(Fixture.SetupMethod, Instance, Fixture.FixtureClass);
+      try
+        InvokeTestMethod(Method, Instance, Meta.NeedsContext, Fixture.Name, '',
+          Candidate, 0, Abandoned);
+      finally
+        if Assigned(Fixture.TearDownMethod) then
+          InvokeLifecycle(Fixture.TearDownMethod, Instance, Fixture.FixtureClass);
+      end;
+    except
+      Result := True;
+    end;
+  end;
+
+  function Build(Index: Integer; N: Int64): TArray<TValue>;
+  var
+    Raw, Converted: TValue;
+  begin
+    Result := Copy(Current);
+    case Kind of
+      KIND_INT:
+        if Targets[Index].ParamType.TypeKind = tkInteger then
+          Raw := TValue.From<Integer>(Integer(N))
+        else
+          Raw := TValue.From<Int64>(N);
+      KIND_TEXT: Raw := TValue.From<string>(Copy(BaseText, 1, N));
+    else
+      Raw := TValue.From<TDateTime>(N + 0.0);
+    end;
+    if Raw.TryCast(Targets[Index].ParamType.Handle, Converted) then
+      Result[Index] := Converted
+    else
+      Result := nil;
+  end;
+
+  function CaseText(const AValues: TArray<TValue>): string;
+  var
+    V: TValue;
+  begin
+    Result := '';
+    for V in AValues do
+    begin
+      if Result <> '' then
+        Result := Result + ', ';
+      Result := Result + CaseValueText(V);
+    end;
+    Result := '(' + Result + ')';
+  end;
+
+begin
+  Result := '';
+  Targets := nil;
+  Params := Method.GetParameters;
+  for Param in Params do
+    if not ((Param.ParamType <> nil) and (Param.ParamType.TypeKind = tkInterface) and
+       (Param.ParamType.Name = 'ITestContext')) then
+      Targets := Targets + [Param];
+  if Length(Targets) <> Length(Values) then
+    Exit;
+
+  Current := Copy(Values);
+  Attempts := 0;
+  Changed := False;
+  // Two passes: a smaller value in one parameter can let another one shrink
+  for Pass := 1 to 2 do
+    for P := 0 to High(Targets) do
+    begin
+      Kind := 0;
+      MinV := 0;
+      MaxV := 0;
+      for Attr in Targets[P].GetAttributes do
+        if Attr is RandomAttribute then
+        begin
+          Kind := KIND_INT;
+          MinV := RandomAttribute(Attr).Min;
+          MaxV := RandomAttribute(Attr).Max;
+        end
+        else if Attr is RangeAttribute then
+        begin
+          Kind := KIND_INT;
+          MinV := Min(RangeAttribute(Attr).Start, RangeAttribute(Attr).Stop);
+          MaxV := Max(RangeAttribute(Attr).Start, RangeAttribute(Attr).Stop);
+        end
+        else if Attr is RandomTextAttribute then
+        begin
+          Kind := KIND_TEXT;
+          MinV := RandomTextAttribute(Attr).MinLength;
+        end
+        else if Attr is RandomDateAttribute then
+        begin
+          Kind := KIND_DATE;
+          MinV := Trunc(RandomDateAttribute(Attr).MinDate);
+        end;
+
+      case Kind of
+        KIND_INT:
+          begin
+            if not (Current[P].Kind in [tkInteger, tkInt64]) then
+              Continue;
+            Value := Current[P].AsOrdinal;
+            // Toward zero when the range holds it, else toward the nearest bound
+            Target := EnsureRange(0, MinV, MaxV);
+          end;
+        KIND_TEXT:
+          begin
+            BaseText := Current[P].AsString;
+            Value := Length(BaseText);
+            Target := MinV;
+          end;
+        KIND_DATE:
+          begin
+            Value := Trunc(Current[P].AsExtended);
+            Target := MinV;
+          end;
+      else
+        Continue;
+      end;
+
+      if Value = Target then
+        Continue;
+      if Value > Target then
+        Sign := 1
+      else
+        Sign := -1;
+      // The smallest distance from the target that still fails; the current
+      // distance is known to fail
+      Lo := 0;
+      Hi := Abs(Value - Target);
+      Distance := Hi;
+      while (Lo < Hi) and (Attempts < MAX_ATTEMPTS) do
+      begin
+        Mid := Lo + (Hi - Lo) div 2;
+        if (Build(P, Target + Sign * Mid) <> nil) and Fails(Build(P, Target + Sign * Mid)) then
+          Hi := Mid
+        else
+          Lo := Mid + 1;
+      end;
+      if Hi < Distance then
+      begin
+        Current := Build(P, Target + Sign * Hi);
+        Changed := True;
+      end;
+    end;
+
+  if Changed then
+  begin
+    Name := CaseText(Current);
+    if Name <> CaseText(Values) then
+      Result := Name;
+  end;
+end;
+
 class procedure TTestRunner.ExecuteTest(Fixture: TTestFixtureInfo;
   Method: TRttiMethod; Meta: TTestMethodMeta; Instance: TObject;
   const TestCaseValues: TArray<TValue>;
-  const TestCaseDisplayName: string);
+  const TestCaseDisplayName: string; CaseIndex: Integer);
 var
   Info: TTestInfo;
   Stopwatch: TStopwatch;
@@ -2326,6 +2670,8 @@ var
   Leaked: Integer;
   LeakKinds: string;
   ElapsedMs: Int64;
+  LeakFailure: Boolean;
+  MonitorRemoved: Boolean;
 begin
   Info.FixtureName := Fixture.Name;
   Info.UnitName := Fixture.FixtureClass.UnitName;
@@ -2389,7 +2735,7 @@ begin
       Exit;
     end;
 
-    for I := 1 to Meta.RepeatCount do
+    for I := 1 to Meta.RepeatCount * Max(1, FRepeatRuns) do
     begin
       // Each repetition is reported as a test of its own
       if I > 1 then
@@ -2398,9 +2744,20 @@ begin
       Info.ErrorMessage := '';
       Info.ExceptionName := '';
       Info.StackTrace := '';
+      Info.Expected := '';
+      Info.Actual := '';
+      Info.HasValues := False;
+      Info.SmallestCase := '';
+      LeakFailure := False;
       Abandoned := False;
       ElapsedMs := 0;
       CheckLeaks := FLeakCheckActive and not Meta.IgnoreLeaks and not Fixture.IgnoreLeaks;
+      // [IgnoreMemoryLeaks] takes the counting layer out of the way too: a
+      // test that installs and removes a memory manager of its own sees the
+      // chain it expects
+      MonitorRemoved := FLeakCheckActive and not CheckLeaks;
+      if MonitorRemoved then
+        TMemoryLeakMonitor.Uninstall;
 
       Stopwatch := TStopwatch.StartNew;
       if CheckLeaks then
@@ -2464,6 +2821,8 @@ begin
           Info.Result := trFailed;
           Info.ExceptionName := E.ClassName;
           Info.ErrorMessage := E.Message;
+          ReadComparedValues(E, Info);
+          LeakFailure := E is ETestMemoryLeak;
           // The stack of a leak is the runner's own: the message says it all
           if not (E is ETestMemoryLeak) then
             Info.StackTrace := FilterStackTrace(TDextStackTrace.GetProvider.GetStackTrace(E));
@@ -2474,6 +2833,19 @@ begin
       // A test that raised never reached EndTracking
       if CheckLeaks then
         TMemoryLeakMonitor.StopTracking;
+      if MonitorRemoved then
+        TMemoryLeakMonitor.Install;
+
+      // A generated case that failed: look for a smaller case that also fails
+      if (Info.Result = trFailed) and not LeakFailure and not Abandoned and
+         (Instance <> nil) and (Meta.TimeoutMs = 0) and Meta.HasGeneratedCases and
+         (CaseIndex >= Meta.ExplicitCaseCount) and (TestCaseValues <> nil) then
+      begin
+        Info.SmallestCase := ShrinkFailingCase(Fixture, Method, Meta, Instance, TestCaseValues);
+        if Info.SmallestCase <> '' then
+          Info.ErrorMessage := Info.ErrorMessage + '. Smallest failing case found: ' +
+            Method.Name + Info.SmallestCase;
+      end;
 
       Stopwatch.Stop;
       Info.Duration := Stopwatch.Elapsed;
@@ -2577,6 +2949,8 @@ end;
 class procedure TTestRunner.PrintSummary;
 var
   PassPercent: Double;
+  Unstable: TArray<string>;
+  Name: string;
 begin
   RunnerWriteLn;
   RunnerWriteLn;
@@ -2623,6 +2997,18 @@ begin
     TTestConsole.WriteFail(Format('%d test(s) failed!', [FSummary.Failed]));
   end;
   RunnerWriteLn;
+
+  Unstable := UnstableTests;
+  if Length(Unstable) > 0 then
+  begin
+    RunnerWriteLn;
+    RunnerWrite('  ' + ICON_WARN + '   ');
+    TTestConsole.WriteSkip(Format('%d test(s) passed and failed in the same run (unstable):',
+      [Length(Unstable)]));
+    RunnerWriteLn;
+    for Name in Unstable do
+      RunnerWriteLn('      ' + Name);
+  end;
 end;
 
 class function TTestRunner.GetActiveTestCount: Integer;

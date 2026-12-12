@@ -76,6 +76,7 @@ type
     FRerunFailed: Boolean;
     FSelectedTests: TArray<string>;
     FDetectLeaks: Boolean;
+    FRepeatRuns: Integer;
   public
     /// <summary>
     ///   Enables verbose output with detailed test information.
@@ -186,6 +187,13 @@ type
     ///   -parallel:N.
     /// </summary>
     function MaxParallelism(Count: Integer): TTestConfigurator;
+
+    /// <summary>
+    ///   Runs every test N times in a row, to find tests that pass and fail
+    ///   without a change in the code. The summary and the run_complete event
+    ///   list the tests that had both results. Command line: -repeat:N.
+    /// </summary>
+    function RepeatEachTest(Count: Integer): TTestConfigurator;
 
     /// <summary>
     ///   Lists the tests the run would execute, one Unit.Class.Test per line,
@@ -439,6 +447,13 @@ begin
     Result.AddPair('message', Info.ErrorMessage);
   if Info.ExceptionName <> '' then
     Result.AddPair('exception', Info.ExceptionName);
+  if Info.HasValues then
+  begin
+    Result.AddPair('expected', Info.Expected);
+    Result.AddPair('actual', Info.Actual);
+  end;
+  if Info.SmallestCase <> '' then
+    Result.AddPair('smallest_case', Info.SmallestCase);
   if Info.StackTrace <> '' then
     Result.AddPair('stack', Info.StackTrace);
 end;
@@ -457,6 +472,7 @@ procedure TEventStreamListener.OnRunComplete(const Summary: TTestSummary);
 var
   Obj: TJSONObject;
   Info: TTestInfo;
+  Unstable: TArray<string>;
 begin
   // A fixture stage that failed (Constructor, BeforeAll, AfterAll) is not a
   // test the listeners heard about; it is reported here, before the summary
@@ -476,6 +492,9 @@ begin
   Obj.AddPair('skipped', TJSONNumber.Create(Summary.Skipped));
   Obj.AddPair('duration_ms', TJSONNumber.Create(Round(Summary.TotalDuration.TotalMilliseconds)));
   Obj.AddPair('succeeded', TJSONBool.Create(TTestRunner.Succeeded));
+  Unstable := TTestRunner.UnstableTests;
+  if Length(Unstable) > 0 then
+    Obj.AddPair('unstable', CategoriesArray(Unstable));
   WriteEvent(Obj);
 end;
 
@@ -755,6 +774,12 @@ begin
   Result := Self;
 end;
 
+function TTestConfigurator.RepeatEachTest(Count: Integer): TTestConfigurator;
+begin
+  FRepeatRuns := Count;
+  Result := Self;
+end;
+
 function TTestConfigurator.ListOnly(const FileName: string): TTestConfigurator;
 begin
   FListOnly := True;
@@ -901,12 +926,15 @@ begin
       FRerunFailed := True
     else if (P = '-leaks') or (P = '/leaks') then
       FDetectLeaks := True
+    else if P.StartsWith('-repeat:', True) or P.StartsWith('/repeat:', True) then
+      FRepeatRuns := StrToIntDef(P.Substring(8), FRepeatRuns)
     else if P.StartsWith('-test:', True) or P.StartsWith('/test:', True) then
       FSelectedTests := FSelectedTests + [P.Substring(6).DeQuotedString('"')];
   end;
   TTestRunner.SetAllowEmptyRun(FAllowEmptyRun);
   TTestRunner.SetMaxParallelism(FMaxParallelism);
   TTestRunner.SetDetectMemoryLeaks(FDetectLeaks);
+  TTestRunner.SetRepeatRuns(FRepeatRuns);
 
   // Start External UI
   if FUseExternalUI and not TTestRunner.IsExternalUIActive then

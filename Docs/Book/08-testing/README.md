@@ -87,7 +87,18 @@ procedure Discount_Is_Accepted(
 ```
 
 `[Random(Min, Max, Count)]` is seeded from the test name, so the same values
-come back in every run. `[Combinatorial]` is optional.
+come back in every run. `[RandomText(MinLength, MaxLength, Count)]` does the same
+for a string parameter (letters, digits, spaces, accented letters, quotes and
+separators), and `[RandomDate('2026-01-01', '2026-12-31', Count)]` for a
+`TDateTime` parameter; a date goes into the test name in ISO format.
+`[Combinatorial]` is optional.
+
+When a generated case fails, the runner looks for a smaller case that also
+fails: an integer toward zero (or the nearest bound), a string toward a
+shorter prefix, a date toward the first one. The message ends with
+`Smallest failing case found: Discount_Is_Accepted(100, 0)`, and the `test`
+event carries it as `smallest_case`. Each attempt runs `[Setup]`, the test and
+`[TearDown]`; a test with `[Timeout]` is not shrunk.
 
 > [!NOTE]
 > The runner creates one instance per fixture class and runs all its tests on
@@ -120,6 +131,18 @@ up in `[BeforeAll]`, which runs outside the check, or mark the test or fixture
 `[IgnoreMemoryLeaks]`. A block the code registers with
 `RegisterExpectedMemoryLeak` is left out too. Strings and buffers alone are not
 reported: a leaked string hangs on a leaked object, and the object is reported.
+
+Dext's own first-use objects are known to the check: the JSON node pool is
+emptied before each count, the first provider `TDextServices.BuildServiceProvider`
+keeps as `TDextServices.DefaultProvider` is left out with what it reaches, and so
+are the `CancelAfter` timer thread and the RTL thread pool behind `TTask`. Two
+more are yours to warm up in `[BeforeAll]`: `Prototype.Entity<T>`, which keeps one
+prototype per class, and the FireDAC driver of the first connection. A pool of
+your own: `TMemoryLeakMonitor.AddPoolCleaner` (emptied before each count); an
+object the process keeps on purpose: `TMemoryLeakMonitor.AddCacheRoot`.
+`[IgnoreMemoryLeaks]` also takes the counting layer out of the memory manager
+chain for that test, for code that installs a manager of its own. With
+`DEXT_LEAKS_DETAIL=1` the message names every class, not the first six.
 
 The check is off in a parallel run, where one test's blocks would mix with the
 others'. Verified on Win32, Win64 and Linux64.
@@ -373,6 +396,7 @@ Usage: `MyTestProject.exe [parameters]`
 | `-rerun-failed` | | Runs only the tests that failed in the last run |
 | `-allow-empty` | | A run that executes no test ends with 0 instead of 2 |
 | `-leaks` | | Fails a test that leaves objects alive after `[TearDown]` |
+| `-repeat:N` | | Runs every test N times in a row and lists the ones that both passed and failed |
 
 ### Output for agents and CI
 
@@ -384,8 +408,11 @@ run, and each `[TestCase]` or generated case is a line of its own, such as
 `-events:file.ndjson` writes the run as it happens, one JSON object per line:
 `run_start` (`total`), `test_start`, `test` (`full_name`, `result` as `passed`,
 `failed`, `skipped`, `timeout` or `error`, `duration_ms`, `message`, `exception`,
-`stack`, `categories`), and `run_complete` (`total`, `passed`, `failed`,
-`skipped`, `duration_ms`, `succeeded`). A fixture stage that failed (constructor,
+`stack`, `categories`; `expected` and `actual` when a `Should(...).Be(...)`
+comparison failed; `smallest_case` for a shrunk generated case), and
+`run_complete` (`total`, `passed`, `failed`, `skipped`, `duration_ms`,
+`succeeded`, and `unstable` when a test both passed and failed). The JSON report
+(`-json:`) carries `expected` and `actual` too. A fixture stage that failed (constructor,
 `[BeforeAll]`, `[AfterAll]`) arrives as a `test` event with `stage`. If the run
 itself stops, the last line is `run_error`. Each line reaches the file before the
 next test starts, so another process can follow it. In code:
@@ -396,6 +423,11 @@ deletes the file when nothing failed. `-rerun-failed` runs only those tests; wit
 nothing recorded it runs nothing and ends with 0. When a test fails, the summary
 ends with the command to rerun the failures. The file reflects the last run only,
 including a partial run made with `-test:` or a filter.
+
+`-repeat:N` (in code, `TTest.Configure.RepeatEachTest(N)`) runs every test N
+times in a row, each run counted as a test of its own. A test that both passed and
+failed is listed at the end of the summary as unstable, and in `run_complete` as
+`unstable`: a flaky test found before it reaches the pipeline.
 
 Exit codes:
 

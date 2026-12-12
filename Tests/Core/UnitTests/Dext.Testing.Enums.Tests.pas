@@ -27,6 +27,10 @@ type
   private
     function FailureMessage(const Action: TProc): string;
   public
+    // Prototype.Entity<T> keeps one prototype per class for the whole run:
+    // creating it here keeps that first use out of the leak check (-leaks)
+    [BeforeAll]
+    procedure CreatePrototype;
     [Test]
     procedure Be_Passes_When_Values_Are_Equal;
     [Test]
@@ -97,6 +101,11 @@ begin
     on E: EAssertionFailed do
       Result := E.Message;
   end;
+end;
+
+procedure TShouldEnumTests.CreatePrototype;
+begin
+  Prototype.Entity<TSmartInvoice>;
 end;
 
 procedure TShouldEnumTests.Be_Passes_When_Values_Are_Equal;

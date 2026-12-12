@@ -54,7 +54,20 @@ type
   /// <summary>
   ///   Exception raised when an assertion fails.
   /// </summary>
-  EAssertionFailed = class(Exception);
+  EAssertionFailed = class(Exception)
+  private
+    FExpected: string;
+    FActual: string;
+    FHasValues: Boolean;
+  public
+    /// <summary>A failure that compared two values: the runner reports them
+    /// as separate fields (expected, actual) besides the message.</summary>
+    constructor CreateValues(const Msg, AExpected, AActual: string);
+    property Expected: string read FExpected;
+    property Actual: string read FActual;
+    /// <summary>True when the failure carries Expected and Actual.</summary>
+    property HasValues: Boolean read FHasValues;
+  end;
 
   /// <summary>Static utilities for assertions and test failure control.</summary>
   Assert = record
@@ -69,7 +82,9 @@ type
     class procedure Fail(const Message: string); static;
 
     /// <summary>Internal use. Registers a failure respecting the Assert.Multiple context.</summary>
-    class procedure RegisterFailure(const Message, Reason: string); static;
+    class procedure RegisterFailure(const Message, Reason: string); overload; static;
+    /// <summary>Internal use. A failure that compared two values.</summary>
+    class procedure RegisterFailure(const Message, Reason, Expected, Actual: string); overload; static;
 
     /// <summary>Verifies if the execution of the procedure throws an exception of the specified class.</summary>
     class procedure WillRaise(const Action: TProc; ExceptionClass: ExceptClass = nil; const MessagePart: string = ''); static;
@@ -618,6 +633,32 @@ threadvar
   GSoftAssertMode: Boolean;
   GSoftAssertErrors: IList<string>;
 
+{ EAssertionFailed }
+
+constructor EAssertionFailed.CreateValues(const Msg, AExpected, AActual: string);
+begin
+  inherited Create(Msg);
+  FExpected := AExpected;
+  FActual := AActual;
+  FHasValues := True;
+end;
+
+class procedure Assert.RegisterFailure(const Message, Reason, Expected, Actual: string);
+var
+  FullMsg: string;
+begin
+  if Reason <> '' then
+    FullMsg := Message + ' because ' + Reason
+  else
+    FullMsg := Message;
+
+  // In Assert.Multiple the failures are joined into one message
+  if GSoftAssertMode and (GSoftAssertErrors <> nil) then
+    GSoftAssertErrors.Add(FullMsg)
+  else
+    raise EAssertionFailed.CreateValues(FullMsg, Expected, Actual);
+end;
+
 class procedure Assert.RegisterFailure(const Message, Reason: string);
 var
   FullMsg: string;
@@ -948,7 +989,8 @@ end;
 function ShouldString.Be(const Expected: string): ShouldString;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected "%s" but was "%s"', [Expected, FValue]));
+    Assert.RegisterFailure(Format('Expected "%s" but was "%s"', [Expected, FValue]),
+      FReason, Expected, FValue);
   Result := Self;
 end;
 
@@ -1107,7 +1149,8 @@ end;
 function ShouldInteger.Be(Expected: Integer): ShouldInteger;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %d but was %d', [Expected, FValue]));
+    Assert.RegisterFailure(Format('Expected %d but was %d', [Expected, FValue]),
+      FReason, IntToStr(Expected), IntToStr(FValue));
   Result := Self;
 end;
 
@@ -1239,7 +1282,9 @@ end;
 function ShouldBoolean.Be(Expected: Boolean): ShouldBoolean;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %s but was %s', [BoolToStr(Expected, True), BoolToStr(FValue, True)]));
+    Assert.RegisterFailure(Format('Expected %s but was %s',
+      [BoolToStr(Expected, True), BoolToStr(FValue, True)]),
+      FReason, BoolToStr(Expected, True), BoolToStr(FValue, True));
   Result := Self;
 end;
 
@@ -1373,7 +1418,8 @@ end;
 function ShouldDouble.Be(Expected: Double): ShouldDouble;
 begin
   if Abs(FValue - Expected) > FPrecision then
-    Fail(Format('Expected %g but was %g', [Expected, FValue]));
+    Assert.RegisterFailure(Format('Expected %g but was %g', [Expected, FValue]),
+      FReason, Format('%g', [Expected]), Format('%g', [FValue]));
   Result := Self;
 end;
 
@@ -2240,7 +2286,9 @@ end;
 function ShouldDateTime.Be(Expected: TDateTime): ShouldDateTime;
 begin
   if not SameDateTime(FValue, Expected) then
-    Fail(Format('Expected %s but found %s', [DateTimeToStr(Expected), DateTimeToStr(FValue)]));
+    Assert.RegisterFailure(Format('Expected %s but found %s',
+      [DateTimeToStr(Expected), DateTimeToStr(FValue)]),
+      FReason, DateTimeToStr(Expected), DateTimeToStr(FValue));
   Result := Self;
 end;
 
@@ -2608,7 +2656,8 @@ end;
 function ShouldInt64.Be(Expected: Int64): ShouldInt64;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %d but was %d', [Expected, FValue]));
+    Assert.RegisterFailure(Format('Expected %d but was %d', [Expected, FValue]),
+      FReason, IntToStr(Expected), IntToStr(FValue));
   Result := Self;
 end;
 
@@ -2726,7 +2775,9 @@ end;
 function ShouldGuid.Be(const Expected: TGUID): ShouldGuid;
 begin
   if not IsEqualGUID(FValue, Expected) then
-    Fail(Format('Expected %s but was %s', [GUIDToString(Expected), GUIDToString(FValue)]));
+    Assert.RegisterFailure(Format('Expected %s but was %s',
+      [GUIDToString(Expected), GUIDToString(FValue)]),
+      FReason, GUIDToString(Expected), GUIDToString(FValue));
   Result := Self;
 end;
 
@@ -2778,7 +2829,8 @@ end;
 function ShouldUUID.Be(const Expected: TUUID): ShouldUUID;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %s but was %s', [Expected.ToString, FValue.ToString]));
+    Assert.RegisterFailure(Format('Expected %s but was %s', [Expected.ToString, FValue.ToString]),
+      FReason, Expected.ToString, FValue.ToString);
   Result := Self;
 end;
 
@@ -2830,7 +2882,8 @@ end;
 function ShouldVariant.Be(const Expected: Variant): ShouldVariant;
 begin
   if FValue <> Expected then
-    Fail(Format('Expected %s but was %s', [VarToStr(Expected), VarToStr(FValue)]));
+    Assert.RegisterFailure(Format('Expected %s but was %s', [VarToStr(Expected), VarToStr(FValue)]),
+      FReason, VarToStr(Expected), VarToStr(FValue));
   Result := Self;
 end;
 
@@ -3027,7 +3080,8 @@ end;
 function ShouldEnum<T>.Be(const Expected: T): ShouldEnum<T>;
 begin
   if not SameValue(FValue, Expected) then
-    Fail(Format('Expected %s but was %s', [NameOf(Expected), NameOf(FValue)]));
+    Assert.RegisterFailure(Format('Expected %s but was %s', [NameOf(Expected), NameOf(FValue)]),
+      FReason, NameOf(Expected), NameOf(FValue));
   Result := Self;
 end;
 

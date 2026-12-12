@@ -466,6 +466,43 @@ type
   end;
 
   /// <summary>
+  ///   Generates Count strings with a length from MinLength to MaxLength, for
+  ///   a string parameter. The characters mix letters, digits, spaces,
+  ///   accented letters and punctuation that breaks naive code (quotes,
+  ///   separators). Seeded like [Random]: the same strings in every run.
+  /// </summary>
+  RandomTextAttribute = class(TCustomAttribute)
+  private
+    FMinLength: Integer;
+    FMaxLength: Integer;
+    FCount: Integer;
+  public
+    constructor Create(AMinLength, AMaxLength, ACount: Integer);
+    property MinLength: Integer read FMinLength;
+    property MaxLength: Integer read FMaxLength;
+    property Count: Integer read FCount;
+    function GetValues(ASeed: Cardinal): TArray<string>;
+  end;
+
+  /// <summary>
+  ///   Generates Count dates (no time of day) from MinDate to MaxDate, both
+  ///   in ISO format ('2026-01-31'), for a TDateTime or TDate parameter.
+  ///   Seeded like [Random]: the same dates in every run.
+  /// </summary>
+  RandomDateAttribute = class(TCustomAttribute)
+  private
+    FMinDate: TDateTime;
+    FMaxDate: TDateTime;
+    FCount: Integer;
+  public
+    constructor Create(const AMinDate, AMaxDate: string; ACount: Integer);
+    property MinDate: TDateTime read FMinDate;
+    property MaxDate: TDateTime read FMaxDate;
+    property Count: Integer read FCount;
+    function GetValues(ASeed: Cardinal): TArray<TDateTime>;
+  end;
+
+  /// <summary>
   ///   Marks a test as combinatorial (all parameter combinations). Optional:
   ///   [Values], [Range] or [Random] on the parameters already make the
   ///   runner generate every combination.
@@ -940,6 +977,83 @@ begin
     State := State + UInt64($9E3779B97F4A7C15);
     Result[I] := FMin + Integer(((State xor (State shr 31)) * UInt64($BF58476D1CE4E5B9)) mod Span);
   end;
+end;
+
+/// <summary>SplitMix64 step: the next pseudo-random number of the sequence.</summary>
+function NextRandom(var State: UInt64): UInt64;
+begin
+  State := State + UInt64($9E3779B97F4A7C15);
+  Result := State;
+  Result := (Result xor (Result shr 30)) * UInt64($BF58476D1CE4E5B9);
+  Result := (Result xor (Result shr 27)) * UInt64($94D049BB133111EB);
+  Result := Result xor (Result shr 31);
+end;
+
+{ RandomTextAttribute }
+
+constructor RandomTextAttribute.Create(AMinLength, AMaxLength, ACount: Integer);
+begin
+  inherited Create;
+  FMinLength := AMinLength;
+  FMaxLength := AMaxLength;
+  FCount := ACount;
+end;
+
+function RandomTextAttribute.GetValues(ASeed: Cardinal): TArray<string>;
+const
+  // Plain letters first, so most strings read normally; then what breaks code
+  CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' +
+    '   ' + #$00E1#$00E9#$00ED#$00F3#$00FA#$00E3#$00F5#$00E7#$00C7#$00C3 +
+    '''"' + ';,.-_/\<>&%';
+var
+  I, J, Len: Integer;
+  State: UInt64;
+  S: string;
+begin
+  Result := nil;
+  if (FMaxLength < FMinLength) or (FMinLength < 0) then
+    Exit;
+  SetLength(Result, FCount);
+  State := ASeed;
+  for I := 0 to FCount - 1 do
+  begin
+    Len := FMinLength + Integer(NextRandom(State) mod UInt64(FMaxLength - FMinLength + 1));
+    SetLength(S, Len);
+    for J := 1 to Len do
+      S[J] := CHARS[1 + Integer(NextRandom(State) mod UInt64(Length(CHARS)))];
+    Result[I] := S;
+  end;
+end;
+
+{ RandomDateAttribute }
+
+constructor RandomDateAttribute.Create(const AMinDate, AMaxDate: string; ACount: Integer);
+var
+  Fmt: TFormatSettings;
+begin
+  inherited Create;
+  Fmt := TFormatSettings.Invariant;
+  Fmt.DateSeparator := '-';
+  Fmt.ShortDateFormat := 'yyyy-mm-dd';
+  FMinDate := Trunc(StrToDate(AMinDate, Fmt));
+  FMaxDate := Trunc(StrToDate(AMaxDate, Fmt));
+  FCount := ACount;
+end;
+
+function RandomDateAttribute.GetValues(ASeed: Cardinal): TArray<TDateTime>;
+var
+  I: Integer;
+  State: UInt64;
+  Days: Int64;
+begin
+  Result := nil;
+  if FMaxDate < FMinDate then
+    Exit;
+  Days := Trunc(FMaxDate) - Trunc(FMinDate) + 1;
+  SetLength(Result, FCount);
+  State := ASeed;
+  for I := 0 to FCount - 1 do
+    Result[I] := Trunc(FMinDate) + Int64(NextRandom(State) mod UInt64(Days));
 end;
 {$IFDEF DEXT_RND_Q}{$Q+}{$UNDEF DEXT_RND_Q}{$ENDIF}
 {$IFDEF DEXT_RND_R}{$R+}{$UNDEF DEXT_RND_R}{$ENDIF}

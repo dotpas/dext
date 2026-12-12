@@ -86,8 +86,19 @@ procedure Desconto_E_Aceito(
 ```
 
 O `[Random(Min, Max, Quantidade)]` usa uma semente tirada do nome do teste, e
-por isso os mesmos valores voltam em toda execução. O `[Combinatorial]` é
+por isso os mesmos valores voltam em toda execução. O
+`[RandomText(TamanhoMin, TamanhoMax, Quantidade)]` faz o mesmo para um parâmetro
+string (letras, dígitos, espaços, acentos, aspas e separadores), e o
+`[RandomDate('2026-01-01', '2026-12-31', Quantidade)]` para um parâmetro
+`TDateTime`; a data entra no nome do teste em formato ISO. O `[Combinatorial]` é
 opcional.
+
+Quando um caso gerado falha, o runner procura um caso menor que também falhe:
+um inteiro em direção a zero (ou ao limite mais próximo), uma string em direção
+a um prefixo mais curto, uma data em direção à primeira. A mensagem termina com
+`Smallest failing case found: Desconto_E_Aceito(100, 0)`, e o evento `test` traz
+o caso em `smallest_case`. Cada tentativa executa o `[Setup]`, o teste e o
+`[TearDown]`; um teste com `[Timeout]` não é reduzido.
 
 > [!NOTE]
 > O runner cria uma instância por classe de fixture e executa todos os testes
@@ -123,6 +134,20 @@ verificação, ou marque o teste ou a fixture com `[IgnoreMemoryLeaks]`. Um bloc
 que o código registra com `RegisterExpectedMemoryLeak` também fica de fora.
 Strings e buffers sozinhos não são apontados: uma string vazada pende de um
 objeto vazado, e o objeto é apontado.
+
+Os objetos de primeiro uso do próprio Dext são conhecidos da verificação: o pool
+de nós JSON é esvaziado antes de cada contagem, o primeiro provider que o
+`TDextServices.BuildServiceProvider` guarda como `TDextServices.DefaultProvider`
+fica de fora com o que ele alcança, assim como a thread do timer do `CancelAfter`
+e o pool de threads da RTL por trás do `TTask`. Dois outros você aquece no
+`[BeforeAll]`: o `Prototype.Entity<T>`, que guarda um protótipo por classe, e o
+driver FireDAC da primeira conexão. Para um pool seu,
+`TMemoryLeakMonitor.AddPoolCleaner` (esvaziado antes de cada contagem); para um
+objeto que o processo guarda de propósito, `TMemoryLeakMonitor.AddCacheRoot`. O
+`[IgnoreMemoryLeaks]` também tira a camada de contagem da cadeia do gerenciador
+de memória naquele teste, para o código que instala um gerenciador próprio. Com
+`DEXT_LEAKS_DETAIL=1`, a mensagem traz todas as classes, não só as seis
+primeiras.
 
 A verificação fica desligada numa execução em paralelo, em que os blocos de um
 teste se misturariam aos dos outros. Verificado em Win32, Win64 e Linux64.
@@ -376,6 +401,7 @@ Uso: `MeuProjetoTestes.exe [parâmetros]`
 | `-rerun-failed` | | Roda só os testes que falharam na última execução |
 | `-allow-empty` | | Uma execução sem nenhum teste termina com 0 em vez de 2 |
 | `-leaks` | | Reprova o teste que deixa objetos vivos depois do `[TearDown]` |
+| `-repeat:N` | | Executa cada teste N vezes seguidas e lista os que passaram e falharam |
 
 ### Saída para agentes e CI
 
@@ -387,8 +413,11 @@ execução, e cada `[TestCase]` ou caso gerado é uma linha própria, como
 `-events:arquivo.ndjson` grava a execução enquanto ela acontece, um objeto JSON por
 linha: `run_start` (`total`), `test_start`, `test` (`full_name`, `result` como
 `passed`, `failed`, `skipped`, `timeout` ou `error`, `duration_ms`, `message`,
-`exception`, `stack`, `categories`) e `run_complete` (`total`, `passed`, `failed`,
-`skipped`, `duration_ms`, `succeeded`). Uma fase da fixture que falhou (construtor,
+`exception`, `stack`, `categories`; `expected` e `actual` quando uma comparação
+`Should(...).Be(...)` falhou; `smallest_case` para um caso gerado reduzido) e
+`run_complete` (`total`, `passed`, `failed`, `skipped`, `duration_ms`,
+`succeeded` e `unstable` quando um teste passou e falhou). O relatório JSON
+(`-json:`) também traz `expected` e `actual`. Uma fase da fixture que falhou (construtor,
 `[BeforeAll]`, `[AfterAll]`) chega como evento `test` com `stage`. Se a própria
 execução parar, a última linha é `run_error`. Cada linha chega ao arquivo antes de
 o próximo teste começar, então outro processo pode acompanhá-lo. No código:
@@ -399,6 +428,11 @@ apaga o arquivo quando nada falhou. `-rerun-failed` roda só esses testes; sem n
 anotado, não roda nada e termina com 0. Quando um teste falha, o resumo termina com
 o comando para rodar as falhas de novo. O arquivo reflete só a última execução,
 inclusive uma execução parcial feita com `-test:` ou com filtro.
+
+`-repeat:N` (no código, `TTest.Configure.RepeatEachTest(N)`) executa cada teste N
+vezes seguidas, cada execução contada como um teste. Um teste que passou e falhou
+aparece no fim do resumo como instável, e em `run_complete` como `unstable`: o
+teste flaky encontrado antes de chegar ao pipeline.
 
 Códigos de saída:
 

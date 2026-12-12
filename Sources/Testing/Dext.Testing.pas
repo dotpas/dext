@@ -171,6 +171,8 @@ type
   ValuesAttribute = Dext.Testing.Attributes.ValuesAttribute;
   RangeAttribute = Dext.Testing.Attributes.RangeAttribute;
   RandomAttribute = Dext.Testing.Attributes.RandomAttribute;
+  RandomTextAttribute = Dext.Testing.Attributes.RandomTextAttribute;
+  RandomDateAttribute = Dext.Testing.Attributes.RandomDateAttribute;
   CombinatorialAttribute = Dext.Testing.Attributes.CombinatorialAttribute;
 
   // Dext.Testing.Console

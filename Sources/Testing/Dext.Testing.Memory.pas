@@ -35,6 +35,9 @@ unit Dext.Testing.Memory;
 
 interface
 
+uses
+  System.SysUtils;
+
 type
   /// <summary>
   ///   Finds the memory blocks a test allocated and did not free, through a
@@ -55,6 +58,20 @@ type
     ///   default comparers are left out already.
     /// </summary>
     class procedure IgnoreClass(AClass: TClass); static;
+
+    /// <summary>
+    ///   A routine that empties a pool of objects kept for reuse (such as the
+    ///   JSON node pool). EndTracking calls every one before it counts, so
+    ///   the objects a test returned to the pool are freed, not reported.
+    /// </summary>
+    class procedure AddPoolCleaner(const Cleaner: TProc); static;
+
+    /// <summary>
+    ///   An object the process keeps on purpose for the rest of the run (a
+    ///   default container, say), read when the test ends. When the test
+    ///   created it, it and every block it reaches are left out of the count.
+    /// </summary>
+    class procedure AddCacheRoot(const Root: TFunc<TObject>); static;
 
     /// <summary>Starts remembering every block allocated from now on.</summary>
     class procedure BeginTracking; static;
@@ -78,8 +95,8 @@ implementation
 {$R-}
 
 uses
-  System.SysUtils,
   System.Rtti,
+  System.NetEncoding,
   System.Generics.Collections,
   System.Generics.Defaults;
 
@@ -107,6 +124,8 @@ var
   GOverflow: Integer;  // blocks that did not fit in the table
   GDirty: Boolean;
   GIgnoredClasses: TArray<TClass>;
+  GPoolCleaners: TArray<TProc>;
+  GCacheRoots: TArray<TFunc<TObject>>;
 
 procedure Lock; inline;
 begin
@@ -330,7 +349,7 @@ const
   // Caches filled on first use, by unit and class name: classes of the RTL
   // that are not public, and Dext's own metadata caches, whose units this
   // one does not use
-  KNOWN_CACHES: array[0..11] of string = (
+  KNOWN_CACHES: array[0..18] of string = (
     'System.Rtti|TPrivateHeap',
     'System.Rtti|TFinalizer',
     'System.Rtti|TMethodImplementation.TInvokeInfo',
@@ -342,15 +361,28 @@ const
     'Dext.Entity.Mapping|TEntityMap',
     'Dext.Json|TSerializationPlanHolder',
     'Dext.Json|TRecordPlanHolder',
-    'Dext.Core.TypeModel|TDextTypeCodecPlan');
+    'Dext.Core.TypeModel|TDextTypeCodecPlan',
+    // The RTL thread pool behind TTask, created on the first task
+    'System.Threading|TThreadPool',
+    // The enum name maps the RTL builds on the first enum it converts
+    'System.Generics.Collections|TDictionary<System.TypInfo.PTypeInfo,System.string>',
+    'System.Generics.Collections|TDictionary<System.string,System.TypInfo.PTypeInfo>',
+    // The per-thread JSON node pool and the default JSON provider
+    'Dext.Core.Json.NextGen|TThreadNodePool',
+    'Dext.Core.Json.NextGen|TNextGenJsonProvider',
+    // The single thread that serves every CancelAfter of the process
+    'Dext.Threading.CancellationToken|TCancellationTimer',
+    // An entry of the Protobuf tag map cache, kept per class
+    'Dext.Collections.Dict|TDictionary<System.Integer,Dext.Core.Reflection.IPropertyHandler>');
 var
   Ignored: TClass;
   Name, Key: string;
 begin
   if Cls = nil then
     Exit(False);
-  // The RTTI pool, and the encodings TEncoding creates on first use
-  if Cls.InheritsFrom(TRttiObject) or Cls.InheritsFrom(TEncoding) then
+  // The RTTI pool, and the encodings TEncoding and TNetEncoding create on first use
+  if Cls.InheritsFrom(TRttiObject) or Cls.InheritsFrom(TEncoding) or
+     Cls.InheritsFrom(TNetEncoding) then
     Exit(True);
   for Ignored in GIgnoredClasses do
     if Cls.InheritsFrom(Ignored) then
@@ -385,15 +417,18 @@ end;
 procedure MarkCaches(var Ignored: TArray<Boolean>);
 const
   // 0: an object or a block; 8, 12, 16: past the header of a string or a
-  // dynamic array; 4, 24: an interface reference into a small object, such
-  // as the frame of an anonymous method
-  HEADER_OFFSETS: array[0..5] of Integer = (0, 4, 8, 12, 16, 24);
+  // dynamic array; the others: an interface reference, which points into
+  // the object at the offset of that interface's table (a class with
+  // several interfaces has them further in)
+  HEADER_OFFSETS: array[0..16] of Integer = (0, 4, 8, 12, 16, 20, 24, 28, 32,
+    36, 40, 44, 48, 52, 56, 60, 64);
 var
   Queue: TArray<Integer>;
   Head, Tail, I, S, Found, K: Integer;
   P: PByte;
   Offset: NativeInt;
   Candidate: NativeUInt;
+  Root: TFunc<TObject>;
 begin
   SetLength(Ignored, TABLE_SIZE);
   SetLength(Queue, GLive + 1);
@@ -407,6 +442,20 @@ begin
       Queue[Tail] := I;
       Inc(Tail);
     end;
+  for Root in GCacheRoots do
+  begin
+    try
+      Found := Find(Root());
+    except
+      Found := -1;
+    end;
+    if (Found >= 0) and not Ignored[Found] and (Tail < Length(Queue)) then
+    begin
+      Ignored[Found] := True;
+      Queue[Tail] := Found;
+      Inc(Tail);
+    end;
+  end;
 
   while Head < Tail do
   begin
@@ -482,7 +531,8 @@ begin
     end));
   for I := 0 to High(Pairs) do
   begin
-    if I = 6 then
+    // DEXT_LEAKS_DETAIL=1 names every kind, to find the root of a leak
+    if (I = 6) and (GetEnvironmentVariable('DEXT_LEAKS_DETAIL') <> '1') then
     begin
       Description := Description + Format(', and %d more kind(s)', [Length(Pairs) - 6]);
       Break;
@@ -550,10 +600,40 @@ begin
   GIgnoredClasses := GIgnoredClasses + [AClass];
 end;
 
+class procedure TMemoryLeakMonitor.AddPoolCleaner(const Cleaner: TProc);
+begin
+  GPoolCleaners := GPoolCleaners + [Cleaner];
+end;
+
+class procedure TMemoryLeakMonitor.AddCacheRoot(const Root: TFunc<TObject>);
+begin
+  SetLength(GCacheRoots, Length(GCacheRoots) + 1);
+  GCacheRoots[High(GCacheRoots)] := Root;
+end;
+
 class procedure TMemoryLeakMonitor.BeginTracking;
+var
+  Current: TMemoryManagerEx;
+  Counting: TMemoryManagerEx;
 begin
   if not GInstalled then
     Exit;
+  // Code under test that replaced the memory manager and put back the one
+  // it found before the counting layer (an allocation tracker, say) left
+  // the counting layer out: chain it again over the manager now in use
+  GetMemoryManager(Current);
+  if @Current.GetMem <> @CountingGetMem then
+  begin
+    GPrevious := Current;
+    Counting := Current;
+    Counting.GetMem := CountingGetMem;
+    Counting.FreeMem := CountingFreeMem;
+    Counting.ReallocMem := CountingReallocMem;
+    Counting.AllocMem := CountingAllocMem;
+    Counting.RegisterExpectedMemoryLeak := CountingRegisterExpectedMemoryLeak;
+    Counting.UnregisterExpectedMemoryLeak := CountingUnregisterExpectedMemoryLeak;
+    SetMemoryManager(Counting);
+  end;
   Lock;
   try
     if GDirty then
@@ -578,10 +658,19 @@ begin
 end;
 
 class function TMemoryLeakMonitor.EndTracking(out Description: string): Integer;
+var
+  Cleaner: TProc;
 begin
   Description := '';
   if not GInstalled then
     Exit(0);
+  // Pooled objects are freed while the blocks are still tracked
+  for Cleaner in GPoolCleaners do
+    try
+      Cleaner();
+    except
+      // A failing cleaner must not hide the result of the test
+    end;
   // Nothing allocated from here on is the test's
   Lock;
   try
@@ -599,5 +688,7 @@ initialization
 finalization
   TMemoryLeakMonitor.Uninstall;
   GIgnoredClasses := nil;
+  GPoolCleaners := nil;
+  GCacheRoots := nil;
 
 end.

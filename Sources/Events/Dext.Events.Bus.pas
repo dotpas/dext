@@ -172,6 +172,7 @@ type
     FOnBackgroundError: TProc<Exception>;
     FBackgroundFailureCount: Integer;
     FLastBackgroundFailure: string;
+    FPendingBackground: Integer;
     procedure NoteBackgroundFailure(E: Exception);
     function GetLastBackgroundFailure: string;
     function AcquireSnapshot(AEventType: PTypeInfo): TDispatchSnapshot;
@@ -203,11 +204,23 @@ type
     property BackgroundFailureCount: Integer read FBackgroundFailureCount;
     /// <summary>Class and message of the most recent background failure.</summary>
     property LastBackgroundFailure: string read GetLastBackgroundFailure;
+    /// <summary>
+    ///   How many PublishBackground dispatches have not finished yet, scope
+    ///   and provider references included.
+    /// </summary>
+    property PendingBackgroundCount: Integer read FPendingBackground;
+    /// <summary>
+    ///   Waits until every PublishBackground dispatch has finished. False
+    ///   when the timeout expires first. For a graceful shutdown, and for
+    ///   tests that must not end while a dispatch still holds the container.
+    /// </summary>
+    function WaitForBackground(ATimeoutMs: Cardinal): Boolean;
   end;
 
 implementation
  
 uses
+  System.Diagnostics,
   Dext.Core.Reflection;
 
 // Standalone pipeline builder - each call creates a new stack frame so the
@@ -661,6 +674,7 @@ begin
     ScopedProvider := IServiceProvider(FServiceProvider);
 
   EventCopy := AEvent;
+  TInterlocked.Increment(FPendingBackground);
   TTask.Run(TProc(
     procedure
     begin
@@ -675,11 +689,32 @@ begin
         end;
       finally
         // Captured by this closure: it is the task that owns the scope, and
-        // the scope ends together with the dispatch.
+        // the scope ends together with the dispatch. The provider and the
+        // event go too: the thread pool may keep the finished task (and this
+        // closure) until it runs the next one, and that must not keep the
+        // container alive.
+        ScopedProvider := nil;
         BackgroundScope := nil;
+        EventCopy := TValue.Empty;
+        Snapshot := Default(TDispatchSnapshot);
+        TInterlocked.Decrement(FPendingBackground);
       end;
     end
   ));
+end;
+
+function TEventBus.WaitForBackground(ATimeoutMs: Cardinal): Boolean;
+var
+  Watch: TStopwatch;
+begin
+  Watch := TStopwatch.StartNew;
+  while TInterlocked.CompareExchange(FPendingBackground, 0, 0) > 0 do
+  begin
+    if Watch.ElapsedMilliseconds >= ATimeoutMs then
+      Exit(False);
+    Sleep(1);
+  end;
+  Result := True;
 end;
 
 function TEventBus.Publish<T>(const AEvent: T): TPublishResult;
