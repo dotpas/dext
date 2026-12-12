@@ -1,23 +1,31 @@
 # S83: Gateway Lite (YARP-like)
 
-**Status:** Draft  
-**Depends on:** Web pipeline, S32, JWT/OIDC, Hubs (proxy later)  
+**Status:** Implementing (MVP sketch)  
+**Depends on:** Web pipeline, Rate Limiting (FixedWindow), Tracing  
 **Wave:** B (sketch), E (v1)  
 **See also:** [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md)
 
 ## Goal
 
-Thin in-process or standalone Dext process for composing Delphi microservices — not a Kong/APIM clone.
+Thin in-process Dext middleware for composing Delphi microservices — not a Kong/APIM clone.
 
-## Scope
+## Scope (sketch / done)
 
-- Path/host routing to REST and gRPC upstreams
-- JWT validation at the edge + `traceId` propagation
-- Per-route rate limit / resilience (reuse existing middleware)
-- Simple response aggregation (BFF without GraphQL)
-- Declarative config (`gateway.yaml` / Options)
-- Hub/WebSocket proxy (phase 2)
+- Path/host routing to REST upstreams — done (`TGatewayMiddleware`)
+- Pluggable upstream (`IGatewayUpstream`: HTTP + in-memory fake) — done
+- Per-route FixedWindow rate limit — done
+- `X-Trace-Id` propagate-or-create — done
+- Fluent `UseGateway` / `TGatewayBuilder` — done
+
+## Deferred (v1)
+
+- JWT validation at the edge
+- Response aggregation (BFF)
+- Redis-backed per-route limits
+- Declarative `gateway.yaml`
+- Hub/WebSocket proxy
 - Telemetry into Observability Hub
+- gRPC upstream
 
 ## Non-goals
 
@@ -26,5 +34,9 @@ Thin in-process or standalone Dext process for composing Delphi microservices �
 
 ## Acceptance
 
+- [x] Path prefix routes to an injectable upstream with remainder path
+- [x] Unmatched paths fall through to `Next`
+- [x] Per-route permit limit returns HTTP 429
+- [x] Trace header propagated or generated
 - [ ] Two Dext APIs reachable through one gateway with shared JWT
 - [ ] Per-route limits visible in Hub/metrics

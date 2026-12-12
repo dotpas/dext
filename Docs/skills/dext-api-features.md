@@ -117,13 +117,23 @@ App.Builder.UseRateLimiting(
 Exceeded requests return `429 Too Many Requests` with headers:
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
 
-## HybridCache (L1 + L2)
+## Gateway Lite (S83)
 
 ```pascal
-Services.AddHybridCache;
-Services.AddHybridCache(TRedisCacheStore.Create('127.0.0.1', 6379));
-Cache.GetOrCreate('k', function: string begin Result := Load; end, 60);
+App.UseGateway(
+  procedure(var Builder: TGatewayBuilder)
+  begin
+    Builder
+      .Map('orders', '/orders', 'http://orders.local:8081', 100, 60)
+      .Map('catalog', '/catalog', 'http://catalog.local:8082')
+      .TraceHeader('X-Trace-Id');
+  end);
 ```
+
+- Matched path prefix is stripped; remainder is appended to the upstream base URL.
+- Unmatched paths call `Next`.
+- Per-route FixedWindow when `PermitLimit > 0`.
+- Inject `TMemoryGatewayUpstream` via `.Upstream(...)` in tests.
 
 ## Response Caching
 
@@ -189,16 +199,6 @@ public
   [ValidateModel]
   procedure ValidateEndpoint(Ctx: IHttpContext);
 end;
-```
-
-## Deep Health
-
-```pascal
-Services.AddHealthChecks
-  .AddCheck<TProcessHealthCheck>
-  .AddCheck<TCacheHealthCheck>
-  .Build;
-// THealthCheckResult.Degraded('soft failure')
 ```
 
 ## Health Checks
