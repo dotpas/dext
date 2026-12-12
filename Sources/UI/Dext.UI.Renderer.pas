@@ -39,8 +39,9 @@ type
   /// <summary>Which concrete UI backend AddDextUI should register.</summary>
   TDextUiBackend = (
     ubMemory,
-    ubVcl
-    // ubFmx, ubSkia, ubWeb — reserved; require separate packages/defines
+    ubVcl,
+    ubFmx
+    // ubSkia, ubWeb — reserved; require separate packages/defines
   );
 
   /// <summary>Pluggable backend for a <see cref="TUiWidget"/> tree.</summary>
@@ -67,9 +68,9 @@ type
     FDescription: string;
     procedure AppendNode(const ABuilder: TStringBuilder; ANode: TUiWidget; ADepth: Integer);
   public
-    procedure Mount(AHost: TObject; ARoot: TUiWidget);
-    function BackendName: string;
-    function Describe: string;
+    procedure Mount(AHost: TObject; ARoot: TUiWidget); virtual;
+    function BackendName: string; virtual;
+    function Describe: string; virtual;
   end;
 
 implementation

@@ -46,6 +46,7 @@ uses
   Dext.Auth.JWT,
   Dext.Auth.Middleware,
   Dext.DI.Middleware,
+  Dext.Web.ServiceScope,
   Dext.Filters.BuiltIn,
   Dext.Filters,
   Dext.HealthChecks,
@@ -202,6 +203,7 @@ type
   // Dext.DI.Middleware
   TServiceScopeMiddleware = Dext.DI.Middleware.TServiceScopeMiddleware;
   TApplicationBuilderScopeExtensions = Dext.DI.Middleware.TApplicationBuilderScopeExtensions;
+  THttpContextServiceScope = Dext.Web.ServiceScope.THttpContextServiceScope;
 
   // Dext.Filters
   TActionDescriptor = Dext.Filters.TActionDescriptor;
