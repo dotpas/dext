@@ -17,6 +17,7 @@ uses
   Dext.Testing,
   Dext.Testing.Attributes,
   Dext.DI.Interfaces,
+  Dext.DI.Attributes,
   Dext.DI.Core;
 
 type
@@ -33,6 +34,14 @@ type
     function Name: string;
   end;
 
+  TKeyedConsumer = class
+  private
+    FProbe: IKeyedProbe;
+  public
+    constructor Create([FromKeyedServices('primary')] const AProbe: IKeyedProbe);
+    property Probe: IKeyedProbe read FProbe;
+  end;
+
   [TestFixture('Keyed DI')]
   TDextKeyedDiTests = class
   public
@@ -42,6 +51,10 @@ type
     procedure UnkeyedDoesNotSeeKeyedRegistration;
     [Test]
     procedure EmptyKeyRaisesOnRegister;
+    [Test]
+    procedure KeyedScoped_SharesWithinScope_IsolatesAcrossScopes;
+    [Test]
+    procedure FromKeyedServices_InjectsConstructorParam;
   end;
 
 implementation
@@ -57,6 +70,14 @@ end;
 function TKeyedProbe.Name: string;
 begin
   Result := FName;
+end;
+
+{ TKeyedConsumer }
+
+constructor TKeyedConsumer.Create(const AProbe: IKeyedProbe);
+begin
+  inherited Create;
+  FProbe := AProbe;
 end;
 
 { TDextKeyedDiTests }
@@ -122,6 +143,54 @@ begin
       Raised := True;
   end;
   Dext.Assertions.Should(Raised).BeTrue;
+end;
+
+procedure TDextKeyedDiTests.KeyedScoped_SharesWithinScope_IsolatesAcrossScopes;
+var
+  Services: TDextServices;
+  Root: IServiceProvider;
+  ScopeA, ScopeB: IServiceScope;
+  A1, A2, B1: IKeyedProbe;
+begin
+  Services := TDextServices.New;
+  Services.Collection.AddKeyedScoped(
+    TServiceType.FromInterface(TypeInfo(IKeyedProbe)), 'tenant', nil,
+    function(P: IServiceProvider): TObject
+    begin
+      Result := TKeyedProbe.Create('tenant');
+    end);
+  Root := Services.BuildServiceProvider;
+  ScopeA := Root.CreateScope;
+  ScopeB := Root.CreateScope;
+  A1 := TDextServices.GetRequiredKeyedService<IKeyedProbe>(ScopeA.ServiceProvider, 'tenant');
+  A2 := TDextServices.GetRequiredKeyedService<IKeyedProbe>(ScopeA.ServiceProvider, 'tenant');
+  B1 := TDextServices.GetRequiredKeyedService<IKeyedProbe>(ScopeB.ServiceProvider, 'tenant');
+  Dext.Assertions.Should(A1.Name).Be('tenant');
+  Dext.Assertions.Should(NativeInt(Pointer(A1)) = NativeInt(Pointer(A2))).BeTrue;
+  Dext.Assertions.Should(NativeInt(Pointer(A1)) = NativeInt(Pointer(B1))).BeFalse;
+end;
+
+procedure TDextKeyedDiTests.FromKeyedServices_InjectsConstructorParam;
+var
+  Services: TDextServices;
+  Provider: IServiceProvider;
+  Consumer: TKeyedConsumer;
+begin
+  Services := TDextServices.New;
+  Services.Collection.AddKeyedSingleton(
+    TServiceType.FromInterface(TypeInfo(IKeyedProbe)), 'primary', nil,
+    function(P: IServiceProvider): TObject
+    begin
+      Result := TKeyedProbe.Create('primary');
+    end);
+  Services.Collection.AddTransient(TServiceType.FromClass(TKeyedConsumer), TKeyedConsumer, nil);
+  Provider := Services.BuildServiceProvider;
+  Consumer := TKeyedConsumer(Provider.GetRequiredService(TServiceType.FromClass(TKeyedConsumer)));
+  try
+    Dext.Assertions.Should(Consumer.Probe.Name).Be('primary');
+  finally
+    Consumer.Free;
+  end;
 end;
 
 end.

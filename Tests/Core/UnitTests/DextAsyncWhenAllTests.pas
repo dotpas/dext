@@ -30,6 +30,10 @@ type
     procedure WhenAny_CompletesOnFirstFinisher;
     [Test]
     procedure WhenAll_EmptyCompletesImmediately;
+    [Test]
+    procedure WhenAllT_AggregatesResults;
+    [Test]
+    procedure WhenAllT_EmptyReturnsEmptyArray;
   end;
 
 implementation
@@ -101,6 +105,27 @@ var
 begin
   All := TAsyncTask.WhenAll([]);
   Dext.Assertions.Should(TAsyncTask.WaitPumping(All, 2000)).BeTrue;
+end;
+
+procedure TDextAsyncWhenAllTests.WhenAllT_AggregatesResults;
+var
+  Values: TArray<Integer>;
+begin
+  Values := TAsyncTask.WhenAll<Integer>([
+    function: Integer begin Result := 10; end,
+    function: Integer begin Result := 20; end,
+    function: Integer begin Result := 30; end
+  ]).Await;
+  Dext.Assertions.Should(Length(Values)).Be(3);
+  Dext.Assertions.Should(Values[0] + Values[1] + Values[2]).Be(60);
+end;
+
+procedure TDextAsyncWhenAllTests.WhenAllT_EmptyReturnsEmptyArray;
+var
+  Values: TArray<Integer>;
+begin
+  Values := TAsyncTask.WhenAll<Integer>([]).Await;
+  Dext.Assertions.Should(Length(Values)).Be(0);
 end;
 
 end.

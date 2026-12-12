@@ -54,7 +54,7 @@ Veja a **[Matriz de Compatibilidade Delphi](Delphi_Compatibility_Matrix.md)** pa
 - **Property Handlers** — `TPropertyHandler` para acesso otimizado a propriedades com cache de getter/setter.
 
 ### 1.2 Dependency Injection (`Dext.DI.Core`, `Dext.DI.Interfaces`, `Dext.DI.Attributes`)
-- **TDextServices** — Fachada fluente para registro de serviços. Métodos: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`, `AddKeyedSingleton` / `AddKeyedTransient` / `GetRequiredKeyedService` (S89).
+- **TDextServices** — Fachada fluente para registro de serviços. Métodos: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`, `AddKeyedSingleton` / `AddKeyedScoped` / `AddKeyedTransient` / `GetRequiredKeyedService` (S89); construtor `[FromKeyedServices]`.
 - **Mapeamento Interface/Implementação** — Desacoplamento total entre definições e lógica concreta.
 - **TDextServiceCollection** — Repositório interno de `TServiceDescriptor` com busca reversa (LIFO) para permitir override de registros.
 - **TDextServiceProvider** — Container IoC com armazenamento híbrido em quatro dicionários: `FSingletons` e `FScopedInstances` (classes, liberadas por `Free` pelo provider) e `FSingletonInterfaces` e `FScopedInterfaces` (interfaces, liberadas por contagem de referência). Transient de classe não é guardado: quem resolve libera (muda com a spec S78, decisão D2).
@@ -145,7 +145,7 @@ Veja a **[Matriz de Compatibilidade Delphi](Delphi_Compatibility_Matrix.md)** pa
 - **IDeferred / TDeferredAction** (`Dext.Core.Memory`) — Padrão Defer (inspirado em Go). Ação executada automaticamente no destructor quando a interface sai de escopo. Útil para cleanup de recursos temporários.
 
 ### 1.10 Threading & Async (`Dext.Threading.*`)
-- **TAsyncTask** — Implementação fluente de Async/Await para operações assíncronas. `WhenAll` / `WhenAny` (S88) compõem conjuntos de `ITask` (conjunto vazio completa imediatamente).
+- **TAsyncTask** — Implementação fluente de Async/Await para operações assíncronas. `WhenAll` / `WhenAny` (S88) compõem conjuntos de `ITask` (conjunto vazio completa imediatamente); `WhenAll<T>` agrega resultados paralelos de `TFunc<T>` em `TArray<T>`.
 - **Escalonador Work-Stealing** — Distribuição eficiente de tarefas entre os núcleos da CPU para máxima performance paralela.
 - **ICancellationToken** — Cancelamento cooperativo com `WaitForCancellation(timeout)` e `IsCancellationRequested`. Integrado com Event Bus Lifecycle e Background Services.
 - **Windows Processor Groups** — Suporte nativo para máquinas Windows com >64 cores lógicos. Detecta automaticamente múltiplos grupos de processadores e vincula threads de worker usando `SetThreadGroupAffinity` para otimização e balanceamento.
@@ -476,7 +476,7 @@ O framework inclui suporte nativo à especificação **HTTP/2 (RFC 9113)** e ao 
 
 ### 4.5 Migrations System
 - Evolução Code-First automatizada com snapshots cronológicos do modelo de dados.
-- **Foreign Keys compostas (S90)** — `TTableBuilder.ForeignKey` / `TSchemaBuilder.AddForeignKey` aceitam arrays de colunas; o codegen emite a sobrecarga com arrays; o SQL do dialeto lista todas as colunas locais e referenciadas.
+- **Foreign Keys compostas (S90)** — `TTableBuilder.ForeignKey` / `TSchemaBuilder.AddForeignKey` aceitam arrays de colunas; fluent `.OnDelete` / `.OnUpdate` na última FK; o codegen emite a sobrecarga com arrays e as cláusulas de cascade; o SQL do dialeto lista todas as colunas locais e referenciadas.
 
 ### 4.6 Dialect Support (Poliglota)
 - PostgreSQL, SQL Server, MySQL, SQLite, Oracle, Firebird, InterBase.

@@ -338,7 +338,8 @@ Builder.RenameColumn('t', 'old', 'new');
 Builder.CreateIndex('t', 'ix_t_email', ['Email'], True);   // True = unique
 Builder.DropIndex('t', 'ix_t_email');
 Builder.AddForeignKey('t', 'fk_t_u', 'UserId', 'users', 'Id');
-Builder.AddForeignKey('t', 'fk_comp', ['TenantId', 'OrderId'], 'orders', ['TenantId', 'Id']); // S90 composite
+Builder.AddForeignKey('t', 'fk_comp', ['TenantId', 'OrderId'], 'orders', ['TenantId', 'Id'])
+  .OnDelete('CASCADE').OnUpdate('CASCADE'); // S90 composite + referential actions
 Builder.DropForeignKey('t', 'fk_t_u');
 Builder.Seed('t', ['Id', 'Name'], [[1, 'Ana'], [2, 'Bia']]);       // one INSERT per row
 Builder.DeleteData('t', ['Id', 'Name'], [[1, 'Ana'], [2, 'Bia']]); // inverse of Seed
@@ -350,7 +351,7 @@ T.Column('Name', 'VARCHAR', 100).NotNull;
 T.Column('Active', 'BOOLEAN').Default('1');
 T.PrimaryKey(['A', 'B']);
 T.ForeignKey('fk_name', 'UserId', 'users', 'Id');      // emitted after the CREATE TABLE
-T.ForeignKey('fk_comp', ['A', 'B'], 'parent', ['A', 'Id']); // S90 composite FK
+T.ForeignKey('fk_comp', ['A', 'B'], 'parent', ['A', 'Id']).OnDelete('CASCADE'); // S90 composite FK
 ```
 
 ### Running them

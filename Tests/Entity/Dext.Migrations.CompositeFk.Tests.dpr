@@ -26,6 +26,12 @@ type
     procedure Dialect_EmitsCompositeSql;
     [Test]
     procedure Builder_RejectsMismatchedColumnCounts;
+    [Test]
+    procedure Builder_FluentOnDeleteOnUpdate;
+    [Test]
+    procedure Dialect_EmitsOnDeleteOnUpdate;
+    [Test]
+    procedure Generator_EmitsOnDeleteOnUpdate;
   end;
 
 { TCompositeFkTests }
@@ -103,6 +109,67 @@ begin
   finally
     Builder.Free;
   end;
+end;
+
+procedure TCompositeFkTests.Builder_FluentOnDeleteOnUpdate;
+var
+  Builder: TSchemaBuilder;
+  Fk: TAddForeignKeyOperation;
+begin
+  Builder := TSchemaBuilder.Create;
+  try
+    Builder.AddForeignKey('OrderLines', 'FK_Lines_Orders',
+      ['TenantId', 'OrderId'], 'Orders', ['TenantId', 'Id'])
+      .OnDelete('CASCADE')
+      .OnUpdate('CASCADE');
+    Fk := TAddForeignKeyOperation(Builder.Operations[0]);
+    Dext.Assertions.Should(Fk.OnDelete).Be('CASCADE');
+    Dext.Assertions.Should(Fk.OnUpdate).Be('CASCADE');
+  finally
+    Builder.Free;
+  end;
+end;
+
+procedure TCompositeFkTests.Dialect_EmitsOnDeleteOnUpdate;
+var
+  Dialect: TSQLiteDialect;
+  Op: TAddForeignKeyOperation;
+  Sql: string;
+begin
+  Dialect := TSQLiteDialect.Create;
+  try
+    Op := TAddForeignKeyOperation.Create('OrderLines', 'FK_Lines_Orders',
+      ['TenantId', 'OrderId'], 'Orders', ['TenantId', 'Id']);
+    try
+      Op.OnDelete := 'CASCADE';
+      Op.OnUpdate := 'CASCADE';
+      Sql := Dialect.GenerateMigration(Op);
+      Dext.Assertions.Should(Sql.Contains('ON DELETE CASCADE')).BeTrue;
+      Dext.Assertions.Should(Sql.Contains('ON UPDATE CASCADE')).BeTrue;
+    finally
+      Op.Free;
+    end;
+  finally
+    Dialect.Free;
+  end;
+end;
+
+procedure TCompositeFkTests.Generator_EmitsOnDeleteOnUpdate;
+var
+  Ops: IList<TMigrationOperation>;
+  Op: TAddForeignKeyOperation;
+  Code: string;
+begin
+  Ops := TCollections.CreateList<TMigrationOperation>(True);
+  Op := TAddForeignKeyOperation.Create('OrderLines', 'FK_Lines_Orders',
+    ['TenantId', 'OrderId'], 'Orders', ['TenantId', 'Id']);
+  Op.OnDelete := 'CASCADE';
+  Op.OnUpdate := 'SET NULL';
+  Ops.Add(Op);
+  Code := TMigrationGenerator.GenerateUnit('Migrations.CompositeFk',
+    'TMigration_CompositeFk', Ops);
+  Dext.Assertions.Should(Code.Contains('.OnDelete(''CASCADE'')')).BeTrue;
+  Dext.Assertions.Should(Code.Contains('.OnUpdate(''SET NULL'')')).BeTrue;
 end;
 
 begin

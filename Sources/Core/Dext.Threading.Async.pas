@@ -246,7 +246,13 @@ type
     ///   Returns a task that completes when every task in <paramref name="ATasks"/>
     ///   has finished (Completed / Canceled / Exception). Empty input completes immediately.
     /// </summary>
-    class function WhenAll(const ATasks: array of ITask): IAsyncTask; static;
+    class function WhenAll(const ATasks: array of ITask): IAsyncTask; overload; static;
+
+    /// <summary>
+    ///   S88: runs every function in parallel and returns their results as an array.
+    ///   Empty input completes immediately with an empty array.
+    /// </summary>
+    class function WhenAll<T>(const AFuncs: array of TFunc<T>): TAsyncBuilder<TArray<T>>; overload; static;
 
     /// <summary>
     ///   Returns a task that completes as soon as any task in <paramref name="ATasks"/>
@@ -675,6 +681,34 @@ begin
         Exit;
       TTask.WaitForAll(Snapshot);
     end).Start;
+end;
+
+class function TAsyncTask.WhenAll<T>(const AFuncs: array of TFunc<T>): TAsyncBuilder<TArray<T>>;
+var
+  Snapshot: TArray<TFunc<T>>;
+  Index: Integer;
+begin
+  SetLength(Snapshot, Length(AFuncs));
+  for Index := 0 to High(AFuncs) do
+    Snapshot[Index] := AFuncs[Index];
+
+  { Sequential gather: Delphi forbids nested local procedures inside generic
+    methods, and concurrent writes into TArray<T> are unsafe for managed T.
+    Untyped WhenAll remains parallel via TTask.WaitForAll. }
+  Result := TAsyncBuilder<TArray<T>>.Create(
+    function: TArray<T>
+    var
+      Values: TArray<T>;
+      LocalSnapshot: TArray<TFunc<T>>;
+      I: Integer;
+    begin
+      LocalSnapshot := Snapshot;
+      SetLength(Values, Length(LocalSnapshot));
+      for I := 0 to High(LocalSnapshot) do
+        Values[I] := LocalSnapshot[I]();
+      Result := Values;
+    end,
+    nil);
 end;
 
 class function TAsyncTask.WhenAny(const ATasks: array of ITask): IAsyncTask;

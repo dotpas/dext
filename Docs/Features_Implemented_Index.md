@@ -54,7 +54,7 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **Property Handlers** — `TPropertyHandler` for optimized property access with getter/setter caching.
 
 ### 1.2 Dependency Injection (`Dext.DI.Core`, `Dext.DI.Interfaces`, `Dext.DI.Attributes`)
-- **TDextServices** — Fluent facade for service registration. Methods: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`, `AddKeyedSingleton` / `AddKeyedTransient` / `GetRequiredKeyedService` (S89).
+- **TDextServices** — Fluent facade for service registration. Methods: `AddSingleton<T>`, `AddTransient<T>`, `AddScoped<T>`, `AddSingletonInstance<T>`, `AddSingletonFactory<T>`, `AddKeyedSingleton` / `AddKeyedScoped` / `AddKeyedTransient` / `GetRequiredKeyedService` (S89); constructor `[FromKeyedServices]`.
 - **Interface/Implementation Mapping** — Complete decoupling between definitions and concrete logic.
 - **TDextServiceCollection** — Internal repository of `TServiceDescriptor` with reverse search (LIFO) to allow registration overrides.
 - **TDextServiceProvider** — IoC container with hybrid storage in four dictionaries: `FSingletons` and `FScopedInstances` (classes, released with `Free` by the provider) and `FSingletonInterfaces` and `FScopedInterfaces` (interfaces, released by reference counting). Class-based Transients are not stored: whoever resolves them frees them (changes with spec S78, decision D2).
@@ -145,7 +145,7 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 - **IDeferred / TDeferredAction** (`Dext.Core.Memory`) — Defer pattern (Go-inspired). Action executed automatically in the destructor when the interface goes out of scope. Useful for temporary resource cleanup.
 
 ### 1.10 Threading & Async (`Dext.Threading.*`)
-- **TAsyncTask** — Fluent Async/Await implementation for asynchronous operations. `WhenAll` / `WhenAny` (S88) compose `ITask` sets (empty set completes immediately).
+- **TAsyncTask** — Fluent Async/Await implementation for asynchronous operations. `WhenAll` / `WhenAny` (S88) compose `ITask` sets (empty set completes immediately); `WhenAll<T>` aggregates parallel `TFunc<T>` results into `TArray<T>`.
 - **Work-Stealing Scheduler** — Efficient task distribution across CPU cores for maximum parallel performance.
 - **ICancellationToken** — Cooperative cancellation with `WaitForCancellation(timeout)` and `IsCancellationRequested`. Integrated with Event Bus Lifecycle and Background Services.
 - **Windows Processor Groups** — Native support for Windows machines with >64 logical cores. Automatically detects multiple processor groups and binds worker threads using `SetThreadGroupAffinity` to scale and balance workloads.
@@ -467,7 +467,7 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 
 ### 4.5 Migrations System
 - Automated Code-First evolution with chronological database model snapshots.
-- **Composite Foreign Keys (S90)** — `TTableBuilder.ForeignKey` / `TSchemaBuilder.AddForeignKey` accept column arrays; migration codegen emits the array overload; dialect SQL lists every local and referenced column.
+- **Composite Foreign Keys (S90)** — `TTableBuilder.ForeignKey` / `TSchemaBuilder.AddForeignKey` accept column arrays; fluent `.OnDelete` / `.OnUpdate` on the last FK; migration codegen emits the array overload plus cascade clauses; dialect SQL lists every local and referenced column.
 
 ### 4.6 Dialect Support (Polyglot)
 - PostgreSQL, SQL Server, MySQL, SQLite, Oracle, Firebird, InterBase.
