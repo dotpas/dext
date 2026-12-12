@@ -64,7 +64,11 @@ type
     [Test]
     procedure ContentLengthRepeatedWithSameValue_IsOk;
     [Test]
-    procedure TransferEncoding_IsNotImplemented;
+    procedure TransferEncoding_Chunked_IsOk;
+    [Test]
+    procedure TransferEncoding_Gzip_IsNotImplemented;
+    [Test]
+    procedure ChunkedDecode_SimpleBody;
     [Test]
     procedure TransferEncodingWithContentLength_IsBadRequest;
     [Test]
@@ -119,7 +123,7 @@ type
     [Test]
     procedure BadContentLength_Gets400AndClose;
     [Test]
-    procedure ChunkedBody_Gets501AndClose;
+    procedure ChunkedBody_IsDecoded;
     [Test]
     procedure LargeResponse_WithConnectionClose_ArrivesWhole;
     [Test]
@@ -220,10 +224,37 @@ begin
     .Be(Ord(hprOk));
 end;
 
-procedure TDextIocpParserTests.TransferEncoding_IsNotImplemented;
+procedure TDextIocpParserTests.TransferEncoding_Chunked_IsOk;
+var
+  Info: TDextHttpRequestInfo;
+  Len: Int64;
 begin
-  Should(Ord(Parse('POST / HTTP/1.1' + CRLF + 'Transfer-Encoding: chunked' + CRLF + CRLF)))
+  Should(Ord(Parse('POST / HTTP/1.1' + CRLF + 'Transfer-Encoding: chunked' + CRLF + CRLF,
+    Info, Len))).Be(Ord(hprOk));
+  Should(Info.Chunked).BeTrue;
+  Should(Len).Be(-1);
+end;
+
+procedure TDextIocpParserTests.TransferEncoding_Gzip_IsNotImplemented;
+begin
+  Should(Ord(Parse('POST / HTTP/1.1' + CRLF + 'Transfer-Encoding: gzip' + CRLF + CRLF)))
     .Be(Ord(hprNotImplemented));
+end;
+
+procedure TDextIocpParserTests.ChunkedDecode_SimpleBody;
+var
+  Raw: TBytes;
+  Decoded: TBytes;
+  FramingEnd: Integer;
+  Text: string;
+begin
+  Text := '3' + CRLF + 'abc' + CRLF + '2' + CRLF + 'de' + CRLF + '0' + CRLF + CRLF;
+  Raw := TEncoding.ASCII.GetBytes(Text);
+  Should(Ord(TDextHttpChunked.TryDecode(Raw, 0, Length(Raw), Decoded, FramingEnd)))
+    .Be(Ord(hcrOk));
+  Should(Length(Decoded)).Be(5);
+  Should(TEncoding.ASCII.GetString(Decoded)).Be('abcde');
+  Should(FramingEnd).Be(Length(Raw));
 end;
 
 procedure TDextIocpParserTests.TransferEncodingWithContentLength_IsBadRequest;
@@ -570,17 +601,16 @@ begin
   end;
 end;
 
-procedure TDextIocpEngineTests.ChunkedBody_Gets501AndClose;
+procedure TDextIocpEngineTests.ChunkedBody_IsDecoded;
 var
   S: TSocket;
 begin
   S := Connect;
   try
-    // Before: the chunked body was taken as the next request on the connection.
+    // Chunked TE is decoded; handler sees entity length 3.
     SendText(S, 'POST / HTTP/1.1' + CRLF + 'Host: x' + CRLF + 'Transfer-Encoding: chunked' + CRLF + CRLF +
       '3' + CRLF + 'abc' + CRLF + '0' + CRLF + CRLF);
-    Should(ReadResponse(S)).StartWith('HTTP/1.1 501');
-    Should(PeerClosed(S)).BeTrue;
+    Should(ReadResponse(S)).StartWith('HTTP/1.1 200').&And.EndWith('POST 3');
   finally
     closesocket(S);
   end;

@@ -264,6 +264,7 @@ type
     FClosed: Boolean;
     FClosing: Boolean;       // FIN sent after the last response: the rest is discarded
     FContinueSent: Boolean;  // 100 Continue already sent for the current request
+    FDecodedBody: TBytes;    // chunked TE decoded entity (owned by session)
     procedure SendRaw(const AText: string);
     procedure Reject(AResult: TDextHttpParseResult; AStatus: Integer = 0);
     procedure BeginClose;
@@ -1425,26 +1426,59 @@ begin
               Break;
             end;
 
-            if (ContentLength > 0) and ((Session.FAccumLen - BodyOffset) < ContentLength) then
+            if Info.Chunked then
             begin
-              // Need more data for the body; a client that asked for it waits
-              // for 100 Continue before sending it (RFC 9110 10.1.1).
-              if Info.ExpectContinue and not Session.FContinueSent then
-              begin
-                Session.SendRaw('HTTP/1.1 100 Continue'#13#10#13#10);
-                Session.FContinueSent := True;
+              case TDextHttpChunked.TryDecode(Session.Accum, BodyOffset, Session.FAccumLen,
+                Session.FDecodedBody, ConsumeLen) of
+                hcrIncomplete:
+                  begin
+                    if Info.ExpectContinue and not Session.FContinueSent then
+                    begin
+                      Session.SendRaw('HTTP/1.1 100 Continue'#13#10#13#10);
+                      Session.FContinueSent := True;
+                    end;
+                    Break;
+                  end;
+                hcrBadRequest:
+                  begin
+                    Session.Reject(hprBadRequest);
+                    Break;
+                  end;
               end;
-              Break;
+              Session.FContinueSent := False;
+              ContentLength := Length(Session.FDecodedBody);
+              if (MaxBody > 0) and (ContentLength > MaxBody) then
+              begin
+                Session.Reject(hprOk, 413);
+                Break;
+              end;
+              BodyOffset := 0;
+              ReqBodyLen := ContentLength;
+            end
+            else
+            begin
+              if (ContentLength > 0) and ((Session.FAccumLen - BodyOffset) < ContentLength) then
+              begin
+                // Need more data for the body; a client that asked for it waits
+                // for 100 Continue before sending it (RFC 9110 10.1.1).
+                if Info.ExpectContinue and not Session.FContinueSent then
+                begin
+                  Session.SendRaw('HTTP/1.1 100 Continue'#13#10#13#10);
+                  Session.FContinueSent := True;
+                end;
+                Break;
+              end;
+              Session.FContinueSent := False;
+              ReqBodyLen := Session.FAccumLen - BodyOffset;
+              if (ContentLength >= 0) and (ReqBodyLen > ContentLength) then
+                ReqBodyLen := ContentLength;
+              ConsumeLen := 0; // filled below for non-chunked
             end;
-            Session.FContinueSent := False;
+
             // Close after this response: asked by the client, HTTP/1.0 without
             // keep-alive, or keep-alive turned off in the options.
             CloseAfter := Info.ConnectionClose or (Info.Http10 and not Info.ConnectionKeepAlive) or
               not FEngine.FOptions.KeepAlive;
-
-            ReqBodyLen := Session.FAccumLen - BodyOffset;
-            if (ContentLength >= 0) and (ReqBodyLen > ContentLength) then
-              ReqBodyLen := ContentLength;
 
             TInterlocked.Increment(FEngine.FTotalRequests);
 
@@ -1453,16 +1487,25 @@ begin
             if (Session.FReqObj <> nil) and (Session.FReqObj.RefCount = 1) then
             begin
               // Only the session holds it: the previous request is over.
-              Session.FReqObj.Init(Method, Path, Query, HeaderSegments,
-                Session.Accum, BodyOffset, ReqBodyLen, ContentLength);
+              if Info.Chunked then
+                Session.FReqObj.Init(Method, Path, Query, HeaderSegments,
+                  Session.FDecodedBody, 0, ReqBodyLen, ContentLength)
+              else
+                Session.FReqObj.Init(Method, Path, Query, HeaderSegments,
+                  Session.Accum, BodyOffset, ReqBodyLen, ContentLength);
               RawRequest := Session.FReqIntf;
             end
             else
             begin
-              ReqObj := TDextIocpRequest.Create(
-                Method, Path, Query, HeaderSegments,
-                Session.Accum, BodyOffset, ReqBodyLen, ContentLength
-              );
+              if Info.Chunked then
+                ReqObj := TDextIocpRequest.Create(
+                  Method, Path, Query, HeaderSegments,
+                  Session.FDecodedBody, 0, ReqBodyLen, ContentLength)
+              else
+                ReqObj := TDextIocpRequest.Create(
+                  Method, Path, Query, HeaderSegments,
+                  Session.Accum, BodyOffset, ReqBodyLen, ContentLength
+                );
               RawRequest := ReqObj;
               Session.FReqObj := ReqObj;
               Session.FReqIntf := RawRequest;
@@ -1500,9 +1543,13 @@ begin
               Break;
             end;
 
-            ConsumeLen := BodyOffset;
-            if ContentLength > 0 then
-              Inc(ConsumeLen, Integer(ContentLength));
+            if not Info.Chunked then
+            begin
+              ConsumeLen := BodyOffset;
+              if ContentLength > 0 then
+                Inc(ConsumeLen, Integer(ContentLength));
+            end;
+            // else ConsumeLen already set to FramingEnd by TryDecode
 
             if ConsumeLen >= Session.FAccumLen then
             begin
