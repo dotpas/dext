@@ -37,7 +37,21 @@ Results := Col.Aggregate(
 Col.CreateIndex('{"sku":1}', 'ix_sku', True); // unique
 ```
 
-`TMemoryMongoStore` implementa `InsertMany`, `Aggregate` (pipeline JSON via `TMongoAggregateRunner`) e `CreateIndex` (incluindo unique). Wire Atlas live / change streams / Vector Search continuam Cesar-gated.
+`TMemoryMongoStore` implementa `InsertMany`, `Aggregate` (pipeline JSON via `TMongoAggregateRunner`) e `CreateIndex` (incluindo unique).
+
+## Change streams (memória)
+
+```pascal
+uses Dext.Mongo.ChangeStreams;
+
+Stream := TMongoChangeStreams.WatchOrRaise(Store, 'demo', 'items');
+Col.InsertOne('{"name":"a"}');
+if Stream.TryNext(Ev) then
+  // Ev.Operation = mcoInsert; Ev.RawJson com operationType/ns/documentKey
+Stream.Close;
+```
+
+`TMemoryMongoStore` implementa `IMongoChangeStreamHub` e publica insert/update/delete. `$changeStream` live no Atlas fica Cesar-gated (DFE-26). Wire / Vector Search são branches separadas.
 
 ## POCOs tipados
 

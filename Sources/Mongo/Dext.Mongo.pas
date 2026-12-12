@@ -22,6 +22,7 @@ uses
   Dext.Mongo.Attributes,
   Dext.Mongo.Client,
   Dext.Mongo.Aggregate,
+  Dext.Mongo.ChangeStreams,
   Dext.Mongo.Memory,
   Dext.Mongo.Extensions;
 
@@ -44,6 +45,12 @@ type
   TMongoClient = Dext.Mongo.Client.TMongoClient;
 
   TMongoAggregateRunner = Dext.Mongo.Aggregate.TMongoAggregateRunner;
+  TMongoChangeOperation = Dext.Mongo.ChangeStreams.TMongoChangeOperation;
+  TMongoChangeEvent = Dext.Mongo.ChangeStreams.TMongoChangeEvent;
+  IMongoChangeStream = Dext.Mongo.ChangeStreams.IMongoChangeStream;
+  IMongoChangeStreamHub = Dext.Mongo.ChangeStreams.IMongoChangeStreamHub;
+  TMongoChangeStreams = Dext.Mongo.ChangeStreams.TMongoChangeStreams;
+  TMemoryChangeStreamHub = Dext.Mongo.ChangeStreams.TMemoryChangeStreamHub;
   TMemoryMongoStore = Dext.Mongo.Memory.TMemoryMongoStore;
   TMongoServiceExtensions = Dext.Mongo.Extensions.TMongoServiceExtensions;
 
