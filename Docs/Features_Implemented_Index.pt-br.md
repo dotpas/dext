@@ -936,7 +936,7 @@ O Dext é validado continuamente por uma infraestrutura de testes massiva para g
 - **Telemetry Bridge** (`Dext.Logging.Telemetry`) — Integração automática com `ILogger`, permitindo visualizar telemetria HTTP e SQL no console ou arquivos de log.
 - **SQL Capture** — Extração e formatação de instruções SQL nativas do ORM para auditoria em tempo real.
 - **HTTP Life-cycle** — Tracing de latência, códigos de status e rotas do framework web.
-- **Stack Trace Extraction** (`Dext.Core.Debug`) — Extração precisa e detalhada do stack trace no momento da exception. Fundamental para debugar um framework altamente integrado onde o fluxo de execução é dinâmico e o mesmo erro pode ter origens completamente diferentes dependendo do contexto.
+- **Stack Trace Extraction** (`Dext.Core.Debug`) — Extração precisa e detalhada do stack trace no momento da exception. Fundamental para debugar um framework altamente integrado onde o fluxo de execução é dinâmico e o mesmo erro pode ter origens completamente diferentes dependendo do contexto. No Windows, os frames são resolvidos pelo `.map`; no Linux64, a pilha é capturada com `backtrace()` e cada frame recebe nome (`Unit.Class.Method (Arquivo.pas:Linha)`) pelo `llvm-symbolizer` ou pelo `addr2line`, que leem a informação de depuração DWARF, ou sai como `módulo + $offset` quando nenhum dos dois está instalado (`DEXT_SYMBOLIZER` escolhe a ferramenta ou a desliga com `off`).
 
 O framework inclui uma suíte de observabilidade premium, de alta performance e assíncrona, para coleta, armazenamento e visualização de logs estruturados, spans distribuídos, métricas do sistema e profiling de chamadas de banco de dados e conexões de rede externas.
 

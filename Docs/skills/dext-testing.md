@@ -354,6 +354,12 @@ RunTests(TTest.Configure.MaxParallelism(4).RegisterFixtures([...]));  // or -par
 - Left out: RTTI objects, RTL default comparers and encodings, Dext metadata caches, everything they point to, and blocks passed to `RegisterExpectedMemoryLeak`. Strings and buffers alone are not reported.
 - A cache filled on first use: `IgnoreMemoryLeaksOf([TMyCache])`, warm it up in `[BeforeAll]` (outside the check), or `[IgnoreMemoryLeaks]` on the test or fixture.
 - `[Setup]` objects must be freed in `[TearDown]`; a field the test fills and nobody frees is reported.
+- Verified on Win32, Win64 and Linux64.
+
+### Stack traces on Linux64
+
+- Captured with `backtrace()` at raise time; named by `llvm-symbolizer` or `addr2line` from DWARF: `[ 3] Unit.TClass.Method (File.pas:28)`. Without a tool: `module + $offset`. `DEXT_SYMBOLIZER=<path>|off`.
+- Build tests with debug info and `$O-`; optimization inlines small routines and drops their frames.
 - Worker threads are not the main thread: no VCL; `TThread.Synchronize`/`Queue` from a test work (the runner serves them). COM is initialized on each worker.
 - Console output comes out one block per fixture; reports (JUnit, JSON, Sonar, TRX) keep the serial order.
 

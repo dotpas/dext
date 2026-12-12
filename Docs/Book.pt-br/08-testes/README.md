@@ -125,7 +125,21 @@ Strings e buffers sozinhos não são apontados: uma string vazada pende de um
 objeto vazado, e o objeto é apontado.
 
 A verificação fica desligada numa execução em paralelo, em que os blocos de um
-teste se misturariam aos dos outros. Verificado em Win32 e Win64.
+teste se misturariam aos dos outros. Verificado em Win32, Win64 e Linux64.
+
+### Stack trace no Linux
+
+No Linux64, a falha mostra os mesmos frames que no Windows,
+`[ 3] Cobranca.TFatura.Liquidar (Cobranca.pas:28)`. A pilha é capturada com
+`backtrace()` quando a exceção é levantada, e o `llvm-symbolizer` ou o `addr2line`
+(binutils) lê a informação de depuração DWARF para dar nome a cada frame.
+Compile o projeto de teste com informação de depuração e sem otimização (Debug,
+`$O-`): um build otimizado incorpora rotinas pequenas a quem as chama, e os
+frames delas somem. Sem nenhuma das duas ferramentas, o frame sai como
+`módulo + $offset`. `DEXT_SYMBOLIZER` indica a ferramenta, ou desliga a
+resolução com `off`. Os nomes de unit vêm dos símbolos desembaralhados, então
+`Dext.Testing.Runner` mantém a grafia, mas `System.SysUtils` aparece como
+`System.Sysutils`.
 
 ### Injeção de dependência nos testes
 

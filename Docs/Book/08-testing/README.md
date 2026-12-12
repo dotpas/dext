@@ -122,7 +122,20 @@ up in `[BeforeAll]`, which runs outside the check, or mark the test or fixture
 reported: a leaked string hangs on a leaked object, and the object is reported.
 
 The check is off in a parallel run, where one test's blocks would mix with the
-others'. Verified on Win32 and Win64.
+others'. Verified on Win32, Win64 and Linux64.
+
+### Stack traces on Linux
+
+On Linux64 the failure shows the same frames as on Windows,
+`[ 3] Billing.TInvoice.Settle (Billing.pas:28)`. The stack is captured with
+`backtrace()` when the exception is raised, and `llvm-symbolizer` or `addr2line`
+(binutils) reads the DWARF debug information to name each frame. Build the test
+project with debug information and without optimization (Debug, `$O-`): an
+optimized build folds small routines into their callers, and their frames
+disappear. Without either tool a frame shows as `module + $offset`.
+`DEXT_SYMBOLIZER` names the tool, or turns symbolization off with `off`. Unit
+names come from the demangled symbols, so `Dext.Testing.Runner` keeps its case
+but `System.SysUtils` shows as `System.Sysutils`.
 
 ### Dependency injection in tests
 
