@@ -1,4 +1,4 @@
-package Dext.Net.Core;
+﻿package Dext.Net.Core;
 
 {$R *.res}
 {$IFDEF IMPLICITBUILDING This IFDEF should not be used by users}
@@ -64,7 +64,17 @@ contains
   Dext.Cloud.Storage.S3 in '..\..\Sources\Cloud\Dext.Cloud.Storage.S3.pas',
   Dext.Cloud.Azure.SharedKey in '..\..\Sources\Cloud\Dext.Cloud.Azure.SharedKey.pas',
   Dext.Cloud.Storage.Azure in '..\..\Sources\Cloud\Dext.Cloud.Storage.Azure.pas',
+  Dext.Cloud.Queue in '..\..\Sources\Cloud\Dext.Cloud.Queue.pas',
+  Dext.Cloud.Queue.Sqs in '..\..\Sources\Cloud\Dext.Cloud.Queue.Sqs.pas',
+  Dext.Cloud.Azure.ServiceBus.Sas in '..\..\Sources\Cloud\Dext.Cloud.Azure.ServiceBus.Sas.pas',
+  Dext.Cloud.Queue.ServiceBus in '..\..\Sources\Cloud\Dext.Cloud.Queue.ServiceBus.pas',
+  Dext.Cloud.Email in '..\..\Sources\Cloud\Dext.Cloud.Email.pas',
+  Dext.Cloud.Email.Ses in '..\..\Sources\Cloud\Dext.Cloud.Email.Ses.pas',
+  Dext.Cloud.Email.SendGrid in '..\..\Sources\Cloud\Dext.Cloud.Email.SendGrid.pas',
+  Dext.Cloud.DocumentDb in '..\..\Sources\Cloud\Dext.Cloud.DocumentDb.pas',
+  Dext.Cloud.DocumentDb.Cosmos in '..\..\Sources\Cloud\Dext.Cloud.DocumentDb.Cosmos.pas',
   Dext.Cloud.Storage.Extensions in '..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas',
+  Dext.Cloud in '..\..\Sources\Cloud\Dext.Cloud.pas',
   Dext.Lambda.Runtime in '..\..\Sources\Lambda\Dext.Lambda.Runtime.pas',
   Dext.Lambda.Events in '..\..\Sources\Lambda\Dext.Lambda.Events.pas',
   Dext.Lambda in '..\..\Sources\Lambda\Dext.Lambda.pas';

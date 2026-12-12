@@ -40,6 +40,7 @@ implementation
 
 uses
   Dext.EF.Design.DocExpert,
+  Dext.Secrets.Design.Expert,
   System.IOUtils,
   System.JSON,
   System.Net.HttpClient,
@@ -506,6 +507,7 @@ begin
     FNotifierIndex := (BorlandIDEServices as IOTAServices).AddNotifier(TDextIDENotifier.Create);
 {$ENDIF}
   RegisterDocExpert;
+  RegisterSecretsExpert;
 {$IFDEF DEXT_ENABLE_SIDECAR_EXPERT}
   TDextSidecarSupervisor.SetupMenus;
   TDextSidecarSupervisor.LogToIDE('Dext Design Time Expert Loaded.');
@@ -626,6 +628,7 @@ finalization
   if FNotifierIndex <> -1 then
     (BorlandIDEServices as IOTAServices).RemoveNotifier(FNotifierIndex);
 {$ENDIF}
+  UnregisterSecretsExpert;
   UnregisterDocExpert;
 {$IFDEF DEXT_ENABLE_SIDECAR_EXPERT}
   TDextSidecarSupervisor.RemoveMenus;

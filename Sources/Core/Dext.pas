@@ -41,6 +41,11 @@ uses
   Dext.Configuration.Interfaces,
   Dext.Configuration.Json,
   Dext.Configuration.UserSecrets,
+  Dext.Configuration.SecretStore,
+  Dext.Secrets,
+  Dext.Secrets.Windows.CredentialManager,
+  Dext.Secrets.Windows.Dpapi,
+  Dext.Secrets.Extensions,
   Dext.Configuration.Yaml,
   Dext.Core.SmartTypes,
   Dext.DI.Attributes,
@@ -147,6 +152,17 @@ type
   // Dext.Configuration.UserSecrets
   TUserSecretsConfigurationProvider = Dext.Configuration.UserSecrets.TUserSecretsConfigurationProvider;
   TUserSecretsConfigurationSource = Dext.Configuration.UserSecrets.TUserSecretsConfigurationSource;
+
+  // Dext.Configuration.SecretStore
+  TSecretStoreConfigurationProvider = Dext.Configuration.SecretStore.TSecretStoreConfigurationProvider;
+  TSecretStoreConfigurationSource = Dext.Configuration.SecretStore.TSecretStoreConfigurationSource;
+
+  // Dext.Secrets
+  EDextSecretStoreException = Dext.Secrets.EDextSecretStoreException;
+  IDextSecretStore = Dext.Secrets.IDextSecretStore;
+  TMemorySecretStore = Dext.Secrets.TMemorySecretStore;
+  TWindowsCredentialSecretStore = Dext.Secrets.Windows.CredentialManager.TWindowsCredentialSecretStore;
+  TDextDpapi = Dext.Secrets.Windows.Dpapi.TDextDpapi;
 
   // Dext.Configuration.Yaml
   TYamlConfigurationBuilder = Dext.Configuration.Yaml.TYamlConfigurationBuilder;

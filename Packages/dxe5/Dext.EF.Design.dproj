@@ -104,6 +104,7 @@
         <DCCReference Include="..\..\Sources\Design\Dext.EF.Design.Scaffolding.Helpers.pas"/>
         <DCCReference Include="..\..\Sources\Design\Dext.EF.Design.Scaffolding.Preview.pas"/>
         <DCCReference Include="..\..\Sources\Design\Dext.EF.Design.DocExpert.pas"/>
+        <DCCReference Include="..\..\Sources\Design\Dext.Secrets.Design.Expert.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>

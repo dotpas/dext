@@ -149,6 +149,7 @@ uses
   Dext.Configuration.CommandLine,
   Dext.Configuration.Json,
   Dext.Configuration.UserSecrets,
+  Dext.Configuration.SecretStore,
   Dext.Configuration.Yaml,
   Dext.Configuration.EnvironmentVariables,
   Dext.HealthChecks,
@@ -196,12 +197,18 @@ begin
     ConfigBuilder.Add(TYamlConfigurationSource.Create('appsettings.' + Env + '.yml', True, True));
   end;
 
-  // 3. User Secrets (Active only in Development environment)
+  // 3. User Secrets + Secret Store (Active only in Development environment)
+  // CredMan (3b) is registered after JSON User Secrets so it wins on key collisions.
   if SameText(Env, 'Development') then
   begin
     SecretsId := GetEnvironmentVariable('DEXT_USERSECRETS_ID');
     if SecretsId <> '' then
+    begin
       ConfigBuilder.Add(TUserSecretsConfigurationSource.Create(SecretsId, True));
+      {$IFDEF MSWINDOWS}
+      ConfigBuilder.Add(TSecretStoreConfigurationSource.Create(SecretsId, True, False));
+      {$ENDIF}
+    end;
   end;
 
   // 4. Environment Variables

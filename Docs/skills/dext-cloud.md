@@ -38,7 +38,7 @@ Url := Storage.GetPresignedUrl(Bucket, Key, ExpiryMinutes);
 
 - Async API is `TAsyncBuilder<T>` — call `.Await` or `.Start`, not raw `ITask`.
 - Path-style for MinIO/Spaces; virtual-hosted for AWS (`ForAws`).
-- Credentials never in source — Options / UserSecrets / env.
+- Credentials never in source — Options / `IDextSecretStore` (CredMan) / UserSecrets / env. See skill `dext-secrets`.
 - Multipart: seekable uploads ≥ `MultipartThresholdBytes` (default 8 MiB) use Create/UploadPart/Complete (S3) or Put Block / Put Block List (Azure).
 - Azure Blob: `Services.UseAzureBlob(Account, Key)` or `AddAzureBlobStorage` / `ForAzurite`.
 - SQS: `Services.UseSqs(AccessKey, SecretKey, Region)` → `IDextQueueProvider`.

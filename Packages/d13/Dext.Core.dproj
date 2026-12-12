@@ -117,6 +117,11 @@
         <DCCReference Include="..\..\Sources\Core\Dext.Configuration.Interfaces.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Configuration.Json.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Configuration.UserSecrets.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Configuration.SecretStore.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Secrets.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Secrets.Windows.CredentialManager.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Secrets.Windows.Dpapi.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Secrets.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.DI.Comparers.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.DI.Core.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.DI.Interfaces.pas"/>
