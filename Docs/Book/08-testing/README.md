@@ -132,7 +132,10 @@ On Linux64 the failure shows the same frames as on Windows,
 (binutils) reads the DWARF debug information to name each frame. Build the test
 project with debug information and without optimization (Debug, `$O-`): an
 optimized build folds small routines into their callers, and their frames
-disappear. Without either tool a frame shows as `module + $offset`.
+disappear; `Dext.Testing` emits a compile-time hint on Linux when `$O+` is on.
+`Scripts/linux/Build-LinuxTests.ps1` builds a test project for Linux64 without
+PAServer and can run it in Docker or WSL (see `Scripts/linux/README.md`).
+Without either tool a frame shows as `module + $offset`.
 `DEXT_SYMBOLIZER` names the tool, or turns symbolization off with `off`. Unit
 names come from the demangled symbols, so `Dext.Testing.Runner` keeps its case
 but `System.SysUtils` shows as `System.Sysutils`.

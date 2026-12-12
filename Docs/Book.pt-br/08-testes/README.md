@@ -135,7 +135,10 @@ No Linux64, a falha mostra os mesmos frames que no Windows,
 (binutils) lê a informação de depuração DWARF para dar nome a cada frame.
 Compile o projeto de teste com informação de depuração e sem otimização (Debug,
 `$O-`): um build otimizado incorpora rotinas pequenas a quem as chama, e os
-frames delas somem. Sem nenhuma das duas ferramentas, o frame sai como
+frames delas somem; no Linux, o `Dext.Testing` emite um hint de compilação quando
+o `$O+` está ligado. `Scripts/linux/Build-LinuxTests.ps1` compila um projeto de
+teste para Linux64 sem PAServer e pode executá-lo no Docker ou no WSL (veja
+`Scripts/linux/README.md`). Sem nenhuma das duas ferramentas, o frame sai como
 `módulo + $offset`. `DEXT_SYMBOLIZER` indica a ferramenta, ou desliga a
 resolução com `off`. Os nomes de unit vêm dos símbolos desembaralhados, então
 `Dext.Testing.Runner` mantém a grafia, mas `System.SysUtils` aparece como

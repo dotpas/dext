@@ -359,7 +359,8 @@ RunTests(TTest.Configure.MaxParallelism(4).RegisterFixtures([...]));  // or -par
 ### Stack traces on Linux64
 
 - Captured with `backtrace()` at raise time; named by `llvm-symbolizer` or `addr2line` from DWARF: `[ 3] Unit.TClass.Method (File.pas:28)`. Without a tool: `module + $offset`. `DEXT_SYMBOLIZER=<path>|off`.
-- Build tests with debug info and `$O-`; optimization inlines small routines and drops their frames.
+- Build tests with debug info and `$O-`; optimization inlines small routines and drops their frames. `Dext.Testing` emits a compile-time hint on Linux when `$O+`.
+- Build/run without PAServer: `Scripts/linux/Build-LinuxTests.ps1 -Project X.dpr -Sysroot <tar.gz|folder|docker> [-Run docker|wsl]`; the sysroot comes from `Scripts/linux/make-linux-sysroot.sh` run on any Linux.
 - Worker threads are not the main thread: no VCL; `TThread.Synchronize`/`Queue` from a test work (the runner serves them). COM is initialized on each worker.
 - Console output comes out one block per fixture; reports (JUnit, JSON, Sonar, TRX) keep the serial order.
 
