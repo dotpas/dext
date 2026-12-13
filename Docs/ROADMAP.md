@@ -83,50 +83,37 @@ Status | Task | Spec | Description
 
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
-### Landed this Evolution track
-- [x] **Dext.Lambda MVP**: [S80](Specs/S80-Dext-Lambda.md) loop Runtime API `provided.al2023` + adapter Function URL / HTTP API (CLI/RIE ainda abertos).
-- [x] **Dext.Lambda MVP**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` Runtime API loop + Function URL / HTTP API adapter (CLI/RIE still open).
-- [x] **Cloud Object Storage (S53)**: [S53](Specs/S53-Storage-ObjectStorage.md) S3/Azure + SQS/Service Bus + SES/SendGrid + Cosmos (`UseS3`/`UseAzureBlob`/`UseSqs`/`UseServiceBus`/`UseSes`/`UseSendGrid`/`UseCosmosDb`) — container tests / Mongo (S81) still open.
-- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) API de documentos + URI Atlas + CRUD/Find em memória (wire/Atlas live ainda aberto).
-- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) Document API + Atlas URI + in-memory CRUD/Find (wire/Atlas live still open).
-- [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + memory fallback + local `spSqliteFts5` (other dialects deferred).
-- [x] **Outbox Transacional & Idempotência (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Outbox na mesma TX + relay + Idempotency-Key HTTP (inbox/métricas de lag ainda abertos).
-- [x] **Transactional Outbox & Idempotency (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Same-TX outbox + relay + HTTP Idempotency-Key (inbox/lag metrics still open).
-- [x] **AddDextAI (local MVP)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `ChatStream` + SSE `MapAIChatStream` + `dext new ai-agent` (Hubs/MCP-bridge/RAG deferred).
-- [x] **OData no DataAPI (extras locais)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/`contains`/`startswith`/`endswith`; CSDL/batch adiados.
-- [x] **OData on DataAPI (local extras)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/`contains`/`startswith`/`endswith`; CSDL/batch deferred.
-- [x] **Gateway Lite (local extras)**: [S83](Specs/S83-Gateway-Lite.md) Path/host proxy + edge JWT + FixedWindow + trace (Redis/yaml/Hubs deferred).
-- [x] **HybridCache & Health profundo (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + probes Degraded/processo/cache.
-- [x] **HybridCache & Deep Health (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + Degraded/process/cache probes.
-- [x] **Async Parallel For**: [S94](Specs/S94-Async-Parallel-For.md) fluent `For(From, To).Process`.
-- [x] **Async Progress**: [S93](Specs/S93-Async-Progress.md) `IDextProgress<T>` e `RunWithProgress`.
-- [x] **Async Progress**: [S93](Specs/S93-Async-Progress.md) `IDextProgress<T>` and `RunWithProgress`.
-- [x] **Async Timeout**: [S92](Specs/S92-Async-Timeout.md) fluent `.Timeout(Ms)` raising `EAsyncTimeoutException`.
-- [x] **Async Retry**: [S91](Specs/S91-Async-Retry.md) fluent `.Retry(Count, DelayMs)` on `TAsyncBuilder` (cancellation never retried).
-- [x] **Async WhenAll / WhenAny**: [S88](Specs/S88-Async-WhenAll-WhenAny.md) fork/join over `ITask` (typed aggregation deferred).
-- [x] **Migrations Composite FK**: [S90](Specs/S90-Migrations-Composite-FK.md) multi-column `ForeignKey` / `AddForeignKey` + codegen.
-- [x] **Keyed DI (MVP)**: [S89](Specs/S89-Keyed-DI.md) `AddKeyedSingleton` / `GetRequiredKeyedService` (keyed scoped + attributes deferred).
-- [x] **FastItoa (scalar MVP)**: [S29](Specs/S29-Simd-Fast-Itoa.md) Base-100 zero-alloc writers + `TByteSpan` / ValueConverters (AVX2/NEON unrolled batch + UTF-8 fill gate; digit-packing SIMD deferred).
+### Landed this Evolution track (local/unit MVP; live cloud Cesar-gated)
+- [x] **Dext.Lambda MVP**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` + Function URL/HTTP/SQS/EventBridge adapters + CLI (`dext new lambda`); live AWS role deploy gated.
+- [x] **Azure Functions custom handler**: in-memory host + Indy localhost; `dext new azure-function`.
+- [x] **Cloud Object Storage (S53) + AddDextCloud**: [S53](Specs/S53-Storage-ObjectStorage.md) S3/Azure/SQS/Service Bus/SES/SendGrid/Cosmos + unified `AddDextCloud` profiles; AMQP queue provider; live emulator suites gated.
+- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) Document API + wire mock + change streams + vector memory + CLI; ORM DSL tip `d8282991` on `feature/mongo-csharp-dsl`; Atlas live gated.
+- [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + DataAPI `?q=` (other dialect providers deferred).
+- [x] **Transactional Outbox & Idempotency**: [S85](Specs/S85-Transactional-Outbox.md) Same-TX outbox + relay + inbox + lag metrics + HTTP Idempotency-Key.
+- [x] **AddDextAI**: [S79](Specs/S79-AddDextAI.md) chat + SSE/Hub stream + MCP bridge + embeddings/RAG stubs + `dext new ai-agent`.
+- [x] **OData on DataAPI**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/string funcs + nested `$expand` + CSDL/`$batch` MVP.
+- [x] **Gateway Lite**: [S83](Specs/S83-Gateway-Lite.md) Path/host proxy + edge JWT + FixedWindow + yaml/BFF/RedisReady + Hub-WS/gRPC stubs.
+- [x] **HybridCache & Deep Health**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 + tags/stampede metrics + Degraded/process/cache probes.
+- [x] **Async WhenAll / Retry / Timeout / Progress / Parallel For**: [S88](Specs/S88-Async-WhenAll-WhenAny.md)–[S94](Specs/S94-Async-Parallel-For.md).
+- [x] **Migrations Composite FK**: [S90](Specs/S90-Migrations-Composite-FK.md).
+- [x] **Keyed DI**: [S89](Specs/S89-Keyed-DI.md).
+- [x] **FastItoa**: [S29](Specs/S29-Simd-Fast-Itoa.md).
+- [x] **Secret store CredMan**: [S95](Specs/S95-SecretStore-Windows-Credential-Manager.md).
+- [x] **i18n first-class**: Accept-Language + JSON catalogs + `UseRequestLocalization`.
+- [x] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) memory/VCL product + FMX/Skia/Web scaffold + Nav DSL.
+- [x] **Aspire AppHost + Testcontainers-like**: graph/`WithReference` + memory container runtime; Docker execute gated.
+- [x] **Studio schema mapper**: `dext-schema.yaml` round-trip + `TStudioMapperSession`.
+- [x] **Tier2 stubs**: audit/saga/notifier/SBOM + protocol stubs.
+- [x] **Distributed lock doubles**: memory RedLock + cluster rate-limit.
 
-### Wave A–C bets (draft specs)
-- [ ] **Observability Hub**: [S78](Specs/S78-Observability-Hub.md) local APM UI (CodeSite/Datadog-like) on S03/S24/S27.
-- [ ] **Cloud Object Storage & Services**: [S53](Specs/S53-Storage-ObjectStorage.md) S3-compatible + queues/email/secrets.
-- [ ] **AWS Lambda custom runtime**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` bootstrap + CLI.
-- [ ] **Dext.Mongo / Atlas**: [S81](Specs/S81-Dext-Mongo.md) document API (not SQL dialect).
-- [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
-- [x] **AddDextAI project DX (local)**: [S79](Specs/S79-AddDextAI.md) template + SSE streaming; Hub/RAG still open.
-- [ ] **Unified Full-Text Search**: [S82](Specs/S82-Dext-Search.md) multi-dialect + FTS5 fallback + hybrid later.
-- [ ] **Dext Testing MCP Server**: [S96](Specs/S96-Dext-Testing-MCP-Server.md) test runner as MCP tools (list, run, failures, rerun) on `Dext.AI.MCP`; idea, open cases listed.
-
-### Wave E / platform
-- [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT edge shipped; Redis/yaml/Hubs still open.
-- [x] **OData on DataAPI (local)**: [S84](Specs/S84-OData-DataAPI.md) `$count` + string functions; CSDL still open.
+### Still open / draft
+- [ ] **Observability Hub Sidecar shared-JS import**: [S78](Specs/S78-Observability-Hub.md) polish remainder.
+- [ ] **Dext Testing MCP Server**: [S96](Specs/S96-Dext-Testing-MCP-Server.md) draft.
 - [ ] **GraphQL**: Thin/native layer only with proven demand.
-- [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) memory+VCL product slice shipped; FMX/Skia/Web still open.
-- [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
-- [ ] **Aspire AppHost / Testcontainers-like**: see [cloud-roadmap.md](roadmap/cloud-roadmap.md).
-- [ ] **Microservices Mesh**: Service discovery and native load balancing (beyond Gateway Lite).
+- [ ] **Dext Studio IDE Expert (full OTA product)**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md) beyond schema YAML MVP.
+- [ ] **Microservices Mesh**: beyond Gateway Lite.
 - [ ] **SOCKS5 Proxy Support**: [S52](Specs/S52-Net-Proxy-Socks5.md).
+- [ ] **Live Atlas / cloud emulator suites**: Cesar-gated (MinIO/Azurite/LocalStack/AWS/SendGrid/Cosmos).
 
 ---
 

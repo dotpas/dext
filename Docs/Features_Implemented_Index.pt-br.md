@@ -146,6 +146,10 @@ Veja a **[Matriz de Compatibilidade Delphi](Delphi_Compatibility_Matrix.md)** pa
 
 ### 1.10 Threading & Async (`Dext.Threading.*`)
 - **TAsyncTask** — Implementação fluente de Async/Await para operações assíncronas. `WhenAll` / `WhenAny` (S88) compõem conjuntos de `ITask` (conjunto vazio completa imediatamente); `WhenAll<T>` agrega resultados paralelos de `TFunc<T>` em `TArray<T>`.
+- **Parallel For (S94)** — `TAsyncTask.&For(From, To).Process(...).MaxDegreeOfParallelism(N).Await`.
+- **Progresso / Retry / Timeout (S91–S93)** — `IDextProgress<T>`, fluent `.Retry` / `.Timeout`; jitter/HardAbort/scheduler nas opções de Resilience.
+- **TTestScheduler** — `Post` / `PostDelayed` / `AdvanceBy` determinísticos para testes.
+- **Lock distribuído** — `TMemoryDistributedLock` / `TMemoryClusterRateLimiter` (doubles estilo Redis).
 - **Escalonador Work-Stealing** — Distribuição eficiente de tarefas entre os núcleos da CPU para máxima performance paralela.
 - **ICancellationToken** — Cancelamento cooperativo com `WaitForCancellation(timeout)` e `IsCancellationRequested`. Integrado com Event Bus Lifecycle e Background Services.
 - **Windows Processor Groups** — Suporte nativo para máquinas Windows com >64 cores lógicos. Detecta automaticamente múltiplos grupos de processadores e vincula threads de worker usando `SetThreadGroupAffinity` para otimização e balanceamento.
@@ -269,7 +273,7 @@ Endpoints em classes no estilo MVC, descobertos via RTTI — o par das Minimal A
   - **DeveloperExceptionPage (`TDeveloperExceptionPageMiddleware`)** — Exibição detalhada de erros e stack trace exclusiva para ambiente de desenvolvimento.
   - **CORS (`TCorsMiddleware`)** — Suporte estrito a preflight CORS (`OPTIONS` com `Origin` e `Access-Control-Request-Method`), validação rigorosa de Origens, Métodos e Cabeçalhos solicitados com rejeição status `403 Forbidden`, fail-fast no startup contra `AllowAnyOrigin + AllowCredentials` e mesclagem limpa de `Vary: Origin`.
   - **Rate Limiting (`TRateLimitMiddleware`)** — Controle de tráfego com cabeçalhos padronizados da **RFC 9333** (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`) emitidos em requisições permitidas e rejeitadas (status `429`).
-  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Roteamento path/host para URL base de upstream, `IGatewayUpstream` plugável (HTTP + memória), limites FixedWindow por rota, `X-Trace-Id` propaga-ou-cria, JWT na borda via `RequireJwt`, fluent `App.UseGateway` / `TGatewayBuilder`.
+  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Roteamento path/host para URL base de upstream, `IGatewayUpstream` plugável (HTTP + memória + stubs Hub-WS/gRPC), FixedWindow por rota, `TRedisReadyRateLimiter`, `TGatewayYamlLoader`, `TGatewayBffAggregator`, `X-Trace-Id`, JWT na borda via `RequireJwt`, fluent `App.UseGateway` / `TGatewayBuilder`.
   - **Response Caching (`TResponseCacheMiddleware`)** — Cache de respostas HTTP server-side com proteção estrita contra armazenamento de conteúdos autenticados (`Authorization`, cookies de sessão/auth), rejeição de respostas com `Set-Cookie` ou diretivas `private`/`no-store`/`no-cache` e reconstrução automática de `Cache-Control: public, max-age=N` em cache HITs.
   - **Idempotency-Key (`TIdempotencyMiddleware`, S85)** — Reproduz a primeira resposta 2xx bem-sucedida em POST/PUT/PATCH duplicados com o mesmo `Idempotency-Key` (memória ou Redis via `ICacheStore`). Fluent `App.UseIdempotency` / `TIdempotencyBuilder`.
   - **Compression (`TCompressionMiddleware`)** — Compactação de respostas via GZip.
@@ -347,8 +351,8 @@ O Dext possui um motor nativo de segurança e identidade baseado nos padrões de
   - **Cross-Platform I/O**: Executa sobre raw sockets com `epoll` no Linux e `WSAPoll` / `IOCP` no Windows.
 - **Cliente Hub Delphi (SignalR-compatible)** — Biblioteca cliente nativa em Delphi (`Dext.Web.Hubs.Client`) de alta performance, com suporte a transportes WebSocket e SSE, protocolos de negociação/handshake automáticos, heartbeat via ping e dispatches thread-safe com marshaling opcional para a thread principal (UI).
 - **Caching** — Motor de cache em memória e provedor de cache Redis nativo (`TRedisCacheStore`). Gera chaves de cache exclusivas para requisições HTTP QUERY calculando um hash `THashSHA1` do stream de corpo da requisição. Suporte para registro de cache de resposta no pipeline via `.UseRedisCache` no `TAppBuilder`. **Health Checks** com probes `/health`, `/health/live` (liveness) e `/health/ready` (readiness) via `THealthCheckMiddleware` / `THealthCheckOptions` (S68).
-- **HybridCache (S87)** — `IHybridCache` / `THybridCache`: L1 memória + L2 opcional (`ICacheStore`/Redis), `GetOrCreate` com lock anti-stampede, promoção L2→L1, `AddHybridCache` no DI.
-- **Health profundo (S87)** — `THealthCheckResult.Degraded`, `TProcessHealthCheck` e `TCacheHealthCheck` (canário HybridCache).
+- **HybridCache (S87)** — `IHybridCache` / `THybridCache`: L1 memória + L2 opcional (`ICacheStore`/Redis), `GetOrCreate` anti-stampede, tags / `InvalidateByTag` / `HasTag`, métricas de stampede, promoção L2→L1, `AddHybridCache` no DI.
+- **Health profundo (S87)** — `THealthCheckResult.Degraded`, `TProcessHealthCheck` e `TCacheHealthCheck` (canário HybridCache); `/health/live` vs `/health/ready`.
 
 ### 3.9 API Documentation & Scaffolding
 - **OpenAPI / Swagger** — Geração automática de especificação.
@@ -362,6 +366,7 @@ Uma das features mais poderosas do Dext: **geração automática de APIs REST co
 - **Automático por Atributo** — `[DataApi]` na entidade + `App.MapDataApis` no startup. `TDataApi.MapAll` escaneia RTTI e registra todas as entidades decoradas automaticamente.
 - **Manual tipado** — `TDataApiHandler<TProduct>.Map(App, '/api/products')`.
 - **Manual Fluente** — `App.Builder.MapDataApi<T>(path, DataApiOptions.AllowRead.RequireAuth)`.
+- **OData (S84)** — `$filter` (`contains`/`startswith`/`endswith`), `$top`/`$skip`/`$orderby`/`$select`/`$expand` aninhado, `$count=true`, `TOdataMetadata` / `TOdataBatch` MVP, `?q=` com `IDextSearch`.
 
 #### 5 Endpoints CRUD Gerados
 | Método | Rota | Handler |
@@ -563,12 +568,31 @@ Oferece controle de alterações distribuído e descompressão de rede.
 ## 5. Networking
 
 ### 5.0 Dext.Mongo Document API (S81)
-- **`IMongoClient` / `IMongoDatabase` / `IMongoCollection`** — CRUD document-oriented: `InsertOne`, `Find`, `FindOne`, `UpdateOne`, `DeleteOne`/`DeleteMany`, `CountDocuments`.
+- **`IMongoClient` / `IMongoDatabase` / `IMongoCollection`** — CRUD document-oriented: `InsertOne`, `InsertMany`, `Find`, `FindOne`, `UpdateOne`, `DeleteOne`/`DeleteMany`, `CountDocuments`, `Aggregate`, `CreateIndex`.
 - **URI Atlas** — `TMongoConnectionString` interpreta `mongodb://` e `mongodb+srv://`.
 - **Mapeamento POCO** — `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` via `TMongoMapper` / `TMongoCollectionOf<T>`.
-- **`TMemoryMongoStore`** — `IMongoDocumentStore` em memória para testes/local; pluggable para wire futuro.
-- **DI** — `TMongoServiceExtensions.AddMongo`.
+- **`TMemoryMongoStore`** — `IMongoDocumentStore` em memória para testes/local (bulk, aggregate, índices únicos).
+- **Wire** — BSON + OP_MSG (`Dext.Mongo.Bson` / `Dext.Mongo.Wire`); mock para unitários; TCP Atlas Cesar-gated.
+- **Change streams** — `TMongoChangeStreams.WatchOrRaise` no hub em memória.
+- **Vector Search** — `TMongoVectorSearch.BuildPipeline` + ranking cosseno em memória (índice Atlas Cesar-gated).
+- **DSL estilo ORM** — `TMongoPrototype.Entity<T>` + `Find((d.Sku=…) and …).Sort(d.Name.Asc)`; tip `d8282991` em `feature/mongo-csharp-dsl`.
+- **DI / CLI** — `AddMongo` / `AddMongoWire`; `dext new mongo-api`.
 - **Telemetry** — Spans `Mongo.InsertOne` / `Mongo.Find` com `db.system=mongodb`.
+
+### 5.0.1 AddDextCloud (Front 2 §7)
+- **`AddDextCloud`** — DI unificado storage / fila / email / document DB (perfis `memory`, `minio`, `aws`, `azure`).
+- **`IDextCloud`** — Fachada sobre provedores registrados.
+- **Doubles em memória** — Storage / Queue / Email / DocumentDb para caminho local/unitário.
+- **Fila AMQP** — `TAmqpQueueProvider` / `TDextAmqpConfig` como `IDextQueueProvider`.
+- **`dext new cloud`** — Template com `/cloud/ping`.
+
+### 5.0.2 FaaS — Lambda e Azure Functions (S80)
+- **Lambda** — `TLambdaRuntime.Run` em `provided.al2023`; adapters API Gateway / SQS / EventBridge; `dext new lambda`.
+- **Azure Functions** — host in-memory + HTTP Indy; `dext new azure-function`.
+
+### 5.0.3 Aspire AppHost e Testcontainers-like
+- **Aspire** — `TDistributedApplicationBuilder`, `WithReference`, dry-run Docker/processo; `dext new apphost`.
+- **Testcontainers-like** — `TMemoryContainerRuntime` + presets Postgres/Redis/MinIO/Mongo sem Docker.
 
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consumo de APIs sem componentes visuais. Métodos: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
@@ -982,10 +1006,12 @@ O framework inclui uma suíte de observabilidade premium, de alta performance e 
 
 ### 16.0 AddDextAI (S79)
 - **`AddDextAI`** — registro DI a partir de `provider:model` (`openai`, `anthropic`, `ollama`) ou `TAgentConfig` / `ILLMProvider` injetado.
-- **`IDextAIChat.ChatStream`** — callback de tokens; **`MapAIChatStream`** — SSE `token`/`done`.
+- **`IDextAIChat`** — fachada de chat sobre `TAgentRunner` com `ChatStream`.
+- **`MapAIChat`** / **`MapAIChatStream`** — JSON e SSE (`token` / `done` / `error`).
+- **Hub streaming** — `TDextAIHubStreamer`.
+- **Ponte MCP** — `TMCPDomainBridge` + políticas; `dext add mcp-tools`.
+- **Embeddings / RAG** — `AddDextEmbeddings`, `TDextRagRetriever` híbrido (stubs unitários).
 - **`dext new ai-agent`** — template de projeto (também `web` / `console`); Ollama padrão.
-- **`IDextAIChat`** — fachada de chat sobre `TAgentRunner`.
-- **`MapAIChat`** — helper `POST /ai/chat` JSON (`message` → `answer`).
 
 
 O framework fornece uma implementação nativa e sem dependências da especificação **MCP 2025-03-26**, permitindo que aplicações Dext exponham ferramentas, recursos e prompts para agentes de IA (como Claude Desktop e Claude Code).

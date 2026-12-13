@@ -58,7 +58,7 @@ ID | Title | Status | Goal
 **S50** | [Linux Epoll Server Engine Evolution](S50-Linux-Epoll-Evolution.md) | ✅ Finalized | CPU Pinning, TCP_DEFER_ACCEPT, TFO, zero-copy sendfile, lock-free buffer pooling, and keep-alive timing wheels.
 **S51** | [EntityDataSet Remote Sync](S51-EntityDataSet-Remote-Sync.md) | ✅ Finalized | Remote tracking, delta packaging, and transport decompression.
 **S52** | [SOCKS5 Proxy Client & Server](S52-Net-Proxy-Socks5.md) | 📝 Draft | Support SOCKS5 client tunnels, Socks over TLS, and SOCKS5 server backlog.
-**S53** | [Cloud Object Storage](S53-Storage-ObjectStorage.md) | 🟡 Implementing | S3/Azure storage + SQS/Service Bus + SES/SendGrid + Cosmos. Container tests / Mongo (S81) still open. |
+**S53** | [Cloud Object Storage](S53-Storage-ObjectStorage.md) | ✅ Local MVP | S3/Azure + SQS/Service Bus + SES/SendGrid + Cosmos + AddDextCloud; live emulator suites Cesar-gated. |
 **S54** | [Direct Codecs & Static Code Generation](S54-Codegen-Direct-Codecs.md) | ✅ Runtime Finalized | Shared direct-offset and generated-code codec architecture for gRPC, REST/JSON, ORM, and EntityDataSet. IDE Expert DX is deferred to S15/S54.
 **S55** | [Base Path Support (#182)](S55-Base-Path-Support.md) | ✅ Finalized | HTTP.sys URL prefix path binding, TDextPathBaseMiddleware, and Request.ToAppUrl builder.
 **S57** | [FastPath ORM Hydration & Streaming Optimization](S57-FastPath-Orm-Hydration-Optimization.md) | ✅ Finalized | Zero-alloc struct/record hydration, DbSet `ExecuteToUtf8Proc` streaming, and pre-compiled RTTI mappers.
@@ -75,46 +75,31 @@ ID | Title | Status | Goal
 **S75** | [C++Builder Test Explorer](S75-CppBuilder-Test-Explorer.md) | 🟡 In review | Win64x line coverage via llvm-cov, coverage UI hidden on other `.cbproj` platforms, manual expert install. GetIt and a signed DLL are still open. Full C++ support is not announced.
 **S77** | [Async Logging Pipeline & Test Runner Hot Path](S77-Async-Logging-Pipeline.md) | ✅ Finalized | Sidecar off by default, Vyukov MPSC queue with event-based consumer, honoured minimum level, drop reporting, and cached test attributes in the runner.
 **S89** | [Keyed DI](S89-Keyed-DI.md) | ✅ Done | Keyed singleton/scoped/transient + `[FromKeyedServices]` (non-string keys deferred).
-**S87** | [HybridCache & Deep Health](S87-HybridCache-DeepHealth.md) | 🟡 Implementing | L1+L2 HybridCache + Degraded status + process/cache probes.
-**S94** | [Async Parallel For](S94-Async-Parallel-For.md) | 🟡 Implementing | Fluent `TAsyncTask.For(From, To).Process(...).Start|Await`.
-**S93** | [Async Progress](S93-Async-Progress.md) | 🟡 Implementing | `IDextProgress<T>` + `RunWithProgress` for granular async progress.
-**S92** | [Async Timeout](S92-Async-Timeout.md) | 🟡 Implementing | Fluent `.Timeout(Ms)` on `TAsyncBuilder`; raises `EAsyncTimeoutException`.
-**S91** | [Async Retry](S91-Async-Retry.md) | 🟡 Implementing | Fluent `.Retry(Count, DelayMs)` on `TAsyncBuilder` (cancellation never retried).
-**S88** | [Async WhenAll / WhenAny](S88-Async-WhenAll-WhenAny.md) | ✅ Done | Fork/join + typed `WhenAll<T>` (cancellation / test-scheduler deferred).
+**S87** | [HybridCache & Deep Health](S87-HybridCache-DeepHealth.md) | ✅ Local MVP | L1+L2 HybridCache + tags/stampede metrics + Degraded/process/cache probes.
+**S94** | [Async Parallel For](S94-Async-Parallel-For.md) | ✅ Done | Fluent `TAsyncTask.For(From, To).Process(...).MaxDegreeOfParallelism`.
+**S93** | [Async Progress](S93-Async-Progress.md) | ✅ Done | `IDextProgress<T>` + `RunWithProgress`.
+**S92** | [Async Timeout](S92-Async-Timeout.md) | ✅ Done | Fluent `.Timeout(Ms)`; advanced HardAbort on Resilience options.
+**S91** | [Async Retry](S91-Async-Retry.md) | ✅ Done | Fluent `.Retry`; jitter/predicate/scheduler on Resilience options.
+**S88** | [Async WhenAll / WhenAny](S88-Async-WhenAll-WhenAny.md) | ✅ Done | Fork/join + typed `WhenAll<T>` + `TTestScheduler`.
 **S90** | [Migrations Composite FK](S90-Migrations-Composite-FK.md) | ✅ Done | Multi-column FK + fluent `OnDelete`/`OnUpdate` (Differ auto-discovery deferred).
 
-## 🌱 Evolution Drafts (2026+)
+## 🌱 Evolution (2026+)
 
-Product bets from [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md). All start as **Draft**.
-
-ID | Title | Status | Goal
-:---: | :--- | :---: | :---
-**S78** | [Observability Hub](S78-Observability-Hub.md) | 📝 Draft | Local APM Hub UI consolidating S03/S24/S27.
-**S79** | [AddDextAI](S79-AddDextAI.md) | ✅ Local MVP | AddDextAI + SSE stream + `dext new ai-agent` (Hubs/RAG deferred).
-**S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
-**S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
-**S82** | [Dext.Search](S82-Dext-Search.md) | 🚧 Implementing | Memory FTS + local SQLite FTS5; other dialects / hybrid deferred.
-**S83** | [Gateway Lite](S83-Gateway-Lite.md) | ✅ Local extras | Path/host proxy + edge JWT (Redis/yaml deferred).
-**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | ✅ Local extras | `$filter`/`$count`/`contains`/`startswith` (CSDL deferred).
-**S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
-**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 🚧 Implementing | Widget DSL + memory/VCL product slice; FMX/Skia/Web deferred.
-
-## 🌱 Evolution Drafts (2026+)
-
-Product bets from [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md). All start as **Draft**.
+Product bets from [EVOLUTION_2026.md](../roadmap/EVOLUTION_2026.md). Status reflects **local/unit MVP** unless noted; live cloud/Atlas remains Cesar-gated.
 
 ID | Title | Status | Goal
 :---: | :--- | :---: | :---
-**S78** | [Observability Hub](S78-Observability-Hub.md) | 📝 Draft | Local APM Hub UI consolidating S03/S24/S27.
-**S79** | [AddDextAI](S79-AddDextAI.md) | ✅ Local MVP | AddDextAI + SSE stream + `dext new ai-agent` (Hubs/RAG deferred).
-**S80** | [Dext.Lambda](S80-Dext-Lambda.md) | 📝 Draft | AWS Lambda `provided.al2023` custom runtime + CLI.
-**S81** | [Dext.Mongo](S81-Dext-Mongo.md) | 📝 Draft | Document API + Atlas (not SQL ORM dialect).
-**S82** | [Dext.Search](S82-Dext-Search.md) | 🚧 Implementing | Memory FTS + local SQLite FTS5; other dialects / hybrid deferred.
-**S83** | [Gateway Lite](S83-Gateway-Lite.md) | ✅ Local extras | Path/host proxy + edge JWT (Redis/yaml deferred).
-**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | ✅ Local extras | `$filter`/`$count`/`contains`/`startswith` (CSDL deferred).
-**S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | 📝 Draft | Outbox/Inbox + HTTP Idempotency-Key.
-**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | 🚧 Implementing | Widget DSL + memory/VCL product slice; FMX/Skia/Web deferred.
-**S95** | [IDextSecretStore + Windows Credential Manager](S95-SecretStore-Windows-Credential-Manager.md) | 🟡 Implementing | CredMan (and optional DPAPI) on the S67 configuration pipeline; test targets under `DextTestSecret/` only.
+**S78** | [Observability Hub](S78-Observability-Hub.md) | 🟡 Local polish | Hub UI on S03/S24/S27 (Sidecar shared-JS import still open).
+**S79** | [AddDextAI](S79-AddDextAI.md) | ✅ Local MVP | AddDextAI + SSE/Hub stream + MCP bridge + RAG stubs + `dext new ai-agent`.
+**S80** | [Dext.Lambda](S80-Dext-Lambda.md) | ✅ Local MVP | `provided.al2023` runtime + adapters + CLI; live AWS role deploy gated.
+**S81** | [Dext.Mongo](S81-Dext-Mongo.md) | ✅ Local MVP | Document API + wire mock + streams/vector memory; ORM DSL on `feature/mongo-csharp-dsl` tip `d8282991`; Atlas live gated.
+**S82** | [Dext.Search](S82-Dext-Search.md) | ✅ Local MVP | Memory FTS + SQLite FTS5 + DataAPI `?q=`; other dialect providers deferred.
+**S83** | [Gateway Lite](S83-Gateway-Lite.md) | ✅ Local MVP | Path/host proxy + JWT + yaml/BFF/RedisReady + Hub-WS/gRPC stubs.
+**S84** | [OData on DataAPI](S84-OData-DataAPI.md) | ✅ Local MVP | `$filter`/`$count`/string funcs + nested `$expand` + CSDL/`$batch` MVP.
+**S85** | [Transactional Outbox](S85-Transactional-Outbox.md) | ✅ Local MVP | Same-TX outbox + relay + inbox + lag metrics + Idempotency-Key.
+**S86** | [UI Multi-Renderer DSL](S86-Dext-UI-DSL.md) | ✅ Local MVP | Widget DSL + memory/VCL product; FMX/Skia/Web scaffold options + Nav DSL.
+**S95** | [IDextSecretStore + Windows Credential Manager](S95-SecretStore-Windows-Credential-Manager.md) | ✅ Local MVP | CredMan (+ optional DPAPI) on S67 pipeline; tests under `DextTestSecret/` only.
+**S96** | [Dext Testing MCP Server](S96-Dext-Testing-MCP-Server.md) | 📝 Draft | Test runner as MCP tools (list/run/failures/rerun).
 
 ---
 
@@ -128,7 +113,7 @@ For a high-level view of all roadmap items and their current waves, see the [Mas
 2. **Review**: Architectural design refined, seeking feedback.
 3. **Approved**: Ready for implementation.
 4. **Implementing**: Currently being developed.
-5. **Finalized**: Feature delivered and documented in the Book.
+5. **Finalized** / **Local MVP** / **Done**: Feature delivered for the unit path and documented in the Book (live external gates may remain).
 
 ---
-*Last update: 2026-12-12 (S95 Secret Store)*
+*Last update: 2026-12-12 (post-dev Evolution status sync)*

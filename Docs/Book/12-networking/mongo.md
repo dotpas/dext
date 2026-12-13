@@ -101,6 +101,49 @@ Typed.FindOne('{"sku":"W-1"}');
 
 Filters use top-level equality on JSON values (case-sensitive field names).
 
+## ORM-style DSL (Smart Properties)
+
+Same shape as DbSet: `BooleanExpression` operators and `d.Name.Asc`. Use `TMongoPrototype.Entity<T>` so `[BsonElement]` / `[BsonId]` map into Prop column names.
+
+> Implementation tip: `d8282991` on `feature/mongo-csharp-dsl` (merge to develop only when Cesar asks). Agents and docs must emit this shape.
+
+```pascal
+uses System.Rtti, Dext.Mongo.Builders, Dext.Core.SmartTypes;
+
+type
+  {$M+}
+  TSmartProduct = class
+  public
+    [BsonId]
+    property Id: StringType read FId write FId;
+    property Name: StringType read FName write FName;
+    [BsonElement('sku')]
+    property Sku: StringType read FSku write FSku;
+    property Qty: IntType read FQty write FQty;
+  end;
+
+var
+  Typed: TMongoCollectionFluent<TSmartProduct>;
+  d: TSmartProduct;
+  List: IList<TSmartProduct>;
+
+Typed := TMongoCollectionFluent<TSmartProduct>.Create(Col);
+d := TMongoPrototype.Entity<TSmartProduct>;
+
+List := Typed
+  .Find((d.Sku = 'W-1') and (d.Qty > 1))
+  .Sort(d.Name.Asc)
+  .Limit(10)
+  .ToList;
+
+Typed.UpdateOne(d.Sku = 'W-1',
+  TMongoUpdateBuilder<TSmartProduct>.&Set(d.Qty, TValue.From(9)));
+```
+
+`Find` / `Where` / `UpdateOne` / `Delete*` / `CountDocuments` accept `BooleanExpression`. `Sort` takes `IOrderBy` from `Prop.Asc` / `Prop.Desc`. Do **not** invent anonymous Builders wrappers on the common path.
+
+`TMongoFilterMatcher` understands `$eq` / `$ne` / `$gt` / `$gte` / `$lt` / `$lte` / `$in` / `$and` / `$or` (memory + wire mock). Live Atlas DSL round-trips stay Cesar-gated (Ignore).
+
 ## CLI
 
 ```bash

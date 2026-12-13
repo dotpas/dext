@@ -146,6 +146,10 @@ See the **[Delphi Compatibility Matrix](Delphi_Compatibility_Matrix.md)** for fe
 
 ### 1.10 Threading & Async (`Dext.Threading.*`)
 - **TAsyncTask** — Fluent Async/Await implementation for asynchronous operations. `WhenAll` / `WhenAny` (S88) compose `ITask` sets (empty set completes immediately); `WhenAll<T>` aggregates parallel `TFunc<T>` results into `TArray<T>`.
+- **Parallel For (S94)** — `TAsyncTask.&For(From, To).Process(...).MaxDegreeOfParallelism(N).Await`.
+- **Progress / Retry / Timeout (S91–S93)** — `IDextProgress<T>`, fluent `.Retry` / `.Timeout`; advanced jitter/HardAbort/scheduler on Resilience options.
+- **TTestScheduler** — Deterministic `Post` / `PostDelayed` / `AdvanceBy` for unit tests.
+- **Distributed lock** — `TMemoryDistributedLock` / `TMemoryClusterRateLimiter` (Redis-shaped doubles).
 - **Work-Stealing Scheduler** — Efficient task distribution across CPU cores for maximum parallel performance.
 - **ICancellationToken** — Cooperative cancellation with `WaitForCancellation(timeout)` and `IsCancellationRequested`. Integrated with Event Bus Lifecycle and Background Services.
 - **Windows Processor Groups** — Native support for Windows machines with >64 logical cores. Automatically detects multiple processor groups and binds worker threads using `SetThreadGroupAffinity` to scale and balance workloads.
@@ -263,13 +267,14 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
 
 ### 3.3 Middleware Pipeline
 - **Chain of Responsibility** — Functional (anonymous delegates) and class-based middlewares with DI constructor injection.
+- **Localization (i18n)** — `TResourceStringCatalog` / `TStringLocalizer`, `TAcceptLanguage.Negotiate`, `App.UseRequestLocalization`, `THttpContextI18n` helpers + SSR view-data apply.
 - **Built-in Middlewares**:
   - **HTTP Logging (`THttpLoggingMiddleware`)** — Request/response logging with configurable case-insensitive redaction (`RedactHeaders`) for sensitive headers (`Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`).
   - **Exception Handling (`TExceptionHandlerMiddleware`)** — Global exception handling adhering to **RFC 9457** (Problem Details, obsoleting RFC 7807), UUIDv7 `TraceId` correlation fallback, and environment-driven `E.Message` sanitization on status 500 errors in Production mode. Domain rule violations via **`EDomainException` / `EDomainValidationException`** map to **HTTP 422** with `type` `https://dext.dev/errors/domain-validation` (S68).
   - **DeveloperExceptionPage (`TDeveloperExceptionPageMiddleware`)** — Rich exception page and stack trace viewer for development mode.
   - **CORS (`TCorsMiddleware`)** — Strict CORS preflight checking (`OPTIONS` with `Origin` and `Access-Control-Request-Method`), allowlist validation for Origin, Method, and Headers returning `403 Forbidden` on invalid preflights, startup fail-fast against `AllowAnyOrigin + AllowCredentials`, and clean `Vary: Origin` header merging.
   - **Rate Limiting (`TRateLimitMiddleware`)** — Traffic control emitting standard **RFC 9333** headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`) on both allowed and HTTP 429 rejected requests.
-  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Path/host routing to an upstream base URL, pluggable `IGatewayUpstream` (HTTP + memory), per-route FixedWindow limits, `X-Trace-Id` propagate-or-create, edge JWT via `RequireJwt`, fluent `App.UseGateway` / `TGatewayBuilder`.
+  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Path/host routing to an upstream base URL, pluggable `IGatewayUpstream` (HTTP + memory + Hub-WS/gRPC stubs), per-route FixedWindow limits, `TRedisReadyRateLimiter`, `TGatewayYamlLoader`, `TGatewayBffAggregator`, `X-Trace-Id` propagate-or-create, edge JWT via `RequireJwt`, fluent `App.UseGateway` / `TGatewayBuilder`.
   - **Response Caching (`TResponseCacheMiddleware`)** — Server-side HTTP response caching with strict protection against caching authenticated requests (`Authorization`, session/auth cookies), rejection of responses with `Set-Cookie` or `private`/`no-store`/`no-cache` directives, and automatic reconstruction of `Cache-Control: public, max-age=N` headers on cache HITs.
   - **Idempotency-Key (`TIdempotencyMiddleware`, S85)** — Replays the first successful 2xx response for duplicate POST/PUT/PATCH when the client sends `Idempotency-Key` (memory or Redis via `ICacheStore`). Fluent `App.UseIdempotency` / `TIdempotencyBuilder`.
   - **Compression (`TCompressionMiddleware`)** — Response compression via GZip.
@@ -347,8 +352,8 @@ Dext features a native, high-performance security and identity engine based on i
   - **Cross-Platform I/O**: Runs over raw sockets with **`epoll` on Linux** and `WSAPoll` / `IOCP` on Windows.
 - **Delphi Hub Client (SignalR-compatible)** — Native, high-performance Delphi client library (`Dext.Web.Hubs.Client`) supporting WebSocket and SSE transports, automated negotiate/handshake protocols, ping heartbeats, and thread-safe callbacks with optional main UI thread marshaling.
 - **Caching** — In-Memory caching engine, and native Redis cache engine (`TRedisCacheStore`). Generates unique cache keys for HTTP QUERY requests by computing a `THashSHA1` hash of the query request body stream. Support for native response cache registration via `.UseRedisCache` in `TAppBuilder`. **Health Checks** with probes `/health`, `/health/live` (liveness), and `/health/ready` (readiness) via `THealthCheckMiddleware` / `THealthCheckOptions` (S68).
-- **HybridCache (S87)** — `IHybridCache` / `THybridCache`: L1 memory + optional L2 (`ICacheStore`/Redis), `GetOrCreate` with stampede lock, L2→L1 promotion, `AddHybridCache` DI.
-- **Deep health (S87)** — `THealthCheckResult.Degraded`, built-in `TProcessHealthCheck` and `TCacheHealthCheck` (HybridCache canary).
+- **HybridCache (S87)** — `IHybridCache` / `THybridCache`: L1 memory + optional L2 (`ICacheStore`/Redis), `GetOrCreate` with stampede lock, tag association / `InvalidateByTag` / `HasTag`, stampede metrics, L2→L1 promotion, `AddHybridCache` DI.
+- **Deep health (S87)** — `THealthCheckResult.Degraded`, built-in `TProcessHealthCheck` and `TCacheHealthCheck` (HybridCache canary); `/health/live` vs `/health/ready`.
 
 ### 3.9 API Documentation & Scaffolding
 - **OpenAPI / Swagger** — Automatic specification generation.
@@ -375,7 +380,7 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 #### Dynamic Specification Mapping (QueryString Filters)
 - **11 Operators** automatically parsed from URL: `_eq`, `_neq`, `_gt`, `_gte`, `_lt`, `_lte`, `_cont` (LIKE %x%), `_sw` (LIKE x%), `_ew` (LIKE %x), `_in` (IN), `_null` (IS NULL).
 - **Pagination** — `?_limit=20&_offset=40` with **MaxPageSize** cap (default 100; fluent `.MaxPageSize(N)`, `0` disables) — S68.
-- **OData query options (S84)** — `$filter` (incl. `contains`/`startswith`/`endswith`), `$top`/`$skip`/`$orderby`/`$select`/`$expand`, `$count=true` → `@odata.count` wrapper.
+- **OData query options (S84)** — `$filter` (incl. `contains`/`startswith`/`endswith`), `$top`/`$skip`/`$orderby`/`$select`/`$expand` (nested via `ExpandPaths`), `$count=true` → `@odata.count` wrapper; `TOdataMetadata.BuildCsdl` / `TOdataBatch.ParseSimple` MVP; DataAPI `?q=` when `IDextSearch` registered.
 - **Sorting** — `?_orderby=price desc,name asc`.
 - **Name Resolution** — `ResolvePropertyName` via `TReflection.GetMetadata().GetHandlerBySnakeCase` to convert URL snake_case to Delphi property PascalCase.
 - Each filter generates an `IExpression` via `TStringExpressionParser.Parse` and is injected into the `ISpecification` — the same AST used by Smart Properties.
@@ -553,18 +558,31 @@ Exposes delta-tracking mechanisms and transport decompression.
 ## 5. Networking
 
 ### 5.0 Dext.Mongo Document API (S81)
-- **`IMongoClient` / `IMongoDatabase` / `IMongoCollection`** — Document-oriented CRUD: `InsertOne`, `Find`, `FindOne`, `UpdateOne`, `DeleteOne`/`DeleteMany`, `CountDocuments`.
+- **`IMongoClient` / `IMongoDatabase` / `IMongoCollection`** — Document-oriented CRUD: `InsertOne`, `InsertMany`, `Find`, `FindOne`, `UpdateOne`, `DeleteOne`/`DeleteMany`, `CountDocuments`, `Aggregate`, `CreateIndex`.
 - **Atlas URI** — `TMongoConnectionString` parses `mongodb://` and `mongodb+srv://`.
 - **POCO mapping** — `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` via `TMongoMapper` / `TMongoCollectionOf<T>`.
-- **`TMemoryMongoStore`** — In-memory `IMongoDocumentStore` for tests/local; pluggable for future wire transport.
-- **DI** — `TMongoServiceExtensions.AddMongo`.
+- **`TMemoryMongoStore`** — In-memory `IMongoDocumentStore` for tests/local (bulk, aggregate, unique indexes).
+- **Wire** — BSON + OP_MSG (`Dext.Mongo.Bson` / `Dext.Mongo.Wire`); `TMockMongoWireTransport` for unit tests; `TTcpMongoWireTransport` / `AddMongoWire` for live Atlas (TLS/SCRAM Cesar-gated).
+- **Change streams** — `TMongoChangeStreams.WatchOrRaise` on memory hub (`IMongoChangeStreamHub`).
+- **Vector Search** — `TMongoVectorSearch.BuildPipeline` + memory cosine rank on `$vectorSearch` Aggregate (live Atlas index Cesar-gated).
+- **ORM-style DSL** — `TMongoPrototype.Entity<T>` + `TMongoCollectionFluent<T>.Find((d.Sku=…) and …).Sort(d.Name.Asc)` (`BooleanExpression` / `IOrderBy`); tip `d8282991` on `feature/mongo-csharp-dsl`.
+- **DI / CLI** — `TMongoServiceExtensions.AddMongo` / `AddMongoWire`; `dext new mongo-api`.
 - **Telemetry** — `Mongo.InsertOne` / `Mongo.Find` spans with `db.system=mongodb`.
 
 ### 5.0.1 AddDextCloud (Front 2 §7)
 - **`AddDextCloud`** — Unified DI for storage / queue / email / document DB (`memory`, `minio`, `aws`, `azure` profiles).
 - **`IDextCloud`** — Facade over registered providers.
 - **Memory doubles** — `TMemoryStorageProvider` / Queue / Email / DocumentDb for local/unit paths.
+- **AMQP queue** — `TAmqpQueueProvider` / `TDextAmqpConfig` implements `IDextQueueProvider` (memory unit path; live broker gated).
 - **`dext new cloud`** — Project template with `/cloud/ping`.
+
+### 5.0.2 FaaS — Lambda & Azure Functions (S80)
+- **Lambda** — `TLambdaRuntime.Run` on `provided.al2023`; `TApiGatewayAdapter` / `TSqsAdapter` / `TEventBridgeAdapter`; `TInMemoryLambdaRuntimeClient`; `dext new lambda` / `dext publish lambda`.
+- **Azure Functions** — `TInMemoryAzureFunctionsHost` + `TAzureFunctionsHttpHost` custom-handler contract; `dext new azure-function`.
+
+### 5.0.3 Aspire AppHost & Testcontainers-like
+- **Aspire** — `TDistributedApplicationBuilder` resources (Redis/Postgres/Mongo/Project), `WithReference` env injection, `TAspireProcessRuntime` / `TAspireDockerSpec` dry-run; `dext new apphost`.
+- **Testcontainers-like** — `TMemoryContainerRuntime` + `TDextContainerImages` (Postgres/Redis/MinIO/Mongo) without Docker.
 
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.
@@ -869,9 +887,11 @@ Dext is continuously validated by a massive testing infrastructure to ensure int
 
 ### 12.0 Multi-Renderer UI DSL (S86)
 - **Widget tree** — `TUiWidget` Column/Row/Text/Button/TextField/List with `FindByClickId` / `FindByKey`.
-- **Renderers** — `TMemoryUiRenderer` (headless/tests) + `TVclUiRenderer` behind `DEXT_UI_VCL` (`Dext.UI.Core`).
-- **DI** — `TDextUiServiceExtensions.AddDextUI` with `UseMemory` / `UseVcl`.
-- **Boundary** — FMX/Skia/Web not linked by `Dext.UI.Core`; deferred to later packages/defines.
+- **Renderers** — `TMemoryUiRenderer` (headless/tests) + `TVclUiRenderer` behind `DEXT_UI_VCL` (`Dext.UI.Core`); `UseFmx` / `UseSkia` / `UseWeb` scaffold options (no FireMonkey link in Core).
+- **Nav DSL** — `TDextUiNavDsl` maps routes to widget factories and mounts via the active renderer.
+- **DI** — `TDextUiServiceExtensions.AddDextUI` with `UseMemory` / `UseVcl` / FMX/Skia/Web options.
+- **Studio schema** — `TDextStudioSchema` YAML round-trip + `TStudioMapperSession` (glossary/layout/preview).
+- **Tier2 stubs** — audit / saga / notifier / SBOM + gRPC-Web / TLS hot-reload / HTTP3 / contract / tunnel stubs.
 
 ### 12.1 Navigator Framework (Flutter-style)
 - **ISimpleNavigator** — Push/Pop/Replace/PopUntil navigation with `TValue` data passing.
@@ -986,6 +1006,9 @@ The framework embeds a premium, high-performance, asynchronous observability sui
 - **`IDextAIChat`** — Chat façade over `TAgentRunner` with `ChatStream` token callback.
 - **`MapAIChat`** — `POST /ai/chat` JSON helper (`message` → `answer`).
 - **`MapAIChatStream`** — `POST /ai/chat/stream` SSE (`token` / `done` / `error`).
+- **Hub streaming** — `TDextAIHubStreamer` fans tokens into Hub-shaped sinks.
+- **MCP bridge** — `TMCPDomainBridge` + allow/deny/named policies; `dext add mcp-tools`.
+- **Embeddings / RAG** — `AddDextEmbeddings` (`THashEmbeddings`), `TDextRagRetriever` hybrid with `Dext.Search.Vector` (unit-path stubs).
 - **`dext new ai-agent`** — project template (also `web` / `console`); Ollama default, no cloud account for unit path.
 
 The framework provides a native, zero-dependency implementation of the **MCP 2025-03-26** specification, enabling Dext applications to expose tools, resources, and prompts to AI agents (like Claude Desktop and Claude Code).
