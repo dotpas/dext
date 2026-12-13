@@ -9,7 +9,7 @@
 {  Author:  Cesar Romero                                                    }
 {  Created: 2026-12-12                                                      }
 {                                                                           }
-{  S81 — C# MongoDB.Driver–style Builders + fluent Find over Smart Props.   }
+{  S81 — ORM-style Mongo DSL (BooleanExpression / Prop.Asc) + fluent Find.  }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Mongo.Builders;
@@ -112,7 +112,10 @@ type
     class function GetOrCreate(ATypeInfo: PTypeInfo): TObject; static;
   end;
 
-  /// <summary>BSON-aware prototype cache for Smart Property Mongo queries.</summary>
+  /// <summary>
+  ///   BSON-aware <c>Prototype.Entity&lt;T&gt;</c> for Mongo POCOs (maps
+  ///   <c>[BsonElement]</c> / <c>[BsonId]</c> into Prop column names).
+  /// </summary>
   TMongoPrototype = class
   public
     class function Entity<T: class>: T; static;
@@ -212,8 +215,11 @@ type
     function BuildPipeline: string;
   public
     constructor Create(const AInner: IMongoCollection; const AFilter: TMongoFilterDefinition);
-    function Project(const AProjection: TMongoProjectionDefinition): TMongoFindFluent<T>;
-    function Sort(const ASort: TMongoSortDefinition): TMongoFindFluent<T>;
+    function Project(const AProjection: TMongoProjectionDefinition): TMongoFindFluent<T>; overload;
+    function Project(const AProp: IPropInfo): TMongoFindFluent<T>; overload;
+    /// <summary>ORM style: <c>.Sort(d.Name.Asc)</c>.</summary>
+    function Sort(const AOrder: IOrderBy): TMongoFindFluent<T>; overload;
+    function Sort(const ASort: TMongoSortDefinition): TMongoFindFluent<T>; overload;
     function Skip(ASkip: Integer): TMongoFindFluent<T>;
     function Limit(ALimit: Integer): TMongoFindFluent<T>;
     function ToList: IList<T>;
@@ -221,15 +227,30 @@ type
     function CountDocuments: Integer;
   end;
 
-  /// <summary>Typed collection with Builders/fluent overloads (C# mental model).</summary>
+  /// <summary>
+  ///   Typed collection — ORM DSL like DbSet:
+  ///   <c>Col.Find((d.Sku = 'W-1') and (d.Qty &gt; 1)).Sort(d.Name.Asc).ToList</c>.
+  /// </summary>
   TMongoCollectionFluent<T: class> = class(TMongoCollectionOf<T>)
   public
+    /// <summary>Builds a filter definition (ORM <c>Where</c>).</summary>
+    function Where(const AValue: BooleanExpression): TMongoFilterDefinition; overload;
+    function Where(const AExpression: IExpression): TMongoFilterDefinition; overload;
+    function Where(const AExpression: TFluentExpression): TMongoFilterDefinition; overload;
+    /// <summary>ORM style: <c>Find((d.Sku = 'W-1') and (d.Qty &gt; 1))</c>.</summary>
+    function Find(const AValue: BooleanExpression): TMongoFindFluent<T>; overload;
+    function Find(const AExpression: IExpression): TMongoFindFluent<T>; overload;
+    function Find(const AExpression: TFluentExpression): TMongoFindFluent<T>; overload;
     function Find(const AFilter: TMongoFilterDefinition): TMongoFindFluent<T>; overload;
-    function Find(const APredicate: TMongoPredicate<T>): TMongoFindFluent<T>; overload;
+    function UpdateOne(const AValue: BooleanExpression;
+      const AUpdate: TMongoUpdateDefinition): Integer; overload;
     function UpdateOne(const AFilter: TMongoFilterDefinition;
       const AUpdate: TMongoUpdateDefinition): Integer; overload;
+    function DeleteOne(const AValue: BooleanExpression): Integer; overload;
     function DeleteOne(const AFilter: TMongoFilterDefinition): Integer; overload;
+    function DeleteMany(const AValue: BooleanExpression): Integer; overload;
     function DeleteMany(const AFilter: TMongoFilterDefinition): Integer; overload;
+    function CountDocuments(const AValue: BooleanExpression): Integer; overload;
     function CountDocuments(const AFilter: TMongoFilterDefinition): Integer; overload;
   end;
 
@@ -1222,6 +1243,35 @@ begin
   Result := Self;
 end;
 
+function TMongoFindFluent<T>.Project(const AProp: IPropInfo): TMongoFindFluent<T>;
+begin
+  Result := Project(TMongoProjectionBuilder<T>.Include(AProp));
+end;
+
+function TMongoFindFluent<T>.Sort(const AOrder: IOrderBy): TMongoFindFluent<T>;
+var
+  Root: TJSONObject;
+  Dir: Integer;
+  Piece: string;
+begin
+  if AOrder = nil then
+    Exit(Self);
+  if AOrder.GetAscending then
+    Dir := 1
+  else
+    Dir := -1;
+  Root := TJSONObject.Create;
+  try
+    Root.AddPair(AOrder.GetPropertyName, TJSONNumber.Create(Dir));
+    Piece := Root.ToJSON;
+  finally
+    Root.Free;
+  end;
+  FSort := TMongoSortDefinition.FromJson(
+    TMongoBuilderHelpers.CombineJsonObjects(FSort.Render, Piece));
+  Result := Self;
+end;
+
 function TMongoFindFluent<T>.Sort(
   const ASort: TMongoSortDefinition): TMongoFindFluent<T>;
 begin
@@ -1351,16 +1401,52 @@ end;
 
 { TMongoCollectionFluent<T> }
 
+function TMongoCollectionFluent<T>.Where(
+  const AValue: BooleanExpression): TMongoFilterDefinition;
+begin
+  Result := TMongoFilter.Where(AValue);
+end;
+
+function TMongoCollectionFluent<T>.Where(
+  const AExpression: IExpression): TMongoFilterDefinition;
+begin
+  Result := TMongoFilter.Where(AExpression);
+end;
+
+function TMongoCollectionFluent<T>.Where(
+  const AExpression: TFluentExpression): TMongoFilterDefinition;
+begin
+  Result := TMongoFilter.Where(AExpression.Expression);
+end;
+
+function TMongoCollectionFluent<T>.Find(
+  const AValue: BooleanExpression): TMongoFindFluent<T>;
+begin
+  Result := Find(TMongoFilter.Where(AValue));
+end;
+
+function TMongoCollectionFluent<T>.Find(
+  const AExpression: IExpression): TMongoFindFluent<T>;
+begin
+  Result := Find(TMongoFilter.Where(AExpression));
+end;
+
+function TMongoCollectionFluent<T>.Find(
+  const AExpression: TFluentExpression): TMongoFindFluent<T>;
+begin
+  Result := Find(TMongoFilter.Where(AExpression.Expression));
+end;
+
 function TMongoCollectionFluent<T>.Find(
   const AFilter: TMongoFilterDefinition): TMongoFindFluent<T>;
 begin
   Result := TMongoFindFluent<T>.Create(Inner, AFilter);
 end;
 
-function TMongoCollectionFluent<T>.Find(
-  const APredicate: TMongoPredicate<T>): TMongoFindFluent<T>;
+function TMongoCollectionFluent<T>.UpdateOne(const AValue: BooleanExpression;
+  const AUpdate: TMongoUpdateDefinition): Integer;
 begin
-  Result := Find(TMongoFilterBuilder<T>.Where(APredicate));
+  Result := UpdateOne(TMongoFilter.Where(AValue), AUpdate);
 end;
 
 function TMongoCollectionFluent<T>.UpdateOne(const AFilter: TMongoFilterDefinition;
@@ -1371,15 +1457,33 @@ begin
 end;
 
 function TMongoCollectionFluent<T>.DeleteOne(
+  const AValue: BooleanExpression): Integer;
+begin
+  Result := DeleteOne(TMongoFilter.Where(AValue));
+end;
+
+function TMongoCollectionFluent<T>.DeleteOne(
   const AFilter: TMongoFilterDefinition): Integer;
 begin
   Result := Inner.DeleteOne(AFilter.Render);
 end;
 
 function TMongoCollectionFluent<T>.DeleteMany(
+  const AValue: BooleanExpression): Integer;
+begin
+  Result := DeleteMany(TMongoFilter.Where(AValue));
+end;
+
+function TMongoCollectionFluent<T>.DeleteMany(
   const AFilter: TMongoFilterDefinition): Integer;
 begin
   Result := Inner.DeleteMany(AFilter.Render);
+end;
+
+function TMongoCollectionFluent<T>.CountDocuments(
+  const AValue: BooleanExpression): Integer;
+begin
+  Result := CountDocuments(TMongoFilter.Where(AValue));
 end;
 
 function TMongoCollectionFluent<T>.CountDocuments(

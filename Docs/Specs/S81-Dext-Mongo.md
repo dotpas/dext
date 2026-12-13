@@ -19,7 +19,7 @@ Official MongoDB/Atlas support with a **document-oriented** API (C# MongoDB.Driv
 - Aggregation / bulk / indexes (memory): `$match`/`$project`/`$group`/`$sort`/`$skip`/`$limit`/`$count`, `InsertMany`, `CreateIndex` — done
 - FireDAC Mongo (`DEXT_ENABLE_DB_MONGODB`) — secondary compat path (unchanged)
 - Native wire protocol (BSON + OP_MSG, mock + TCP transports via `IMongoDocumentStore`) — done (unit/mocked); live Atlas TLS/SCRAM round-trip — pending (Ignore / Cesar-gated)
-- C# driver–style Builders + fluent Find/Update/Delete on Smart Properties / expressions — done on `feature/mongo-csharp-dsl` (memory + wire mock); live Atlas Ignore
+- ORM-style Mongo DSL (`BooleanExpression` / `d.Name.Asc`) + fluent Find/Update/Delete — done on `feature/mongo-csharp-dsl` (memory + wire mock); live Atlas Ignore
 
 ## Non-goals
 

@@ -459,19 +459,15 @@ procedure TDextMongoTests.Builders_FilterWhere_RendersBsonElement;
 var
   Filter: TMongoFilterDefinition;
   Json: string;
-  P: TSmartProduct;
+  d: TSmartProduct;
 begin
-  P := TMongoPrototype.Entity<TSmartProduct>;
-  Filter := TMongoFilterBuilder<TSmartProduct>.Eq(P.Sku, TValue.From('W-1'));
+  d := TMongoPrototype.Entity<TSmartProduct>;
+  Filter := TMongoFilter.Where(d.Sku = 'W-1');
   Json := Filter.Render;
   Dext.Assertions.Should(Json).Contain('"sku"');
   Dext.Assertions.Should(Json).Contain('W-1');
 
-  Filter := TMongoFilterBuilder<TSmartProduct>.Where(
-    function(Doc: TSmartProduct): BooleanExpression
-    begin
-      Result := (Doc.Sku = 'W-1') and (Doc.Qty > 1);
-    end);
+  Filter := TMongoFilter.Where((d.Sku = 'W-1') and (d.Qty > 1));
   Json := Filter.Render;
   Dext.Assertions.Should(Json).Contain('$and');
   Dext.Assertions.Should(Json).Contain('"sku"');
@@ -484,12 +480,13 @@ var
   Typed: TMongoCollectionFluent<TSmartProduct>;
   A, B, C: TSmartProduct;
   List: IList<TSmartProduct>;
-  Filter: TMongoFilterDefinition;
+  d: TSmartProduct;
   Item: TSmartProduct;
 begin
   Client := TMongoClient.Create('mongodb://localhost:27017', TMemoryMongoStore.Create);
   Typed := TMongoCollectionFluent<TSmartProduct>.Create(
     Client.GetDatabase('demo').GetCollection('smart'));
+  d := TMongoPrototype.Entity<TSmartProduct>;
   try
     A := TSmartProduct.Create;
     B := TSmartProduct.Create;
@@ -508,14 +505,8 @@ begin
       Typed.InsertOne(B);
       Typed.InsertOne(C);
 
-      Filter := TMongoFilterBuilder<TSmartProduct>.Where(
-        function(Doc: TSmartProduct): BooleanExpression
-        begin
-          Result := Doc.Qty >= 3;
-        end);
-      List := Typed.Find(Filter)
-        .Sort(TMongoSortBuilder<TSmartProduct>.Ascending(
-          TMongoPrototype.Entity<TSmartProduct>.Name))
+      List := Typed.Find(d.Qty >= 3)
+        .Sort(d.Name.Asc)
         .Limit(2)
         .ToList;
       try
@@ -541,12 +532,13 @@ var
   Client: IMongoClient;
   Typed: TMongoCollectionFluent<TSmartProduct>;
   Product, Found: TSmartProduct;
-  Filter: TMongoFilterDefinition;
+  d: TSmartProduct;
   Update: TMongoUpdateDefinition;
 begin
   Client := TMongoClient.Create('mongodb://localhost:27017', TMemoryMongoStore.Create);
   Typed := TMongoCollectionFluent<TSmartProduct>.Create(
     Client.GetDatabase('demo').GetCollection('smart'));
+  d := TMongoPrototype.Entity<TSmartProduct>;
   try
     Product := TSmartProduct.Create;
     try
@@ -555,13 +547,10 @@ begin
       Product.Qty := 1;
       Typed.InsertOne(Product);
 
-      Filter := TMongoFilterBuilder<TSmartProduct>.Eq(
-        TMongoPrototype.Entity<TSmartProduct>.Sku, TValue.From('W-9'));
-      Update := TMongoUpdateBuilder<TSmartProduct>.&Set(
-        TMongoPrototype.Entity<TSmartProduct>.Qty, TValue.From(9));
-      Dext.Assertions.Should(Typed.UpdateOne(Filter, Update)).Be(1);
+      Update := TMongoUpdateBuilder<TSmartProduct>.&Set(d.Qty, TValue.From(9));
+      Dext.Assertions.Should(Typed.UpdateOne(d.Sku = 'W-9', Update)).Be(1);
 
-      Found := Typed.Find(Filter).FirstOrDefault;
+      Found := Typed.Find(d.Sku = 'W-9').FirstOrDefault;
       try
         Dext.Assertions.Should(Found <> nil).BeTrue;
         Dext.Assertions.Should(Integer(Found.Qty)).Be(9);
@@ -569,8 +558,8 @@ begin
         Found.Free;
       end;
 
-      Dext.Assertions.Should(Typed.DeleteOne(Filter)).Be(1);
-      Dext.Assertions.Should(Typed.CountDocuments(Filter)).Be(0);
+      Dext.Assertions.Should(Typed.DeleteOne(d.Sku = 'W-9')).Be(1);
+      Dext.Assertions.Should(Typed.CountDocuments(d.Sku = 'W-9')).Be(0);
     finally
       Product.Free;
     end;
@@ -598,7 +587,7 @@ var
   Client: IMongoClient;
   Typed: TMongoCollectionFluent<TSmartProduct>;
   Product: TSmartProduct;
-  Filter: TMongoFilterDefinition;
+  d: TSmartProduct;
   List: IList<TSmartProduct>;
   Item: TSmartProduct;
 begin
@@ -606,6 +595,7 @@ begin
     TWireMongoStore.Create(TMockMongoWireTransport.Create));
   Typed := TMongoCollectionFluent<TSmartProduct>.Create(
     Client.GetDatabase('demo').GetCollection('smart'));
+  d := TMongoPrototype.Entity<TSmartProduct>;
   try
     Product := TSmartProduct.Create;
     try
@@ -613,9 +603,7 @@ begin
       Product.Sku := 'WR-1';
       Product.Qty := 2;
       Typed.InsertOne(Product);
-      Filter := TMongoFilterBuilder<TSmartProduct>.Eq(
-        TMongoPrototype.Entity<TSmartProduct>.Sku, TValue.From('WR-1'));
-      List := Typed.Find(Filter).ToList;
+      List := Typed.Find(d.Sku = 'WR-1').ToList;
       try
         Dext.Assertions.Should(List.Count).Be(1);
         Dext.Assertions.Should(string(List[0].Sku)).Be('WR-1');
