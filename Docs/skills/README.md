@@ -23,15 +23,27 @@ Focused instruction packages for writing correct, idiomatic **Dext** (Delphi mod
 | **dext-background** | `dext-background.md` | Background workers (`IHostedService`), configuration (`IConfiguration`, Options pattern), async tasks (`TAsyncTask`) |
 | **dext-networking** | `dext-networking.md` | REST client, async HTTP, gRPC/protobuf, S54 direct/generated codecs, typed responses, connection pooling, S3 object storage overview |
 | **dext-search** | `dext-search.md` | Unified `IDextSearch` (S82), memory FTS, local SQLite FTS5 sidecar |
-| **dext-cloud** | `dext-cloud.md` | S53 `IDextStorageProvider`, `UseS3` / `UseMinIO`, SigV4, uploads/downloads/presign; external gates → Book `08-testing/external-cloud-resources.md` |
+| **dext-cloud** | `dext-cloud.md` | `AddDextCloud`, S53 storage/queue/email/document DB, `UseS3` / MinIO / Azure / SQS / SES; external gates → Book |
+| **dext-mongo** | `dext-mongo.md` | S81 document API, wire/streams/vector, ORM-style `TMongoPrototype` DSL, `dext new mongo-api` |
+| **dext-faas** | `dext-faas.md` | AWS Lambda `provided.al2023`, Azure Functions custom handler, `dext new lambda` / `azure-function` |
+| **dext-hybrid-cache** | `dext-hybrid-cache.md` | `IHybridCache` L1+L2, tags / `InvalidateByTag`, stampede metrics, deep health |
+| **dext-async** | `dext-async.md` | `TAsyncTask` WhenAll/WhenAny, Parallel For, progress, retry/timeout, `TTestScheduler` |
+| **dext-distributed-lock** | `dext-distributed-lock.md` | Memory RedLock-shaped lock + cluster rate-limit doubles |
+| **dext-testcontainers** | `dext-testcontainers.md` | Testcontainers-like memory runtime (Postgres/Redis/MinIO/Mongo) |
+| **dext-aspire** | `dext-aspire.md` | Aspire AppHost graph, `WithReference`, process/Docker dry-run, `dext new apphost` |
+| **dext-amqp** | `dext-amqp.md` | RabbitMQ-shaped `IDextQueueProvider` (memory unit path) |
+| **dext-i18n** | `dext-i18n.md` | Accept-Language, JSON catalogs, `UseRequestLocalization`, SSR view data |
+| **dext-studio** | `dext-studio.md` | `dext-schema.yaml` + Studio visual mapper session |
+| **dext-tier2** | `dext-tier2.md` | Audit/saga/notifier/SBOM + gRPC-Web/TLS/HTTP3/contract/tunnel stubs |
 | **dext-logging** | `dext-logging.md` | Structured logging (`ILogger`), Log Levels, Async logging (RingBuffer), APM sinks (Seq, OpenTelemetry OTLP) |
 | **dext-resilience** | `dext-resilience.md` | Resilience Pipeline, Polly-style fault handling (Retry, Circuit Breaker, Fallback, Timeout) |
 | **dext-realtime** | `dext-realtime.md` | Hubs (`THub`), SignalR-compatible real-time messaging, groups, `IHubContext<T>` |
 | **dext-database-as-api** | `dext-database-as-api.md` | Zero-code CRUD REST API from ORM entities (`MapDataApi<T>`) |
 | **dext-desktop-ui** | `dext-desktop-ui.md` | VCL desktop apps, Navigator (Flutter-inspired), Magic Binding (declarative two-way), MVVM, multi-renderer UI DSL (S86) |
 | **dext-server-adapters** | `dext-server-adapters.md` | Indy adapter (self-hosted), SSL/HTTPS (OpenSSL/Taurus), `Run` vs `Start`, deployment patterns, WebBroker/ISAPI (roadmap) |
-| **dext-ai** | `dext-ai.md` | AddDextAI chat DX (S79), SSE token streaming, `dext new ai-agent` |
+| **dext-ai** | `dext-ai.md` | AddDextAI chat DX (S79), SSE/Hub streaming, MCP bridge, embeddings/RAG, `dext new ai-agent` |
 | **dext-mcp** | `dext-mcp.md` | Model Context Protocol, MCP servers, registering tools, resources, and prompts, database function calling |
+| **dext-secrets** | `dext-secrets.md` | `IDextSecretStore`, Windows Credential Manager, DPAPI, S67 pipeline |
 | **dext-symbols** | `dext-symbols.md` | Locate codebase classes, interfaces, records, methods, properties, and constants using pre-generated root maps |
 
 
@@ -180,6 +192,53 @@ Skills are loaded dynamically when the agent needs them. The README is always lo
 - Implementing Magic Binding (declarative two-way binding)
 - Following MVVM pattern with ViewModel + Controller + Frame
 - Using the multi-renderer UI DSL (`TUiWidget`, `IDextUiRenderer`, `AddDextUI`)
+
+**Load `dext-mongo`** when:
+
+- Using `IMongoClient` / collections, wire mock, change streams, or vector search
+- Writing ORM-style filters: `TMongoPrototype.Entity<T>` + `Find((d.Sku=…) and …).Sort(d.Name.Asc)`
+- Scaffolding with `dext new mongo-api`
+
+**Load `dext-faas`** when:
+
+- Building Lambda `bootstrap` / Azure Functions custom handlers
+- Using `dext new lambda`, `dext new azure-function`, or `dext publish lambda`
+
+**Load `dext-hybrid-cache`** when:
+
+- Registering `AddHybridCache`, tags, stampede metrics, or `/health/ready` probes
+
+**Load `dext-async`** when:
+
+- Composing `WhenAll` / `WhenAny`, `TAsyncTask.&For`, progress, or `TTestScheduler`
+
+**Load `dext-distributed-lock`** when:
+
+- Using `TMemoryDistributedLock` or cluster rate-limit doubles
+
+**Load `dext-testcontainers`** when:
+
+- Starting Postgres/Redis/MinIO/Mongo via `TMemoryContainerRuntime`
+
+**Load `dext-aspire`** when:
+
+- Building AppHost graphs, `WithReference`, or `dext new apphost`
+
+**Load `dext-amqp`** when:
+
+- Wiring RabbitMQ-shaped `IDextQueueProvider` instead of SQS/Service Bus
+
+**Load `dext-i18n`** when:
+
+- Localizing with catalogs, Accept-Language, or `UseRequestLocalization`
+
+**Load `dext-studio`** when:
+
+- Round-tripping `dext-schema.yaml` or the Studio mapper session
+
+**Load `dext-tier2`** when:
+
+- Using audit/saga/notifier/SBOM or Tier2 protocol stubs
 
 **Load `dext-mcp`** when:
 

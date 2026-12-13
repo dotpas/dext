@@ -120,6 +120,8 @@ Exceeded requests return `429 Too Many Requests` with headers:
 ## Gateway Lite (S83)
 
 ```pascal
+uses Dext.Web; // UseGateway, TGatewayBuilder, TMemoryGatewayUpstream
+
 App.UseGateway(
   procedure(var Builder: TGatewayBuilder)
   begin
@@ -136,7 +138,21 @@ App.UseGateway(
 - Per-route FixedWindow when `PermitLimit > 0`.
 - `RequireJwt` validates Bearer, sets `User`, forwards `Authorization`.
 - Inject `TMemoryGatewayUpstream` via `.Upstream(...)` in tests.
-- Deferred: Redis limits, `gateway.yaml`, Hub proxy.
+
+### gateway.yaml / BFF / upstreams
+
+```pascal
+uses Dext.Web.Gateway.Yaml;
+
+Options := TGatewayYamlLoader.Load(
+  'traceHeader: X-Trace-Id' + sLineBreak +
+  '- name: orders / path: /orders / upstream: http://orders.local:8081 / limit: 100 / window: 60');
+App.UseGateway(Options);
+
+Json := TGatewayBffAggregator.Aggregate(Upstream, Calls);
+// TRedisReadyRateLimiter — FixedWindow in-process, Backend label ready for Redis
+// THubWsGatewayUpstream / TGrpcGatewayUpstream — unit-path stubs (live wire Cesar-gated)
+```
 
 ## Response Caching
 
@@ -398,9 +414,21 @@ App.Builder.UseMiddleware(TCompressionMiddleware);
 ## OData on DataAPI (S84)
 
 ```http
-GET /api/customers?$filter=Age gt 21&$orderby=Name desc&$top=20
+GET /api/customers?$filter=Age gt 21 and City eq 'Lisbon'&$orderby=Name desc&$top=20&$skip=0
+GET /api/customers?$select=Name,Age&$expand=Orders
+GET /api/customers?$expand=Orders($expand=Lines)
 GET /api/customers?$filter=contains(Name,'Ada')&$count=true
+GET /api/customers?q=ada lisbon
 GET /api/customers?age_gt=21&_limit=20
 ```
 
-OData keys and legacy filters coexist. `$count=true` wraps `{"@odata.count":N,"value":[…]}`. `contains` / `startswith` / `endswith` map to `LIKE`. CSDL/`$metadata`/batch deferred.
+OData keys and legacy filters coexist. `$count=true` wraps `{"@odata.count":N,"value":[…]}`. `contains` / `startswith` / `endswith` map to `LIKE`. Nested `$expand` flattens via `ExpandPaths`. `?q=` uses `IDextSearch` when registered (skill `dext-search`).
+
+```pascal
+uses Dext.Web.DataApi.OData;
+
+Csdl := TOdataMetadata.BuildCsdl('Customers', 'Customer');
+Parts := TOdataBatch.ParseSimple(RequestBody); // Method / Url / Body
+```
+
+L1+L2 app cache → skill `dext-hybrid-cache`. Zero-code CRUD → skill `dext-database-as-api`.

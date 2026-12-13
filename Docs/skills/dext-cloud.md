@@ -1,9 +1,9 @@
 ---
 name: dext-cloud
-description: Use Dext.Cloud storage, queues, email, and document DB (IDextStorageProvider, IDextQueueProvider, IDextEmailProvider, IDextDocumentDbProvider, UseS3, UseMinIO, UseAzureBlob, UseSqs, UseServiceBus, UseSes, UseSendGrid, UseCosmosDb, SigV4).
+description: Use AddDextCloud and Dext.Cloud providers — storage, queues, email, document DB (IDextStorageProvider, IDextQueueProvider, IDextEmailProvider, IDextDocumentDbProvider, UseS3, UseMinIO, UseAzureBlob, UseSqs, UseServiceBus, UseSes, UseSendGrid, UseCosmosDb, SigV4).
 ---
 
-# Dext.Cloud — Object Storage (S53)
+# Dext.Cloud — AddDextCloud + providers (S53)
 
 ## Import
 
@@ -11,7 +11,33 @@ description: Use Dext.Cloud storage, queues, email, and document DB (IDextStorag
 uses Dext.Cloud;
 ```
 
-## Register
+## AddDextCloud (preferred DI entry)
+
+```pascal
+// Local / unit path — in-memory doubles, no cloud account
+TDextCloudServiceExtensions.AddDextCloud(Services);
+TDextCloudServiceExtensions.AddDextCloud(Services, 'memory');
+
+// Live profiles (credentials from env or options)
+TDextCloudServiceExtensions.AddDextCloud(Services, 'minio');
+TDextCloudServiceExtensions.AddDextCloud(Services, 'aws');
+TDextCloudServiceExtensions.AddDextCloud(Services, 'azure');
+
+TDextCloudServiceExtensions.AddDextCloud(Services,
+  TDextCloudOptions.MinIO('key', 'secret', 'localhost:9000'));
+
+Cloud := TDextServices.GetRequiredService<IDextCloud>(Provider);
+Cloud.Storage.UploadAsync(...);
+```
+
+```bash
+dext new cloud MyCloud
+dext new cloud MyCloud --profile memory
+```
+
+Scaffolds `AddDextCloud` plus `GET /cloud/ping`. AMQP alternative queue: skill `dext-amqp`. FaaS: skill `dext-faas`.
+
+## Register individual providers
 
 ```pascal
 Services.UseS3(AccessKey, SecretKey, 'sa-east-1');

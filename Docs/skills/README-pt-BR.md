@@ -26,9 +26,23 @@ Pacotes de instruções focados para escrever código **Dext** (framework modern
 | **dext-resilience** | `dext-resilience.md` | Pipeline de Resiliência estilo Polly (Retry, Circuit Breaker, Fallback, Timeout) |
 | **dext-realtime** | `dext-realtime.md` | Hubs (`THub`), mensagens em tempo real compatíveis com SignalR, grupos, `IHubContext<T>` |
 | **dext-database-as-api** | `dext-database-as-api.md` | API REST CRUD instantânea de entidades ORM com zero código (`MapDataApi<T>`) |
-| **dext-desktop-ui** | `dext-desktop-ui.md` | Aplicativos desktop VCL, Navigator (inspirado no Flutter), Magic Binding (bidirecional, declarativo), MVVM |
+| **dext-cloud** | `dext-cloud.md` | `AddDextCloud`, storage/fila/email/document DB S53, S3/MinIO/Azure |
+| **dext-mongo** | `dext-mongo.md` | API de documentos S81, wire/streams/vector, DSL `TMongoPrototype`, `dext new mongo-api` |
+| **dext-faas** | `dext-faas.md` | Lambda `provided.al2023`, Azure Functions, CLIs `dext new lambda` / `azure-function` |
+| **dext-hybrid-cache** | `dext-hybrid-cache.md` | `IHybridCache` L1+L2, tags, stampede, health profundo |
+| **dext-async** | `dext-async.md` | `TAsyncTask` WhenAll/WhenAny, Parallel For, progresso, retry/timeout |
+| **dext-distributed-lock** | `dext-distributed-lock.md` | Lock distribuído em memória + rate-limit de cluster |
+| **dext-testcontainers** | `dext-testcontainers.md` | Runtime Testcontainers-like em memória |
+| **dext-aspire** | `dext-aspire.md` | Aspire AppHost, `WithReference`, `dext new apphost` |
+| **dext-amqp** | `dext-amqp.md` | Fila AMQP estilo RabbitMQ (`IDextQueueProvider`) |
+| **dext-i18n** | `dext-i18n.md` | Localização Accept-Language, catálogos JSON, middleware |
+| **dext-studio** | `dext-studio.md` | `dext-schema.yaml` + sessão do mapper Studio |
+| **dext-tier2** | `dext-tier2.md` | Stubs Tier2 (audit/saga/notifier/SBOM/protocolos) |
+| **dext-desktop-ui** | `dext-desktop-ui.md` | Aplicativos desktop VCL, Navigator, Magic Binding, MVVM, UI DSL S86 |
 | **dext-server-adapters** | `dext-server-adapters.md` | Adaptador Indy (self-hosted), SSL/HTTPS (OpenSSL/Taurus), `Run` vs `Start`, padrões de deploy, WebBroker/ISAPI (roadmap) |
+| **dext-ai** | `dext-ai.md` | AddDextAI, SSE/Hub, ponte MCP, embeddings/RAG |
 | **dext-mcp** | `dext-mcp.md` | Model Context Protocol, servidores MCP, registrar ferramentas, recursos e prompts, chamadas de BD via IA |
+| **dext-secrets** | `dext-secrets.md` | `IDextSecretStore`, Credential Manager, DPAPI |
 | **dext-symbols** | `dext-symbols.md` | Localizar classes, interfaces, records, métodos, propriedades e constantes no código usando mapas pré-gerados na raiz |
 
 
@@ -176,6 +190,52 @@ As habilidades são carregadas dinamicamente quando o agente precisa delas. O RE
 - Construir aplicativos desktop VCL com o Dext Navigator
 - Implementar o Magic Binding (binding bidirecional declarativo)
 - Seguir o padrão MVVM com ViewModel + Controller + Frame
+
+**Carregue `dext-mongo`** quando:
+
+- Usar `IMongoClient`, wire mock, change streams ou vector search
+- Escrever filtros ORM-style: `TMongoPrototype.Entity<T>` + `Find((d.Sku=…) and …).Sort(d.Name.Asc)`
+- Scaffold com `dext new mongo-api`
+
+**Carregue `dext-faas`** quando:
+
+- Criar handlers Lambda / Azure Functions ou usar `dext new lambda` / `azure-function`
+
+**Carregue `dext-hybrid-cache`** quando:
+
+- Registrar `AddHybridCache`, tags, métricas de stampede ou probes `/health/ready`
+
+**Carregue `dext-async`** quando:
+
+- Compor `WhenAll` / `WhenAny`, `TAsyncTask.&For`, progresso ou `TTestScheduler`
+
+**Carregue `dext-distributed-lock`** quando:
+
+- Usar `TMemoryDistributedLock` ou rate-limit de cluster em memória
+
+**Carregue `dext-testcontainers`** quando:
+
+- Subir Postgres/Redis/MinIO/Mongo via `TMemoryContainerRuntime`
+
+**Carregue `dext-aspire`** quando:
+
+- Montar grafo AppHost, `WithReference` ou `dext new apphost`
+
+**Carregue `dext-amqp`** quando:
+
+- Usar fila AMQP no lugar de SQS/Service Bus
+
+**Carregue `dext-i18n`** quando:
+
+- Localizar com catálogos, Accept-Language ou `UseRequestLocalization`
+
+**Carregue `dext-studio`** quando:
+
+- Round-trip de `dext-schema.yaml` ou sessão do mapper Studio
+
+**Carregue `dext-tier2`** quando:
+
+- Usar stubs de audit/saga/notifier/SBOM ou protocolos Tier2
 
 **Carregue `dext-mcp`** quando:
 

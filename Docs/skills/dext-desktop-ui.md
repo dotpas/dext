@@ -35,9 +35,22 @@ finally
 end;
 
 TDextUiServiceExtensions.AddDextUI(Services, TDextUiOptions.Default.UseVcl);
+// also: .UseMemory / .UseFmx / .UseSkia / .UseWeb
 ```
 
-`Dext.UI.Core` defines `DEXT_UI_VCL`. Do not pull FMX/Skia into apps that only need VCL. Book: `11-desktop-ui/ui-dsl.md`.
+| Backend | Option | Status |
+|---------|--------|--------|
+| Memory | `UseMemory` | Product (tests) |
+| VCL | `UseVcl` (`DEXT_UI_VCL`) | Product |
+| FMX / Skia / Web | `UseFmx` / `UseSkia` / `UseWeb` | Scaffold (no FireMonkey link in Core) |
+
+```pascal
+Nav := TDextUiNavDsl.Create(Renderer);
+Nav.Map('/home', function: TUiWidget begin Result := TUiWidget.Text('Home'); end);
+Nav.Navigate('/home', HostPanel);
+```
+
+Tree helpers: `Root.FindByClickId('save')`, `Root.FindByKey('email')`. Book: `11-desktop-ui/ui-dsl.md`.
 
 ---
 
