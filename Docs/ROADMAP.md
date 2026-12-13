@@ -116,6 +116,7 @@ Status | Task | Spec | Description
 - [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
 - [x] **AddDextAI project DX (local)**: [S79](Specs/S79-AddDextAI.md) template + SSE streaming; Hub/RAG still open.
 - [ ] **Unified Full-Text Search**: [S82](Specs/S82-Dext-Search.md) multi-dialect + FTS5 fallback + hybrid later.
+- [ ] **Dext Testing MCP Server**: [S96](Specs/S96-Dext-Testing-MCP-Server.md) test runner as MCP tools (list, run, failures, rerun) on `Dext.AI.MCP`; idea, open cases listed.
 
 ### Wave E / platform
 - [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT edge shipped; Redis/yaml/Hubs still open.
@@ -219,6 +220,7 @@ Status | Tarefa | Spec | Descrição
 - [ ] **Transactional Outbox + Idempotency**: [S85](Specs/S85-Transactional-Outbox.md).
 - [x] **AddDextAI (DX de projeto, local)**: [S79](Specs/S79-AddDextAI.md) template + SSE; Hub/RAG ainda abertos.
 - [ ] **Full-Text Search unificado**: [S82](Specs/S82-Dext-Search.md) multi-dialeto + fallback FTS5 + hybrid depois.
+- [ ] **Servidor MCP do Dext Testing**: [S96](Specs/S96-Dext-Testing-MCP-Server.md) o runner de testes como ferramentas MCP (listar, executar, falhas, reexecutar) sobre o `Dext.AI.MCP`; ideia, com os casos em aberto listados.
 
 ### Onda E / plataforma
 - [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT na borda; Redis/yaml/Hubs abertos.
