@@ -18,6 +18,8 @@ uses
   Dext.Testing,
   Dext.Testing.Attributes,
   Dext.Core.SmartTypes,
+  Dext.DI.Interfaces,
+  Dext.DI.Core,
   Dext.Mongo,
   Dext.Mongo.Client,
   Dext.Mongo.Builders,
@@ -26,6 +28,7 @@ uses
   Dext.Mongo.Wire,
   Dext.Mongo.ChangeStreams,
   Dext.Mongo.VectorSearch,
+  Dext.Mongo.Extensions,
   Dext.Collections;
 
 type
@@ -112,6 +115,10 @@ type
     [Test]
     [Ignore('Requires live MongoDB Atlas cluster for Builders DSL (DFE-26)')]
     procedure LiveAtlas_BuildersFluent_Pending;
+    [Test]
+    procedure Extensions_AddMongo_RegistersClient;
+    [Test]
+    procedure Extensions_AddMongoWireMock_RegistersClient;
   end;
 
 implementation
@@ -622,6 +629,38 @@ end;
 procedure TDextMongoTests.LiveAtlas_BuildersFluent_Pending;
 begin
   raise EDextMongoException.Create('Live Atlas Builders fluent pending DFE-26');
+end;
+
+procedure TDextMongoTests.Extensions_AddMongo_RegistersClient;
+var
+  Services: IServiceCollection;
+  Provider: IServiceProvider;
+  Client: IMongoClient;
+  Col: IMongoCollection;
+begin
+  Services := TDextDIFactory.CreateServiceCollection;
+  TMongoServiceExtensions.AddMongo(Services, 'mongodb://localhost:27017/demo');
+  Provider := Services.BuildServiceProvider;
+  Client := TDextServices.GetRequiredService<IMongoClient>(Provider);
+  Dext.Assertions.Should(Client <> nil).BeTrue;
+  Col := Client.GetDatabase('demo').GetCollection('items');
+  Dext.Assertions.Should(Col.InsertOne('{"name":"from-di"}') <> '').BeTrue;
+  Dext.Assertions.Should(Col.CountDocuments).Be(1);
+end;
+
+procedure TDextMongoTests.Extensions_AddMongoWireMock_RegistersClient;
+var
+  Services: IServiceCollection;
+  Provider: IServiceProvider;
+  Client: IMongoClient;
+begin
+  Services := TDextDIFactory.CreateServiceCollection;
+  TMongoServiceExtensions.AddMongoWireMock(Services, 'mongodb://localhost:27017/demo');
+  Provider := Services.BuildServiceProvider;
+  Client := TDextServices.GetRequiredService<IMongoClient>(Provider);
+  Dext.Assertions.Should(Client <> nil).BeTrue;
+  Dext.Assertions.Should(
+    Client.GetDatabase('demo').GetCollection('items').InsertOne('{"n":1}') <> '').BeTrue;
 end;
 
 end.

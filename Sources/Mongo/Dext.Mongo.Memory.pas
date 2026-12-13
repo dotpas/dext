@@ -63,23 +63,37 @@ type
     procedure Emit(AOp: TMongoChangeOperation; const ADatabase, ACollection,
       ADocumentJson: string);
   public
+    /// <summary>Creates an empty in-memory store with a change-stream hub.</summary>
     constructor Create;
     destructor Destroy; override;
+    /// <summary>Inserts one document; returns the <c>_id</c>.</summary>
     function InsertOne(const ADatabase, ACollection, ADocumentJson: string): string;
+    /// <summary>Finds documents matching filter JSON.</summary>
     function Find(const ADatabase, ACollection, AFilterJson: string): IList<string>;
+    /// <summary>Updates the first matching document; returns matched count.</summary>
     function UpdateOne(const ADatabase, ACollection, AFilterJson, AUpdateJson: string): Integer;
+    /// <summary>Deletes the first matching document; returns deleted count.</summary>
     function DeleteOne(const ADatabase, ACollection, AFilterJson: string): Integer;
+    /// <summary>Deletes all matching documents; returns deleted count.</summary>
     function DeleteMany(const ADatabase, ACollection, AFilterJson: string): Integer;
+    /// <summary>Counts documents matching filter JSON.</summary>
     function CountDocuments(const ADatabase, ACollection, AFilterJson: string): Integer;
+    /// <summary>Inserts many documents; returns their <c>_id</c> values.</summary>
     function InsertMany(const ADatabase, ACollection: string;
       const ADocumentsJson: IList<string>): IList<string>;
+    /// <summary>Runs an aggregation pipeline (JSON array of stages).</summary>
     function Aggregate(const ADatabase, ACollection, APipelineJson: string): IList<string>;
+    /// <summary>Creates an index; returns the index name.</summary>
     function CreateIndex(const ADatabase, ACollection, AKeysJson, AName: string;
       AUnique: Boolean): string;
+    /// <summary>Lists index definitions as JSON objects.</summary>
     function ListIndexes(const ADatabase, ACollection: string): IList<string>;
+    /// <summary>Drops an index by name.</summary>
     function DropIndex(const ADatabase, ACollection, AName: string): Boolean;
+    /// <summary>Opens an in-process change stream for the collection.</summary>
     function Watch(const ADatabase, ACollection: string;
       const APipelineJson: string = '[]'): IMongoChangeStream;
+    /// <summary>Publishes a change event to watchers (hub).</summary>
     procedure Publish(const AEvent: TMongoChangeEvent);
   end;
 

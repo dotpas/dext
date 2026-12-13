@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2025 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -39,12 +52,19 @@ type
   private
     FJson: string;
   public
+    /// <summary>Empty filter (<c>{}</c>).</summary>
     class function Empty: TMongoFilterDefinition; static;
+    /// <summary>Wraps raw filter JSON.</summary>
     class function FromJson(const AJson: string): TMongoFilterDefinition; static;
+    /// <summary>Renders an expression tree to a filter definition.</summary>
     class function FromExpression(const AExpression: IExpression): TMongoFilterDefinition; static;
+    /// <summary>Logical <c>$and</c> with another filter.</summary>
     function AndAlso(const AOther: TMongoFilterDefinition): TMongoFilterDefinition;
+    /// <summary>Logical <c>$or</c> with another filter.</summary>
     function OrElse(const AOther: TMongoFilterDefinition): TMongoFilterDefinition;
+    /// <summary>Materializes the filter JSON string.</summary>
     function Render: string;
+    /// <summary>Underlying JSON text.</summary>
     property Json: string read FJson;
   end;
 
@@ -53,9 +73,13 @@ type
   private
     FJson: string;
   public
+    /// <summary>Empty projection.</summary>
     class function Empty: TMongoProjectionDefinition; static;
+    /// <summary>Wraps raw projection JSON.</summary>
     class function FromJson(const AJson: string): TMongoProjectionDefinition; static;
+    /// <summary>Materializes the projection JSON string.</summary>
     function Render: string;
+    /// <summary>Underlying JSON text.</summary>
     property Json: string read FJson;
   end;
 
@@ -64,9 +88,13 @@ type
   private
     FJson: string;
   public
+    /// <summary>Empty sort.</summary>
     class function Empty: TMongoSortDefinition; static;
+    /// <summary>Wraps raw sort JSON.</summary>
     class function FromJson(const AJson: string): TMongoSortDefinition; static;
+    /// <summary>Materializes the sort JSON string.</summary>
     function Render: string;
+    /// <summary>Underlying JSON text.</summary>
     property Json: string read FJson;
   end;
 
@@ -75,40 +103,55 @@ type
   private
     FJson: string;
   public
+    /// <summary>Empty update.</summary>
     class function Empty: TMongoUpdateDefinition; static;
+    /// <summary>Wraps raw update JSON.</summary>
     class function FromJson(const AJson: string): TMongoUpdateDefinition; static;
+    /// <summary>Materializes the update JSON string.</summary>
     function Render: string;
+    /// <summary>Underlying JSON text.</summary>
     property Json: string read FJson;
   end;
 
   /// <summary>Renders expression trees to Mongo filter JSON.</summary>
   TMongoExpressionRenderer = class
   public
+    /// <summary>Converts an <see cref="IExpression"/> to Mongo filter JSON.</summary>
     class function ToFilterJson(const AExpression: IExpression): string; static;
   end;
 
   /// <summary>Resolves POCO property names to BSON element names.</summary>
   TMongoElementNames = class
   public
+    /// <summary>Maps a property name through <c>[BsonElement]</c> / <c>[BsonId]</c>.</summary>
     class function Resolve(ATypeInfo: PTypeInfo; const APropertyName: string): string; overload; static;
+    /// <summary>Maps a Prop info to its BSON element name.</summary>
     class function Resolve(ATypeInfo: PTypeInfo; const AProp: IPropInfo): string; overload; static;
   end;
 
   /// <summary>Shared helpers for Builders (must be interface-visible for generics).</summary>
   TMongoBuilderHelpers = class
   public
+    /// <summary>BSON field name for a Prop (falls back to column name).</summary>
     class function FieldNameOf(const AProp: IPropInfo): string; static;
+    /// <summary>Builds <c>{"field": value}</c> equality JSON.</summary>
     class function FieldEqJson(const AField: string; const AValue: TValue): string; static;
+    /// <summary>Builds <c>{"field":{"$op":value}}</c> JSON.</summary>
     class function FieldOpJson(const AField, AOp: string; const AValue: TValue): string; static;
+    /// <summary>Shallow-merges two JSON object strings.</summary>
     class function CombineJsonObjects(const ALeft, ARight: string): string; static;
+    /// <summary>Wraps two filters in <c>$and</c>.</summary>
     class function AndFilterJson(const ALeft, ARight: string): string; static;
+    /// <summary>Wraps two filters in <c>$or</c>.</summary>
     class function OrFilterJson(const ALeft, ARight: string): string; static;
+    /// <summary>Converts a <see cref="TValue"/> to a JSON node (caller owns).</summary>
     class function ValueToJsonValue(const AValue: TValue): TJSONValue; static;
   end;
 
   /// <summary>Internal BSON-aware prototype cache (avoids E2506 for generics).</summary>
   TMongoPrototypeCache = class
   public
+    /// <summary>Returns a cached BSON-aware prototype instance for <paramref name="ATypeInfo"/>.</summary>
     class function GetOrCreate(ATypeInfo: PTypeInfo): TObject; static;
   end;
 
@@ -118,74 +161,118 @@ type
   /// </summary>
   TMongoPrototype = class
   public
+    /// <summary>Shared prototype entity for Smart Property filter expressions.</summary>
     class function Entity<T: class>: T; static;
   end;
 
   /// <summary>Non-generic filter helpers (field name / Prop / expression).</summary>
   TMongoFilter = class
   public
+    /// <summary>Empty filter definition.</summary>
     class function Empty: TMongoFilterDefinition; static;
+    /// <summary>Equality on a BSON field name.</summary>
     class function Eq(const AField: string; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary>Equality on a Smart Property.</summary>
     class function Eq(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$ne</c> on a BSON field name.</summary>
     class function Ne(const AField: string; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$ne</c> on a Smart Property.</summary>
     class function Ne(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$gt</c> on a BSON field name.</summary>
     class function Gt(const AField: string; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$gt</c> on a Smart Property.</summary>
     class function Gt(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$gte</c> on a BSON field name.</summary>
     class function Gte(const AField: string; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$gte</c> on a Smart Property.</summary>
     class function Gte(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$lt</c> on a BSON field name.</summary>
     class function Lt(const AField: string; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$lt</c> on a Smart Property.</summary>
     class function Lt(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$lte</c> on a BSON field name.</summary>
     class function Lte(const AField: string; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary><c>$lte</c> on a Smart Property.</summary>
     class function Lte(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; overload; static;
+    /// <summary>Combines filters with <c>$and</c>.</summary>
     class function AndAlso(const ALeft, ARight: TMongoFilterDefinition): TMongoFilterDefinition; static;
+    /// <summary>Combines filters with <c>$or</c>.</summary>
     class function OrElse(const ALeft, ARight: TMongoFilterDefinition): TMongoFilterDefinition; static;
+    /// <summary>Builds a filter from an expression tree.</summary>
     class function Where(const AExpression: IExpression): TMongoFilterDefinition; overload; static;
+    /// <summary>Builds a filter from a BooleanExpression (ORM DSL).</summary>
     class function Where(const AValue: BooleanExpression): TMongoFilterDefinition; overload; static;
   end;
 
   /// <summary>Typed filter builder (C# <c>Builders&lt;T&gt;.Filter</c>).</summary>
   TMongoFilterBuilder<T: class> = class
   public
+    /// <summary>Empty filter.</summary>
     class function Empty: TMongoFilterDefinition; static;
+    /// <summary>Builds a filter from a typed predicate over the prototype.</summary>
     class function Where(const APredicate: TMongoPredicate<T>): TMongoFilterDefinition; overload; static;
+    /// <summary>Builds a filter from an expression tree.</summary>
     class function Where(const AExpression: IExpression): TMongoFilterDefinition; overload; static;
+    /// <summary>Builds a filter from a BooleanExpression.</summary>
     class function Where(const AValue: BooleanExpression): TMongoFilterDefinition; overload; static;
+    /// <summary>Equality on a Smart Property.</summary>
     class function Eq(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; static;
+    /// <summary>Equality on a raw BSON field.</summary>
     class function EqField(const AField: string; const AValue: TValue): TMongoFilterDefinition; static;
+    /// <summary><c>$ne</c> on a Smart Property.</summary>
     class function Ne(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; static;
+    /// <summary><c>$gt</c> on a Smart Property.</summary>
     class function Gt(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; static;
+    /// <summary><c>$gte</c> on a Smart Property.</summary>
     class function Gte(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; static;
+    /// <summary><c>$lt</c> on a Smart Property.</summary>
     class function Lt(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; static;
+    /// <summary><c>$lte</c> on a Smart Property.</summary>
     class function Lte(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; static;
+    /// <summary>Combines filters with <c>$and</c>.</summary>
     class function AndAlso(const ALeft, ARight: TMongoFilterDefinition): TMongoFilterDefinition; static;
+    /// <summary>Combines filters with <c>$or</c>.</summary>
     class function OrElse(const ALeft, ARight: TMongoFilterDefinition): TMongoFilterDefinition; static;
   end;
 
   /// <summary>Typed projection builder.</summary>
   TMongoProjectionBuilder<T: class> = class
   public
+    /// <summary>Includes a Smart Property (<c>field:1</c>).</summary>
     class function Include(const AProp: IPropInfo): TMongoProjectionDefinition; static;
+    /// <summary>Includes a raw BSON field.</summary>
     class function IncludeField(const AField: string): TMongoProjectionDefinition; static;
+    /// <summary>Excludes a Smart Property (<c>field:0</c>).</summary>
     class function Exclude(const AProp: IPropInfo): TMongoProjectionDefinition; static;
+    /// <summary>Excludes a raw BSON field.</summary>
     class function ExcludeField(const AField: string): TMongoProjectionDefinition; static;
+    /// <summary>Merges two projections.</summary>
     class function Combine(const ALeft, ARight: TMongoProjectionDefinition): TMongoProjectionDefinition; static;
   end;
 
   /// <summary>Typed update builder (C# <c>Update.Set</c>).</summary>
   TMongoUpdateBuilder<T: class> = class
   public
+    /// <summary><c>$set</c> on a Smart Property.</summary>
     class function &Set(const AProp: IPropInfo; const AValue: TValue): TMongoUpdateDefinition; static;
+    /// <summary><c>$set</c> on a raw BSON field.</summary>
     class function SetField(const AField: string; const AValue: TValue): TMongoUpdateDefinition; static;
+    /// <summary>Merges two update definitions.</summary>
     class function Combine(const ALeft, ARight: TMongoUpdateDefinition): TMongoUpdateDefinition; static;
   end;
 
   /// <summary>Typed sort builder.</summary>
   TMongoSortBuilder<T: class> = class
   public
+    /// <summary>Ascending sort on a Smart Property.</summary>
     class function Ascending(const AProp: IPropInfo): TMongoSortDefinition; static;
+    /// <summary>Ascending sort on a raw BSON field.</summary>
     class function AscendingField(const AField: string): TMongoSortDefinition; static;
+    /// <summary>Descending sort on a Smart Property.</summary>
     class function Descending(const AProp: IPropInfo): TMongoSortDefinition; static;
+    /// <summary>Descending sort on a raw BSON field.</summary>
     class function DescendingField(const AField: string): TMongoSortDefinition; static;
+    /// <summary>Merges two sort definitions.</summary>
     class function Combine(const ALeft, ARight: TMongoSortDefinition): TMongoSortDefinition; static;
   end;
 
@@ -195,11 +282,17 @@ type
   /// </summary>
   TMongoBuilders<T: class> = class
   public
+    /// <summary>Shortcut for <see cref="TMongoFilterBuilder.Where"/>.</summary>
     class function FilterWhere(const APredicate: TMongoPredicate<T>): TMongoFilterDefinition; static;
+    /// <summary>Shortcut for equality filter.</summary>
     class function FilterEq(const AProp: IPropInfo; const AValue: TValue): TMongoFilterDefinition; static;
+    /// <summary>Shortcut for projection include.</summary>
     class function ProjectInclude(const AProp: IPropInfo): TMongoProjectionDefinition; static;
+    /// <summary>Shortcut for <c>$set</c>.</summary>
     class function UpdateSet(const AProp: IPropInfo; const AValue: TValue): TMongoUpdateDefinition; static;
+    /// <summary>Shortcut for ascending sort.</summary>
     class function SortAscending(const AProp: IPropInfo): TMongoSortDefinition; static;
+    /// <summary>Shortcut for descending sort.</summary>
     class function SortDescending(const AProp: IPropInfo): TMongoSortDefinition; static;
   end;
 
@@ -214,16 +307,25 @@ type
     FLimit: Integer;
     function BuildPipeline: string;
   public
+    /// <summary>Starts a fluent find with the given filter.</summary>
     constructor Create(const AInner: IMongoCollection; const AFilter: TMongoFilterDefinition);
+    /// <summary>Applies a projection definition.</summary>
     function Project(const AProjection: TMongoProjectionDefinition): TMongoFindFluent<T>; overload;
+    /// <summary>Projects a single Smart Property.</summary>
     function Project(const AProp: IPropInfo): TMongoFindFluent<T>; overload;
     /// <summary>ORM style: <c>.Sort(d.Name.Asc)</c>.</summary>
     function Sort(const AOrder: IOrderBy): TMongoFindFluent<T>; overload;
+    /// <summary>Applies a sort definition.</summary>
     function Sort(const ASort: TMongoSortDefinition): TMongoFindFluent<T>; overload;
+    /// <summary>Skips the first <paramref name="ASkip"/> matches.</summary>
     function Skip(ASkip: Integer): TMongoFindFluent<T>;
+    /// <summary>Limits the result set size.</summary>
     function Limit(ALimit: Integer): TMongoFindFluent<T>;
+    /// <summary>Materializes matching POCOs.</summary>
     function ToList: IList<T>;
+    /// <summary>Returns the first match or nil.</summary>
     function FirstOrDefault: T;
+    /// <summary>Counts documents matching the current filter.</summary>
     function CountDocuments: Integer;
   end;
 
@@ -235,44 +337,51 @@ type
   public
     /// <summary>Builds a filter definition (ORM <c>Where</c>).</summary>
     function Where(const AValue: BooleanExpression): TMongoFilterDefinition; overload;
+    /// <summary>Builds a filter from an expression tree.</summary>
     function Where(const AExpression: IExpression): TMongoFilterDefinition; overload;
+    /// <summary>Builds a filter from a fluent expression.</summary>
     function Where(const AExpression: TFluentExpression): TMongoFilterDefinition; overload;
     /// <summary>ORM style: <c>Find((d.Sku = 'W-1') and (d.Qty &gt; 1))</c>.</summary>
     function Find(const AValue: BooleanExpression): TMongoFindFluent<T>; overload;
+    /// <summary>Starts a fluent find from an expression tree.</summary>
     function Find(const AExpression: IExpression): TMongoFindFluent<T>; overload;
+    /// <summary>Starts a fluent find from a fluent expression.</summary>
     function Find(const AExpression: TFluentExpression): TMongoFindFluent<T>; overload;
+    /// <summary>Starts a fluent find from a filter definition.</summary>
     function Find(const AFilter: TMongoFilterDefinition): TMongoFindFluent<T>; overload;
+    /// <summary>Updates one document matching a BooleanExpression.</summary>
     function UpdateOne(const AValue: BooleanExpression;
       const AUpdate: TMongoUpdateDefinition): Integer; overload;
+    /// <summary>Updates one document matching a filter definition.</summary>
     function UpdateOne(const AFilter: TMongoFilterDefinition;
       const AUpdate: TMongoUpdateDefinition): Integer; overload;
+    /// <summary>Deletes one document matching a BooleanExpression.</summary>
     function DeleteOne(const AValue: BooleanExpression): Integer; overload;
+    /// <summary>Deletes one document matching a filter definition.</summary>
     function DeleteOne(const AFilter: TMongoFilterDefinition): Integer; overload;
+    /// <summary>Deletes all documents matching a BooleanExpression.</summary>
     function DeleteMany(const AValue: BooleanExpression): Integer; overload;
+    /// <summary>Deletes all documents matching a filter definition.</summary>
     function DeleteMany(const AFilter: TMongoFilterDefinition): Integer; overload;
+    /// <summary>Counts documents matching a BooleanExpression.</summary>
     function CountDocuments(const AValue: BooleanExpression): Integer; overload;
+    /// <summary>Counts documents matching a filter definition.</summary>
     function CountDocuments(const AFilter: TMongoFilterDefinition): Integer; overload;
   end;
 
 implementation
 
 uses
-  System.Generics.Collections,
+  Dext.Collections.Dict,
   Dext.Core.Reflection,
   Dext.Mongo.Filter;
 
 var
-  GMongoPrototypeCache: TDictionary<PTypeInfo, TObject>;
+  GMongoPrototypeCache: IDictionary<PTypeInfo, TObject>;
 
 procedure FreeMongoPrototypeCache;
-var
-  Obj: TObject;
 begin
-  if GMongoPrototypeCache = nil then
-    Exit;
-  for Obj in GMongoPrototypeCache.Values do
-    Obj.Free;
-  FreeAndNil(GMongoPrototypeCache);
+  GMongoPrototypeCache := nil;
 end;
 
 class function TMongoBuilderHelpers.ValueToJsonValue(const AValue: TValue): TJSONValue;
@@ -1493,7 +1602,7 @@ begin
 end;
 
 initialization
-  GMongoPrototypeCache := TDictionary<PTypeInfo, TObject>.Create;
+  GMongoPrototypeCache := TCollections.CreateDictionary<PTypeInfo, TObject>(True);
 
 finalization
   FreeMongoPrototypeCache;

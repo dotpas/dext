@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -51,10 +64,15 @@ type
   /// <summary>Pull-style cursor over buffered change events.</summary>
   IMongoChangeStream = interface
     ['{B81C0030-2222-4333-8444-555566667790}']
+    /// <summary>Pulls the next buffered event when available.</summary>
     function TryNext(out AEvent: TMongoChangeEvent): Boolean;
+    /// <summary>Drains all buffered events into a list.</summary>
     function Drain: IList<TMongoChangeEvent>;
+    /// <summary>Closes the cursor and unregisters from the hub.</summary>
     procedure Close;
+    /// <summary>True while the cursor accepts events.</summary>
     function GetIsOpen: Boolean;
+    /// <summary>True while the cursor accepts events.</summary>
     property IsOpen: Boolean read GetIsOpen;
   end;
 
@@ -78,13 +96,16 @@ type
   /// <summary>Helpers to open a watch against a store that exposes the hub.</summary>
   TMongoChangeStreams = class
   public
+    /// <summary>Opens a watch when the store implements the hub; otherwise False.</summary>
     class function TryWatch(const AStore: IMongoDocumentStore;
       const ADatabase, ACollection: string;
       out AStream: IMongoChangeStream;
       const APipelineJson: string = '[]'): Boolean; static;
+    /// <summary>Opens a watch or raises when the store has no hub.</summary>
     class function WatchOrRaise(const AStore: IMongoDocumentStore;
       const ADatabase, ACollection: string;
       const APipelineJson: string = '[]'): IMongoChangeStream; static;
+    /// <summary>Builds a Mongo-shaped change event record.</summary>
     class function BuildEvent(AOp: TMongoChangeOperation;
       const ADatabase, ACollection, ADocumentKey, AFullDocumentJson: string): TMongoChangeEvent; static;
   end;
@@ -95,10 +116,13 @@ type
     FLock: TCriticalSection;
     FStreams: IList<IMongoChangeStream>;
   public
+    /// <summary>Creates an empty hub.</summary>
     constructor Create;
     destructor Destroy; override;
+    /// <summary>Opens a pull cursor for the collection.</summary>
     function Watch(const ADatabase, ACollection: string;
       const APipelineJson: string = '[]'): IMongoChangeStream;
+    /// <summary>Fan-out a mutation to open cursors.</summary>
     procedure Publish(const AEvent: TMongoChangeEvent);
   end;
 
@@ -293,13 +317,13 @@ end;
 
 function TMemoryChangeStream.Drain: IList<TMongoChangeEvent>;
 var
-  I: Integer;
+  i: Integer;
 begin
   Result := TCollections.CreateList<TMongoChangeEvent>;
   FLock.Enter;
   try
-    for I := 0 to FEvents.Count - 1 do
-      Result.Add(FEvents[I]);
+    for i := 0 to FEvents.Count - 1 do
+      Result.Add(FEvents[i]);
     FEvents.Clear;
   finally
     FLock.Leave;

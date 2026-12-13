@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2025 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -115,7 +128,7 @@ var
   Pair: TJSONPair;
   OpName: string;
   Arr: TJSONArray;
-  I: Integer;
+  i: Integer;
   Found: Boolean;
   Exists: Boolean;
 begin
@@ -159,8 +172,8 @@ begin
       if Arr = nil then
         Exit(False);
       Found := False;
-      for I := 0 to Arr.Count - 1 do
-        if ValuesEqual(ADocValue, Arr.Items[I]) then
+      for i := 0 to Arr.Count - 1 do
+        if ValuesEqual(ADocValue, Arr.Items[i]) then
         begin
           Found := True;
           Break;
@@ -205,7 +218,7 @@ var
   Key: string;
   DocValue: TJSONValue;
   Arr: TJSONArray;
-  I: Integer;
+  i: Integer;
   Child: TJSONObject;
   Any: Boolean;
 begin
@@ -218,9 +231,9 @@ begin
       Arr := Pair.JsonValue as TJSONArray;
       if Arr = nil then
         Exit(False);
-      for I := 0 to Arr.Count - 1 do
+      for i := 0 to Arr.Count - 1 do
       begin
-        Child := Arr.Items[I] as TJSONObject;
+        Child := Arr.Items[i] as TJSONObject;
         if (Child = nil) or not MatchesFilterObject(ADoc, Child) then
           Exit(False);
       end;
@@ -231,9 +244,9 @@ begin
       if Arr = nil then
         Exit(False);
       Any := False;
-      for I := 0 to Arr.Count - 1 do
+      for i := 0 to Arr.Count - 1 do
       begin
-        Child := Arr.Items[I] as TJSONObject;
+        Child := Arr.Items[i] as TJSONObject;
         if (Child <> nil) and MatchesFilterObject(ADoc, Child) then
         begin
           Any := True;
@@ -248,9 +261,9 @@ begin
       Arr := Pair.JsonValue as TJSONArray;
       if Arr = nil then
         Exit(False);
-      for I := 0 to Arr.Count - 1 do
+      for i := 0 to Arr.Count - 1 do
       begin
-        Child := Arr.Items[I] as TJSONObject;
+        Child := Arr.Items[i] as TJSONObject;
         if (Child <> nil) and MatchesFilterObject(ADoc, Child) then
           Exit(False);
       end;

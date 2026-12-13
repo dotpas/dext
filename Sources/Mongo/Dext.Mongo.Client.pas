@@ -122,18 +122,29 @@ type
   /// <summary>Backend that stores JSON documents for a database/collection pair.</summary>
   IMongoDocumentStore = interface
     ['{B81C0014-2222-4333-8444-55556666777A}']
+    /// <summary>Inserts one document; returns the <c>_id</c>.</summary>
     function InsertOne(const ADatabase, ACollection, ADocumentJson: string): string;
+    /// <summary>Finds documents matching filter JSON.</summary>
     function Find(const ADatabase, ACollection, AFilterJson: string): IList<string>;
+    /// <summary>Updates the first matching document; returns matched count.</summary>
     function UpdateOne(const ADatabase, ACollection, AFilterJson, AUpdateJson: string): Integer;
+    /// <summary>Deletes the first matching document; returns deleted count.</summary>
     function DeleteOne(const ADatabase, ACollection, AFilterJson: string): Integer;
+    /// <summary>Deletes all matching documents; returns deleted count.</summary>
     function DeleteMany(const ADatabase, ACollection, AFilterJson: string): Integer;
+    /// <summary>Counts documents matching filter JSON.</summary>
     function CountDocuments(const ADatabase, ACollection, AFilterJson: string): Integer;
+    /// <summary>Inserts many documents; returns their <c>_id</c> values.</summary>
     function InsertMany(const ADatabase, ACollection: string;
       const ADocumentsJson: IList<string>): IList<string>;
+    /// <summary>Runs an aggregation pipeline (JSON array of stages).</summary>
     function Aggregate(const ADatabase, ACollection, APipelineJson: string): IList<string>;
+    /// <summary>Creates an index; returns the index name.</summary>
     function CreateIndex(const ADatabase, ACollection, AKeysJson, AName: string;
       AUnique: Boolean): string;
+    /// <summary>Lists index definitions as JSON objects.</summary>
     function ListIndexes(const ADatabase, ACollection: string): IList<string>;
+    /// <summary>Drops an index by name.</summary>
     function DropIndex(const ADatabase, ACollection, AName: string): Boolean;
   end;
 
@@ -153,14 +164,23 @@ type
   private
     FInner: IMongoCollection;
   public
+    /// <summary>Wraps an untyped collection with POCO mapping.</summary>
     constructor Create(const AInner: IMongoCollection);
+    /// <summary>Inserts a POCO; returns the assigned <c>_id</c>.</summary>
     function InsertOne(const ADocument: T): string;
+    /// <summary>Finds and maps matching documents.</summary>
     function Find(const AFilterJson: string = '{}'): IList<T>;
+    /// <summary>Returns the first match or nil.</summary>
     function FindOne(const AFilterJson: string): T;
+    /// <summary>Replaces/patches the first match from a POCO.</summary>
     function UpdateOne(const AFilterJson: string; const ADocument: T): Integer;
+    /// <summary>Deletes the first match.</summary>
     function DeleteOne(const AFilterJson: string): Integer;
+    /// <summary>Deletes all matches.</summary>
     function DeleteMany(const AFilterJson: string): Integer;
+    /// <summary>Counts matching documents.</summary>
     function CountDocuments(const AFilterJson: string = '{}'): Integer;
+    /// <summary>Underlying untyped collection.</summary>
     property Inner: IMongoCollection read FInner;
   end;
 
@@ -170,8 +190,11 @@ type
     FConnectionString: string;
     FStore: IMongoDocumentStore;
   public
+    /// <summary>Creates a client over the given store.</summary>
     constructor Create(const AConnectionString: string; const AStore: IMongoDocumentStore);
+    /// <summary>Connection string used to create the client.</summary>
     function GetConnectionString: string;
+    /// <summary>Opens a database by name.</summary>
     function GetDatabase(const AName: string): IMongoDatabase;
   end;
 
