@@ -184,18 +184,18 @@ end;
 
 class procedure TDextSearchText.SortHitsByScore(var AHits: TArray<TSearchHit>);
 var
-  I, J: Integer;
+  i, j: Integer;
   Temp: TSearchHit;
 begin
-  for I := 0 to High(AHits) - 1 do
-    for J := I + 1 to High(AHits) do
-      if (AHits[J].Score > AHits[I].Score) or
-         ((AHits[J].Score = AHits[I].Score) and
-          (CompareText(AHits[J].DocumentId, AHits[I].DocumentId) < 0)) then
+  for i := 0 to High(AHits) - 1 do
+    for j := i + 1 to High(AHits) do
+      if (AHits[j].Score > AHits[i].Score) or
+         ((AHits[j].Score = AHits[i].Score) and
+          (CompareText(AHits[j].DocumentId, AHits[i].DocumentId) < 0)) then
       begin
-        Temp := AHits[I];
-        AHits[I] := AHits[J];
-        AHits[J] := Temp;
+        Temp := AHits[i];
+        AHits[i] := AHits[j];
+        AHits[j] := Temp;
       end;
 end;
 

@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -83,7 +96,7 @@ end;
 class function TDextSendGridEmailProvider.BuildMailSendJson(
   const AMessage: TDextEmailMessage): string;
 var
-  I: Integer;
+  i: Integer;
   Addr: string;
   ToJson: string;
   CcJson: string;
@@ -97,9 +110,9 @@ begin
     raise EDextEmailException.Create('SendGrid TextBody or HtmlBody is required');
 
   ToJson := '';
-  for I := 0 to High(AMessage.ToAddresses) do
+  for i := 0 to High(AMessage.ToAddresses) do
   begin
-    Addr := Trim(AMessage.ToAddresses[I]);
+    Addr := Trim(AMessage.ToAddresses[i]);
     if Addr = '' then
       Continue;
     if ToJson <> '' then
@@ -110,9 +123,9 @@ begin
     raise EDextEmailException.Create('SendGrid requires at least one To address');
 
   CcJson := '';
-  for I := 0 to High(AMessage.CcAddresses) do
+  for i := 0 to High(AMessage.CcAddresses) do
   begin
-    Addr := Trim(AMessage.CcAddresses[I]);
+    Addr := Trim(AMessage.CcAddresses[i]);
     if Addr = '' then
       Continue;
     if CcJson <> '' then
@@ -121,9 +134,9 @@ begin
   end;
 
   BccJson := '';
-  for I := 0 to High(AMessage.BccAddresses) do
+  for i := 0 to High(AMessage.BccAddresses) do
   begin
-    Addr := Trim(AMessage.BccAddresses[I]);
+    Addr := Trim(AMessage.BccAddresses[i]);
     if Addr = '' then
       Continue;
     if BccJson <> '' then

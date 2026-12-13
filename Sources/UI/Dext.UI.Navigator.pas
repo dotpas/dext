@@ -720,12 +720,12 @@ end;
 function TNavigator.History: TArray<string>;
 var
   Arr: TArray<THistoryEntry>;
-  I: Integer;
+  i: Integer;
 begin
   Arr := FHistory.ToArray;
   SetLength(Result, Length(Arr));
-  for I := 0 to High(Arr) do
-    Result[I] := Arr[I].Route;
+  for i := 0 to High(Arr) do
+    Result[i] := Arr[i].Route;
 end;
 
 function TNavigator.StackDepth: Integer;

@@ -185,7 +185,7 @@ procedure THybridCache.TrackTags(const AKey: string; const ATags: TArray<string>
 var
   Tag: string;
   Keys: TArray<string>;
-  I: Integer;
+  i: Integer;
   Found: Boolean;
 begin
   if Length(ATags) = 0 then
@@ -201,8 +201,8 @@ begin
       if not FTagKeys.TryGetValue(Tag, Keys) then
         SetLength(Keys, 0);
       Found := False;
-      for I := 0 to High(Keys) do
-        if SameText(Keys[I], AKey) then
+      for i := 0 to High(Keys) do
+        if SameText(Keys[i], AKey) then
         begin
           Found := True;
           Break;
@@ -224,7 +224,7 @@ var
   Tags: TArray<string>;
   Tag: string;
   Keys, Kept: TArray<string>;
-  I: Integer;
+  i: Integer;
 begin
   // Caller must hold FLock when needed; InvalidateByTag / TrackTags coordinate.
   if not FKeyTags.TryGetValue(AKey, Tags) then
@@ -235,11 +235,11 @@ begin
     if not FTagKeys.TryGetValue(Tag, Keys) then
       Continue;
     SetLength(Kept, 0);
-    for I := 0 to High(Keys) do
-      if not SameText(Keys[I], AKey) then
+    for i := 0 to High(Keys) do
+      if not SameText(Keys[i], AKey) then
       begin
         SetLength(Kept, Length(Kept) + 1);
-        Kept[High(Kept)] := Keys[I];
+        Kept[High(Kept)] := Keys[i];
       end;
     if Length(Kept) = 0 then
       FTagKeys.Remove(Tag)

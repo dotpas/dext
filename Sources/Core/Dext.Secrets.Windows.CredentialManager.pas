@@ -251,7 +251,7 @@ var
   Filter: string;
   Count: DWORD;
   Creds: PPCREDENTIAL;
-  I: Integer;
+  i: Integer;
   Names: TArray<string>;
   Extracted: string;
   N: Integer;
@@ -274,9 +274,9 @@ begin
   try
     SetLength(Names, Count);
     N := 0;
-    for I := 0 to Integer(Count) - 1 do
+    for i := 0 to Integer(Count) - 1 do
     begin
-      Entry := PCredPtrArray(Creds)^[I];
+      Entry := PCredPtrArray(Creds)^[i];
       if (Entry = nil) or (Entry.TargetName = nil) then
         Continue;
       if Entry.&Type <> CRED_TYPE_GENERIC then

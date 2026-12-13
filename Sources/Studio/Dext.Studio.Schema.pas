@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -22,7 +35,6 @@ uses
   System.SysUtils,
   System.Classes,
   System.IOUtils,
-  System.Generics.Collections,
   Dext.Collections,
   Dext.Collections.Dict;
 
@@ -185,7 +197,7 @@ class function TDextStudioSchema.ParseYaml(const AYaml: string): TDextStudioSche
 var
   Lines: TArray<string>;
   Line, Key, Value: string;
-  I, P: Integer;
+  i, P: Integer;
   CurrentTable: TDextSchemaTable;
   InGlossary, InTables, InColumns: Boolean;
   Col: TDextSchemaColumn;
@@ -196,9 +208,9 @@ begin
   InTables := False;
   InColumns := False;
   Lines := AYaml.Replace(#13#10, #10).Replace(#13, #10).Split([#10]);
-  for I := 0 to High(Lines) do
+  for i := 0 to High(Lines) do
   begin
-    Line := Lines[I].TrimRight;
+    Line := Lines[i].TrimRight;
     if Line.Trim = '' then
       Continue;
     if Line.StartsWith('connection:') then

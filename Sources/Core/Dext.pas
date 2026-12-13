@@ -85,6 +85,7 @@ uses
   Dext.Yaml,
   Dext.Core.Activator,
   Dext.Threading.CancellationToken,
+  Dext.Resilience,
   Dext.Core.Memory,
   Dext.Core.Span,
   Dext.Core.ValueConverters,
@@ -177,6 +178,23 @@ type
   ICancellationRegistration = Dext.Threading.CancellationToken.ICancellationRegistration;
   TCancellationToken = Dext.Threading.CancellationToken.TCancellationToken;
   TCancellationTokenSource = Dext.Threading.CancellationToken.TCancellationTokenSource;
+
+  // Dext.Resilience
+  EDextResilienceException = Dext.Resilience.EDextResilienceException;
+  ECircuitBrokenException = Dext.Resilience.ECircuitBrokenException;
+  ETimeoutException = Dext.Resilience.ETimeoutException;
+  TCircuitBreakerState = Dext.Resilience.TCircuitBreakerState;
+  TCircuitStateChanged = Dext.Resilience.TCircuitStateChanged;
+  TRetryPredicate = Dext.Resilience.TRetryPredicate;
+  TRetryOptions = Dext.Resilience.TRetryOptions;
+  TTimeoutOptions = Dext.Resilience.TTimeoutOptions;
+  IResiliencePolicy = Dext.Resilience.IResiliencePolicy;
+  IResiliencePipeline = Dext.Resilience.IResiliencePipeline;
+  TRetryPolicy = Dext.Resilience.TRetryPolicy;
+  TCircuitBreakerPolicy = Dext.Resilience.TCircuitBreakerPolicy;
+  TFallbackPolicy = Dext.Resilience.TFallbackPolicy;
+  TTimeoutPolicy = Dext.Resilience.TTimeoutPolicy;
+  TResiliencePipeline = Dext.Resilience.TResiliencePipeline;
 
   // Dext.Core.Memory
   IDeferred = Dext.Core.Memory.IDeferred;

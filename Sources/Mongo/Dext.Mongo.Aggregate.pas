@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2025 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -258,7 +271,7 @@ var
   AccExpr: string;
   Idx: Integer;
   OutDoc: TJSONObject;
-  I: Integer;
+  i: Integer;
 begin
   Result := TCollections.CreateList<string>;
   SpecObj := ASpec as TJSONObject;
@@ -313,10 +326,10 @@ begin
           begin
             // $sum: 1 → count
             Idx := -1;
-            for I := 0 to High(Bucket.SumFields) do
-              if Bucket.SumFields[I] = AccField then
+            for i := 0 to High(Bucket.SumFields) do
+              if Bucket.SumFields[i] = AccField then
               begin
-                Idx := I;
+                Idx := i;
                 Break;
               end;
             if Idx < 0 then
@@ -334,10 +347,10 @@ begin
           begin
             AccExpr := FieldPath(TJSONString(Acc.Values['$sum']).Value);
             Idx := -1;
-            for I := 0 to High(Bucket.SumFields) do
-              if Bucket.SumFields[I] = AccField then
+            for i := 0 to High(Bucket.SumFields) do
+              if Bucket.SumFields[i] = AccField then
               begin
-                Idx := I;
+                Idx := i;
                 Break;
               end;
             if Idx < 0 then
@@ -361,8 +374,8 @@ begin
   begin
     try
       OutDoc := Bucket.Doc;
-      for I := 0 to High(Bucket.SumFields) do
-        OutDoc.AddPair(Bucket.SumFields[I], TJSONNumber.Create(Bucket.SumValues[I]));
+      for i := 0 to High(Bucket.SumFields) do
+        OutDoc.AddPair(Bucket.SumFields[i], TJSONNumber.Create(Bucket.SumValues[i]));
       Result.Add(OutDoc.ToJSON);
     finally
       Bucket.Doc.Free;
@@ -378,7 +391,7 @@ var
   Asc: Boolean;
   Pair: TJSONPair;
   Items: TArray<string>;
-  I, J: Integer;
+  i, j: Integer;
   DocA, DocB: TJSONObject;
   VA, VB: string;
   Tmp: string;
@@ -407,14 +420,14 @@ begin
     Asc := TJSONNumber(Pair.JsonValue).AsInt >= 0;
 
   SetLength(Items, ADocs.Count);
-  for I := 0 to ADocs.Count - 1 do
-    Items[I] := ADocs[I];
+  for i := 0 to ADocs.Count - 1 do
+    Items[i] := ADocs[i];
 
-  for I := 0 to High(Items) - 1 do
-    for J := I + 1 to High(Items) do
+  for i := 0 to High(Items) - 1 do
+    for j := i + 1 to High(Items) do
     begin
-      DocA := TJSONObject.ParseJSONValue(Items[I]) as TJSONObject;
-      DocB := TJSONObject.ParseJSONValue(Items[J]) as TJSONObject;
+      DocA := TJSONObject.ParseJSONValue(Items[i]) as TJSONObject;
+      DocB := TJSONObject.ParseJSONValue(Items[j]) as TJSONObject;
       try
         if DocA = nil then
           VA := ''
@@ -428,16 +441,16 @@ begin
         begin
           if VA > VB then
           begin
-            Tmp := Items[I];
-            Items[I] := Items[J];
-            Items[J] := Tmp;
+            Tmp := Items[i];
+            Items[i] := Items[j];
+            Items[j] := Tmp;
           end;
         end
         else if VA < VB then
         begin
-          Tmp := Items[I];
-          Items[I] := Items[J];
-          Items[J] := Tmp;
+          Tmp := Items[i];
+          Items[i] := Items[j];
+          Items[j] := Tmp;
         end;
       finally
         DocA.Free;
@@ -445,30 +458,30 @@ begin
       end;
     end;
 
-  for I := 0 to High(Items) do
-    Result.Add(Items[I]);
+  for i := 0 to High(Items) do
+    Result.Add(Items[i]);
 end;
 
 function ApplySkip(const ADocs: IList<string>; const ACount: Integer): IList<string>;
 var
-  I: Integer;
+  i: Integer;
 begin
   Result := TCollections.CreateList<string>;
-  for I := Max(0, ACount) to ADocs.Count - 1 do
-    Result.Add(ADocs[I]);
+  for i := Max(0, ACount) to ADocs.Count - 1 do
+    Result.Add(ADocs[i]);
 end;
 
 function ApplyLimit(const ADocs: IList<string>; const ACount: Integer): IList<string>;
 var
-  I: Integer;
+  i: Integer;
   Cap: Integer;
 begin
   Result := TCollections.CreateList<string>;
   if ACount <= 0 then
     Exit;
   Cap := Min(ACount, ADocs.Count);
-  for I := 0 to Cap - 1 do
-    Result.Add(ADocs[I]);
+  for i := 0 to Cap - 1 do
+    Result.Add(ADocs[i]);
 end;
 
 function ApplyCount(const ADocs: IList<string>; const AName: string): IList<string>;

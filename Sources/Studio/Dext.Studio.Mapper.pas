@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -102,14 +115,14 @@ end;
 procedure TStudioMapperSession.SelectTable(const ADbName: string; AIncluded: Boolean);
 var
   S: TStudioMapperSelection;
-  I: Integer;
+  i: Integer;
 begin
-  for I := 0 to FSelections.Count - 1 do
-    if SameText(FSelections[I].TableDbName, ADbName) then
+  for i := 0 to FSelections.Count - 1 do
+    if SameText(FSelections[i].TableDbName, ADbName) then
     begin
-      S := FSelections[I];
+      S := FSelections[i];
       S.Included := AIncluded;
-      FSelections[I] := S;
+      FSelections[i] := S;
       Exit;
     end;
   S.TableDbName := ADbName;
@@ -126,22 +139,22 @@ procedure TStudioMapperSession.SelectColumn(const ATableDbName, AColumnDbName: s
   const APropertyName, ADelphiType: string; AIncluded: Boolean);
 var
   C: TStudioMapperColumnSelection;
-  I: Integer;
+  i: Integer;
   Prop: string;
 begin
   if APropertyName <> '' then
     Prop := APropertyName
   else
     Prop := AColumnDbName;
-  for I := 0 to FColumns.Count - 1 do
-    if SameText(FColumns[I].TableDbName, ATableDbName) and
-       SameText(FColumns[I].ColumnDbName, AColumnDbName) then
+  for i := 0 to FColumns.Count - 1 do
+    if SameText(FColumns[i].TableDbName, ATableDbName) and
+       SameText(FColumns[i].ColumnDbName, AColumnDbName) then
     begin
-      C := FColumns[I];
+      C := FColumns[i];
       C.PropertyName := Prop;
       C.DelphiType := ADelphiType;
       C.Included := AIncluded;
-      FColumns[I] := C;
+      FColumns[i] := C;
       Exit;
     end;
   C.TableDbName := ATableDbName;
@@ -195,7 +208,7 @@ var
   C: TStudioMapperColumnSelection;
   T: TDextSchemaTable;
   Existing: TDextSchemaColumn;
-  I: Integer;
+  i: Integer;
   Found: Boolean;
 begin
   ApplySelectionsToSchema;
@@ -205,15 +218,15 @@ begin
     if T = nil then
       T := FSchema.AddTable(C.TableDbName, C.TableDbName, True);
     Found := False;
-    for I := 0 to T.Columns.Count - 1 do
+    for i := 0 to T.Columns.Count - 1 do
     begin
-      Existing := T.Columns[I];
+      Existing := T.Columns[i];
       if SameText(Existing.DbName, C.ColumnDbName) then
       begin
         Existing.PropertyName := C.PropertyName;
         Existing.DelphiType := C.DelphiType;
         Existing.Included := C.Included;
-        T.Columns[I] := Existing;
+        T.Columns[i] := Existing;
         Found := True;
         Break;
       end;

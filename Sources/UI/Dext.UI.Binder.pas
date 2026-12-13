@@ -465,7 +465,7 @@ var
   Instance: TObject;
   Parts: TArray<string>;
   CurrentValue: TValue;
-  I: Integer;
+  i: Integer;
 begin
   Result := TValue.Empty;
   Parts := PropertyPath.Split(['.']);
@@ -473,7 +473,7 @@ begin
   // Start with the model instance
   CurrentValue := TValue.From<TModel>(Model);
   
-  for I := 0 to High(Parts) do
+  for i := 0 to High(Parts) do
   begin
     if CurrentValue.IsEmpty then Exit(TValue.Empty);
     
@@ -489,7 +489,7 @@ begin
     end;
 
     // Try field
-    Field := RttiType.GetField(Parts[I]);
+    Field := RttiType.GetField(Parts[i]);
     if Field <> nil then
     begin
       if Instance <> nil then
@@ -500,7 +500,7 @@ begin
     else
     begin
       // Try property
-      Prop := RttiType.GetProperty(Parts[I]);
+      Prop := RttiType.GetProperty(Parts[i]);
       if Prop <> nil then
       begin
         if Instance <> nil then
@@ -524,7 +524,7 @@ var
   Instance: TObject;
   Parts: TArray<string>;
   CurrentValue: TValue;
-  I: Integer;
+  i: Integer;
 begin
   Parts := PropertyPath.Split(['.']);
   
@@ -558,7 +558,7 @@ begin
 
   // Nested path: Resolve all but the last part
   CurrentValue := TValue.From<TModel>(Model);
-  for I := 0 to High(Parts) - 1 do
+  for i := 0 to High(Parts) - 1 do
   begin
     RttiType := TReflection.Context.GetType(CurrentValue.TypeInfo);
     if RttiType = nil then Exit;
@@ -567,12 +567,12 @@ begin
     if RttiType.IsInstance then
       Instance := CurrentValue.AsObject;
 
-    Prop := RttiType.GetProperty(Parts[I]);
+    Prop := RttiType.GetProperty(Parts[i]);
     if Prop <> nil then
       CurrentValue := Prop.GetValue(Instance)
     else
     begin
-      Field := RttiType.GetField(Parts[I]);
+      Field := RttiType.GetField(Parts[i]);
       if Field <> nil then
         CurrentValue := Field.GetValue(Instance)
       else

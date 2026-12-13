@@ -120,13 +120,13 @@ end;
 function TJsonHubProtocol.IsCompleteBinary(const Data: TBytes; AOffset,
   ACount: Integer): Boolean;
 var
-  I: Integer;
+  i: Integer;
 begin
   Result := False;
   if (AOffset < 0) or (ACount < 0) or (AOffset > Length(Data) - ACount) then
     Exit;
-  for I := AOffset to AOffset + ACount - 1 do
-    if Data[I] = $1E then
+  for i := AOffset to AOffset + ACount - 1 do
+    if Data[i] = $1E then
       Exit(True);
 end;
 
@@ -186,7 +186,7 @@ var
   CleanData: string;
   Json: TJSONObject;
   JArgs: TJSONArray;
-  I: Integer;
+  i: Integer;
   MsgType: Integer;
 begin
   Result := Default(THubMessage);
@@ -214,8 +214,8 @@ begin
     if Json.TryGetValue<TJSONArray>('arguments', JArgs) then
     begin
       SetLength(Result.Arguments, JArgs.Count);
-      for I := 0 to JArgs.Count - 1 do
-        Result.Arguments[I] := JsonToValue(JArgs.Items[I], nil);
+      for i := 0 to JArgs.Count - 1 do
+        Result.Arguments[i] := JsonToValue(JArgs.Items[i], nil);
     end;
     
     // Parse result
@@ -299,7 +299,7 @@ end;
 
 class function TJsonHubProtocol.ValueToJson(const Value: TValue): TJSONValue;
 var
-  I: Integer;
+  i: Integer;
   Arr: TJSONArray;
   Obj: TJSONObject;
   Field: TRttiField;
@@ -367,8 +367,8 @@ begin
     tkDynArray:
       begin
         Arr := TJSONArray.Create;
-        for I := 0 to Value.GetArrayLength - 1 do
-          Arr.AddElement(ValueToJson(Value.GetArrayElement(I)));
+        for i := 0 to Value.GetArrayLength - 1 do
+          Arr.AddElement(ValueToJson(Value.GetArrayElement(i)));
         Result := Arr;
       end;
       
@@ -380,7 +380,7 @@ end;
 class function TJsonHubProtocol.JsonToValue(const Json: TJSONValue;
   TypeInfo: PTypeInfo): TValue;
 var
-  I: Integer;
+  i: Integer;
   Arr: TArray<TValue>;
 begin
   if Json = nil then
@@ -407,8 +407,8 @@ begin
   if Json is TJSONArray then
   begin
     SetLength(Arr, TJSONArray(Json).Count);
-    for I := 0 to TJSONArray(Json).Count - 1 do
-      Arr[I] := JsonToValue(TJSONArray(Json).Items[I], nil);
+    for i := 0 to TJSONArray(Json).Count - 1 do
+      Arr[i] := JsonToValue(TJSONArray(Json).Items[i], nil);
     Exit(TValue.From<TArray<TValue>>(Arr));
   end;
   

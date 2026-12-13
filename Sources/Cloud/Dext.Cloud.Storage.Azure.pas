@@ -145,15 +145,15 @@ end;
 class function TDextAzureBlobProvider.BuildBlockListXml(
   const ABlockIds: TArray<string>): string;
 var
-  I: Integer;
+  i: Integer;
   Builder: TStringBuilder;
 begin
   Builder := TStringBuilder.Create;
   try
     Builder.Append('<?xml version="1.0" encoding="utf-8"?>');
     Builder.Append('<BlockList>');
-    for I := 0 to High(ABlockIds) do
-      Builder.Append('<Latest>').Append(ABlockIds[I]).Append('</Latest>');
+    for i := 0 to High(ABlockIds) do
+      Builder.Append('<Latest>').Append(ABlockIds[i]).Append('</Latest>');
     Builder.Append('</BlockList>');
     Result := Builder.ToString;
   finally

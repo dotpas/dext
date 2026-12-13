@@ -70,7 +70,6 @@ implementation
 uses
   System.IOUtils,
   System.Math,
-  System.Generics.Collections,
   Data.DB,
   FireDAC.Stan.Def,
   FireDAC.Stan.Param,

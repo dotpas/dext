@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -320,7 +333,7 @@ function TMockMongoWireTransport.HandleCommand(const ACmd: TJSONObject): string;
 var
   Db, Coll, FilterJson, DocJson, KeysJson, IndexName: string;
   Bucket: IList<string>;
-  I, N, Limit: Integer;
+  i, N, Limit: Integer;
   Arr: TJSONArray;
   Item: TJSONValue;
   UpdateObj, Q, U, DocObj, Src, SetObj: TJSONObject;
@@ -373,9 +386,9 @@ begin
       Bucket := GetBucket(Db, Coll, False);
       Cursor := TJSONObject.Create;
       FirstBatch := TJSONArray.Create;
-      for I := 0 to Bucket.Count - 1 do
-        if MatchesFilter(Bucket[I], FilterJson) then
-          FirstBatch.AddElement(TJSONObject.ParseJSONValue(Bucket[I]));
+      for i := 0 to Bucket.Count - 1 do
+        if MatchesFilter(Bucket[i], FilterJson) then
+          FirstBatch.AddElement(TJSONObject.ParseJSONValue(Bucket[i]));
       Cursor.AddPair('firstBatch', FirstBatch);
       Cursor.AddPair('id', TJSONNumber.Create(0));
       Cursor.AddPair('ns', Db + '.' + Coll);
@@ -396,10 +409,10 @@ begin
           FilterJson := '{}'
         else
           FilterJson := Q.ToJSON;
-        for I := 0 to Bucket.Count - 1 do
-          if MatchesFilter(Bucket[I], FilterJson) then
+        for i := 0 to Bucket.Count - 1 do
+          if MatchesFilter(Bucket[i], FilterJson) then
           begin
-            DocObj := TJSONObject.ParseJSONValue(Bucket[I]) as TJSONObject;
+            DocObj := TJSONObject.ParseJSONValue(Bucket[i]) as TJSONObject;
             Src := U;
             if U <> nil then
             begin
@@ -415,7 +428,7 @@ begin
                   DocObj.AddPair(Pair.JsonString.Value,
                     Pair.JsonValue.Clone as TJSONValue);
                 end;
-              Bucket[I] := DocObj.ToJSON;
+              Bucket[i] := DocObj.ToJSON;
             finally
               DocObj.Free;
             end;
@@ -443,18 +456,18 @@ begin
         Limit := 1;
         if UpdateObj.GetValue('limit') <> nil then
           Limit := Trunc(UpdateObj.GetValue('limit').AsType<Double>);
-        I := 0;
-        while I < Bucket.Count do
+        i := 0;
+        while i < Bucket.Count do
         begin
-          if MatchesFilter(Bucket[I], FilterJson) then
+          if MatchesFilter(Bucket[i], FilterJson) then
           begin
-            Bucket.Delete(I);
+            Bucket.Delete(i);
             Inc(N);
             if Limit = 1 then
               Break;
           end
           else
-            Inc(I);
+            Inc(i);
         end;
       end;
       Reply.AddPair('ok', TJSONNumber.Create(1));
@@ -467,8 +480,8 @@ begin
         FilterJson := ACmd.GetValue('query').ToJSON;
       Bucket := GetBucket(Db, Coll, False);
       N := 0;
-      for I := 0 to Bucket.Count - 1 do
-        if MatchesFilter(Bucket[I], FilterJson) then
+      for i := 0 to Bucket.Count - 1 do
+        if MatchesFilter(Bucket[i], FilterJson) then
           Inc(N);
       Reply.AddPair('ok', TJSONNumber.Create(1));
       Reply.AddPair('n', TJSONNumber.Create(N));
@@ -480,13 +493,13 @@ begin
         Pipeline := ACmd.GetValue('pipeline').ToJSON;
       Bucket := GetBucket(Db, Coll, False);
       Store := TMemoryMongoStore.Create;
-      for I := 0 to Bucket.Count - 1 do
-        Store.InsertOne(Db, Coll, Bucket[I]);
+      for i := 0 to Bucket.Count - 1 do
+        Store.InsertOne(Db, Coll, Bucket[i]);
       Agg := Store.Aggregate(Db, Coll, Pipeline);
       Cursor := TJSONObject.Create;
       FirstBatch := TJSONArray.Create;
-      for I := 0 to Agg.Count - 1 do
-        FirstBatch.AddElement(TJSONObject.ParseJSONValue(Agg[I]));
+      for i := 0 to Agg.Count - 1 do
+        FirstBatch.AddElement(TJSONObject.ParseJSONValue(Agg[i]));
       Cursor.AddPair('firstBatch', FirstBatch);
       Cursor.AddPair('id', TJSONNumber.Create(0));
       Cursor.AddPair('ns', Db + '.' + Coll);
@@ -530,8 +543,8 @@ begin
         IdxBucket := TCollections.CreateList<string>;
       Cursor := TJSONObject.Create;
       FirstBatch := TJSONArray.Create;
-      for I := 0 to IdxBucket.Count - 1 do
-        FirstBatch.AddElement(TJSONObject.ParseJSONValue(IdxBucket[I]));
+      for i := 0 to IdxBucket.Count - 1 do
+        FirstBatch.AddElement(TJSONObject.ParseJSONValue(IdxBucket[i]));
       Cursor.AddPair('firstBatch', FirstBatch);
       Cursor.AddPair('id', TJSONNumber.Create(0));
       Reply.AddPair('cursor', Cursor);
@@ -546,19 +559,19 @@ begin
       N := 0;
       if FIndexes.TryGetValue(Key, IdxBucket) then
       begin
-        I := 0;
-        while I < IdxBucket.Count do
+        i := 0;
+        while i < IdxBucket.Count do
         begin
-          IndexDef := TJSONObject.ParseJSONValue(IdxBucket[I]) as TJSONObject;
+          IndexDef := TJSONObject.ParseJSONValue(IdxBucket[i]) as TJSONObject;
           try
             if (IndexDef <> nil) and (IndexDef.GetValue('name') <> nil) and
                (IndexDef.GetValue('name').Value = IndexName) then
             begin
-              IdxBucket.Delete(I);
+              IdxBucket.Delete(i);
               Inc(N);
             end
             else
-              Inc(I);
+              Inc(i);
           finally
             IndexDef.Free;
           end;
@@ -799,7 +812,7 @@ var
   Cmd: TJSONObject;
   Reply, Cursor: TJSONObject;
   Batch: TJSONArray;
-  I: Integer;
+  i: Integer;
   Filter: TJSONValue;
 begin
   EnsureHello;
@@ -823,8 +836,8 @@ begin
       Batch := Cursor.GetValue('firstBatch') as TJSONArray;
       if Batch = nil then
         Exit;
-      for I := 0 to Batch.Count - 1 do
-        Result.Add(Batch.Items[I].ToJSON);
+      for i := 0 to Batch.Count - 1 do
+        Result.Add(Batch.Items[i].ToJSON);
     finally
       Reply.Free;
     end;
@@ -994,13 +1007,13 @@ end;
 function TWireMongoStore.InsertMany(const ADatabase, ACollection: string;
   const ADocumentsJson: IList<string>): IList<string>;
 var
-  I: Integer;
+  i: Integer;
 begin
   Result := TCollections.CreateList<string>;
   if ADocumentsJson = nil then
     Exit;
-  for I := 0 to ADocumentsJson.Count - 1 do
-    Result.Add(InsertOne(ADatabase, ACollection, ADocumentsJson[I]));
+  for i := 0 to ADocumentsJson.Count - 1 do
+    Result.Add(InsertOne(ADatabase, ACollection, ADocumentsJson[i]));
 end;
 
 function TWireMongoStore.Aggregate(const ADatabase, ACollection,
@@ -1010,7 +1023,7 @@ var
   Reply, Cursor: TJSONObject;
   Batch: TJSONArray;
   Pipeline: TJSONValue;
-  I: Integer;
+  i: Integer;
 begin
   EnsureHello;
   Result := TCollections.CreateList<string>;
@@ -1031,8 +1044,8 @@ begin
       Batch := Cursor.GetValue('firstBatch') as TJSONArray;
       if Batch = nil then
         Exit;
-      for I := 0 to Batch.Count - 1 do
-        Result.Add(Batch.Items[I].ToJSON);
+      for i := 0 to Batch.Count - 1 do
+        Result.Add(Batch.Items[i].ToJSON);
     finally
       Reply.Free;
     end;
@@ -1078,7 +1091,7 @@ function TWireMongoStore.ListIndexes(const ADatabase,
 var
   Cmd, Reply, Cursor: TJSONObject;
   Batch: TJSONArray;
-  I: Integer;
+  i: Integer;
 begin
   EnsureHello;
   Result := TCollections.CreateList<string>;
@@ -1094,8 +1107,8 @@ begin
       Batch := Cursor.GetValue('firstBatch') as TJSONArray;
       if Batch = nil then
         Exit;
-      for I := 0 to Batch.Count - 1 do
-        Result.Add(Batch.Items[I].ToJSON);
+      for i := 0 to Batch.Count - 1 do
+        Result.Add(Batch.Items[i].ToJSON);
     finally
       Reply.Free;
     end;

@@ -116,7 +116,7 @@ end;
 function SplitExpandSegments(const AValue: string): TArray<string>;
 var
   Parts: TList<string>;
-  I, Depth, Start: Integer;
+  i, Depth, Start: Integer;
   Ch: Char;
   S: string;
 begin
@@ -125,9 +125,9 @@ begin
     S := AValue;
     Start := 1;
     Depth := 0;
-    for I := 1 to Length(S) do
+    for i := 1 to Length(S) do
     begin
-      Ch := S[I];
+      Ch := S[i];
       if Ch = '(' then
         Inc(Depth)
       else if Ch = ')' then
@@ -137,8 +137,8 @@ begin
       end
       else if (Ch = ',') and (Depth = 0) then
       begin
-        Parts.Add(Trim(Copy(S, Start, I - Start)));
-        Start := I + 1;
+        Parts.Add(Trim(Copy(S, Start, i - Start)));
+        Start := i + 1;
       end;
     end;
     if Start <= Length(S) then
@@ -162,7 +162,7 @@ end;
 
 function NestedExpandInner(const ASegment: string): string;
 var
-  Open, Close, I: Integer;
+  Open, Close, i: Integer;
   Inner: string;
   Marker: string;
   P: Integer;
@@ -172,10 +172,10 @@ begin
   if Open <= 0 then
     Exit;
   Close := 0;
-  for I := Length(ASegment) downto Open + 1 do
-    if ASegment[I] = ')' then
+  for i := Length(ASegment) downto Open + 1 do
+    if ASegment[i] = ')' then
     begin
-      Close := I;
+      Close := i;
       Break;
     end;
   if Close <= Open then
@@ -229,16 +229,16 @@ var
   Matches: TMatchCollection;
   Match: TMatch;
   Field, Literal, Replacement: string;
-  I: Integer;
+  i: Integer;
 begin
   // contains(Name,'Ada') / startswith(Name,'Ad') / endswith(Name,'a')
   Pattern := AFuncName + '\s*\(\s*([A-Za-z_][\w\.]*)\s*,\s*''((?:''''|[^''])*)''\s*\)';
   Result := AFilter;
   Matches := TRegEx.Matches(Result, Pattern, [roIgnoreCase]);
   // Replace from the end so earlier offsets stay valid.
-  for I := Matches.Count - 1 downto 0 do
+  for i := Matches.Count - 1 downto 0 do
   begin
-    Match := Matches[I];
+    Match := Matches[i];
     Field := Match.Groups[1].Value;
     Literal := StringReplace(Match.Groups[2].Value, '''''', '''', [rfReplaceAll]);
     Replacement := Field + ' LIKE ''' + ALeftWild + Literal + ARightWild + '''';
@@ -433,7 +433,7 @@ end;
 class function TOdataBatch.ParseSimple(const ABody: string): TArray<TOdataBatchPart>;
 var
   Lines: TArray<string>;
-  I: Integer;
+  i: Integer;
   Line: string;
   Part: TOdataBatchPart;
   Parts: TList<TOdataBatchPart>;
@@ -442,11 +442,11 @@ begin
   Parts := TList<TOdataBatchPart>.Create;
   try
     Lines := ABody.Replace(#13#10, #10).Replace(#13, #10).Split([#10]);
-    I := 0;
-    while I < Length(Lines) do
+    i := 0;
+    while i < Length(Lines) do
     begin
-      Line := Trim(Lines[I]);
-      Inc(I);
+      Line := Trim(Lines[i]);
+      Inc(i);
       if Line = '' then
         Continue;
       if Line.StartsWith('--') then
@@ -458,16 +458,16 @@ begin
       Part.Method := UpperCase(Trim(Tokens[0]));
       Part.Url := Trim(Tokens[1]);
       Part.Body := '';
-      if (I < Length(Lines)) and (Trim(Lines[I]) <> '') and not Trim(Lines[I]).StartsWith('--') then
+      if (i < Length(Lines)) and (Trim(Lines[i]) <> '') and not Trim(Lines[i]).StartsWith('--') then
       begin
         // Optional single body line for MVP
-        if not (SameText(Copy(Trim(Lines[I]), 1, 4), 'GET ') or
-                SameText(Copy(Trim(Lines[I]), 1, 5), 'POST ') or
-                SameText(Copy(Trim(Lines[I]), 1, 4), 'PUT ') or
-                SameText(Copy(Trim(Lines[I]), 1, 7), 'DELETE ')) then
+        if not (SameText(Copy(Trim(Lines[i]), 1, 4), 'GET ') or
+                SameText(Copy(Trim(Lines[i]), 1, 5), 'POST ') or
+                SameText(Copy(Trim(Lines[i]), 1, 4), 'PUT ') or
+                SameText(Copy(Trim(Lines[i]), 1, 7), 'DELETE ')) then
         begin
-          Part.Body := Trim(Lines[I]);
-          Inc(I);
+          Part.Body := Trim(Lines[i]);
+          Inc(i);
         end;
       end;
       Parts.Add(Part);

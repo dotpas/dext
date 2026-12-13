@@ -241,7 +241,7 @@ var
   Root: TJSONValue;
   Obj: TJSONObject;
   Records: TJSONArray;
-  I: Integer;
+  i: Integer;
   Rec: TJSONObject;
   Value: TJSONValue;
   Msg: TSqsMessage;
@@ -259,9 +259,9 @@ begin
     if (Records = nil) or (Records.Count = 0) then
       Exit;
     SetLength(AMessages, Records.Count);
-    for I := 0 to Records.Count - 1 do
+    for i := 0 to Records.Count - 1 do
     begin
-      Rec := Records.Items[I] as TJSONObject;
+      Rec := Records.Items[i] as TJSONObject;
       if Rec = nil then
         Continue;
       Value := Rec.Values['eventSource'];
@@ -283,7 +283,7 @@ begin
       Value := Rec.Values['eventSourceARN'];
       if Value <> nil then
         Msg.EventSourceArn := Value.Value;
-      AMessages[I] := Msg;
+      AMessages[i] := Msg;
     end;
     Result := Length(AMessages) > 0;
   finally
@@ -300,7 +300,7 @@ begin
       Failures: TJSONArray;
       Root: TJSONObject;
       Item: TJSONObject;
-      I: Integer;
+      i: Integer;
       Ok: Boolean;
     begin
       if not Assigned(AHandler) then
@@ -309,18 +309,18 @@ begin
         Exit('{"batchItemFailures":[]}');
       Failures := TJSONArray.Create;
       try
-        for I := 0 to High(Messages) do
+        for i := 0 to High(Messages) do
         begin
           Ok := False;
           try
-            Ok := AHandler(Messages[I], AContext);
+            Ok := AHandler(Messages[i], AContext);
           except
             Ok := False;
           end;
           if not Ok then
           begin
             Item := TJSONObject.Create;
-            Item.AddPair('itemIdentifier', Messages[I].MessageId);
+            Item.AddPair('itemIdentifier', Messages[i].MessageId);
             Failures.AddElement(Item);
           end;
         end;

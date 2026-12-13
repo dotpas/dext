@@ -230,7 +230,7 @@ class function TInvocationRequest.FromJson(const Json: string): TInvocationReque
 var
   JObj: TJSONObject;
   JArgs: TJSONArray;
-  I: Integer;
+  i: Integer;
 begin
   Result := Default(TInvocationRequest);
   JObj := TJSONObject.ParseJSONValue(Json) as TJSONObject;
@@ -244,8 +244,8 @@ begin
     if JObj.TryGetValue<TJSONArray>('arguments', JArgs) then
     begin
       SetLength(Result.Arguments, JArgs.Count);
-      for I := 0 to JArgs.Count - 1 do
-        Result.Arguments[I] := JArgs.Items[I].ToJSON;
+      for i := 0 to JArgs.Count - 1 do
+        Result.Arguments[i] := JArgs.Items[i].ToJSON;
     end;
   finally
     JObj.Free;

@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2025 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -21,7 +34,6 @@ interface
 uses
   System.SysUtils,
   System.SyncObjs,
-  System.Generics.Collections,
   Dext.Collections,
   Dext.Collections.Dict;
 
@@ -93,7 +105,7 @@ end;
 
 function TMemoryVectorStore.Cosine(const A, B: TArray<Double>): Double;
 var
-  I: Integer;
+  i: Integer;
   Dot, Na, Nb: Double;
   N: Integer;
 begin
@@ -103,11 +115,11 @@ begin
   Dot := 0;
   Na := 0;
   Nb := 0;
-  for I := 0 to N - 1 do
+  for i := 0 to N - 1 do
   begin
-    Dot := Dot + A[I] * B[I];
-    Na := Na + A[I] * A[I];
-    Nb := Nb + B[I] * B[I];
+    Dot := Dot + A[i] * B[i];
+    Na := Na + A[i] * A[i];
+    Nb := Nb + B[i] * B[i];
   end;
   Na := Sqrt(Na);
   Nb := Sqrt(Nb);
@@ -157,7 +169,7 @@ var
   Pair: TPair<string, TEntry>;
   Hits: TArray<TVectorHit>;
   Count: Integer;
-  I, J: Integer;
+  i, j: Integer;
   Temp: TVectorHit;
   Cap: Integer;
 begin
@@ -181,19 +193,19 @@ begin
     FLock.Leave;
   end;
 
-  for I := 0 to High(Hits) - 1 do
-    for J := I + 1 to High(Hits) do
-      if Hits[J].Score > Hits[I].Score then
+  for i := 0 to High(Hits) - 1 do
+    for j := i + 1 to High(Hits) do
+      if Hits[j].Score > Hits[i].Score then
       begin
-        Temp := Hits[I];
-        Hits[I] := Hits[J];
-        Hits[J] := Temp;
+        Temp := Hits[i];
+        Hits[i] := Hits[j];
+        Hits[j] := Temp;
       end;
 
   Cap := Min(ATop, Length(Hits));
   SetLength(Result, Cap);
-  for I := 0 to Cap - 1 do
-    Result[I] := Hits[I];
+  for i := 0 to Cap - 1 do
+    Result[i] := Hits[i];
 end;
 
 end.

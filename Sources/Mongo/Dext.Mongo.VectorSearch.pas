@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -85,12 +98,12 @@ end;
 class function TMongoVectorSearch.VectorToJson(const AVector: TArray<Double>): string;
 var
   Arr: TJSONArray;
-  I: Integer;
+  i: Integer;
 begin
   Arr := TJSONArray.Create;
   try
-    for I := 0 to High(AVector) do
-      Arr.Add(AVector[I]);
+    for i := 0 to High(AVector) do
+      Arr.Add(AVector[i]);
     Result := Arr.ToJSON;
   finally
     Arr.Free;
@@ -99,7 +112,7 @@ end;
 
 class function TMongoVectorSearch.ParseVector(AArr: TJSONArray): TArray<Double>;
 var
-  I: Integer;
+  i: Integer;
 begin
   if AArr = nil then
   begin
@@ -107,8 +120,8 @@ begin
     Exit;
   end;
   SetLength(Result, AArr.Count);
-  for I := 0 to AArr.Count - 1 do
-    Result[I] := AArr.Items[I].AsType<Double>;
+  for i := 0 to AArr.Count - 1 do
+    Result[i] := AArr.Items[i].AsType<Double>;
 end;
 
 class function TMongoVectorSearch.ParseVector(const AJsonArray: string): TArray<Double>;
@@ -131,12 +144,12 @@ class function TMongoVectorSearch.BuildPipeline(const AQueryVector: TArray<Doubl
 var
   Stage, Vs: TJSONObject;
   Arr: TJSONArray;
-  I: Integer;
+  i: Integer;
   QueryArr: TJSONArray;
 begin
   QueryArr := TJSONArray.Create;
-  for I := 0 to High(AQueryVector) do
-    QueryArr.Add(AQueryVector[I]);
+  for i := 0 to High(AQueryVector) do
+    QueryArr.Add(AQueryVector[i]);
 
   Vs := TJSONObject.Create;
   Vs.AddPair('index', AOptions.Index);
@@ -160,7 +173,7 @@ end;
 
 class function TMongoVectorSearch.Cosine(const A, B: TArray<Double>): Double;
 var
-  I, N: Integer;
+  i, N: Integer;
   Dot, Na, Nb: Double;
 begin
   N := Min(Length(A), Length(B));
@@ -169,11 +182,11 @@ begin
   Dot := 0;
   Na := 0;
   Nb := 0;
-  for I := 0 to N - 1 do
+  for i := 0 to N - 1 do
   begin
-    Dot := Dot + A[I] * B[I];
-    Na := Na + A[I] * A[I];
-    Nb := Nb + B[I] * B[I];
+    Dot := Dot + A[i] * B[i];
+    Na := Na + A[i] * A[i];
+    Nb := Nb + B[i] * B[i];
   end;
   Na := Sqrt(Na);
   Nb := Sqrt(Nb);
@@ -192,7 +205,7 @@ type
   end;
 var
   Scored: TArray<TScored>;
-  Count, I, J: Integer;
+  Count, i, j: Integer;
   DocObj: TJSONObject;
   Field: TJSONValue;
   Vec: TArray<Double>;
@@ -227,18 +240,18 @@ begin
     end;
   end;
 
-  for I := 0 to High(Scored) - 1 do
-    for J := I + 1 to High(Scored) do
-      if Scored[J].Score > Scored[I].Score then
+  for i := 0 to High(Scored) - 1 do
+    for j := i + 1 to High(Scored) do
+      if Scored[j].Score > Scored[i].Score then
       begin
-        Temp := Scored[I];
-        Scored[I] := Scored[J];
-        Scored[J] := Temp;
+        Temp := Scored[i];
+        Scored[i] := Scored[j];
+        Scored[j] := Temp;
       end;
 
   Cap := Min(ALimit, Length(Scored));
-  for I := 0 to Cap - 1 do
-    Result.Add(Scored[I].Doc);
+  for i := 0 to Cap - 1 do
+    Result.Add(Scored[i].Doc);
 end;
 
 end.

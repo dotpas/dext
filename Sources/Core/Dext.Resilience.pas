@@ -45,8 +45,8 @@ uses
   System.SysUtils,
   System.Classes,
   System.SyncObjs,
-  System.Generics.Collections,
   System.Rtti,
+  Dext.Collections,
   Dext.Threading.CancellationToken;
 
 type
@@ -215,7 +215,7 @@ type
   /// </summary>
   TResiliencePipelineImpl = class(TInterfacedObject, IResiliencePipeline)
   private
-    FPolicies: TList<IResiliencePolicy>;
+    FPolicies: IList<IResiliencePolicy>;
     FLock: TCriticalSection;
     function Snapshot: TArray<IResiliencePolicy>;
     function Add(const APolicy: IResiliencePolicy): IResiliencePipeline;
@@ -368,7 +368,7 @@ end;
 function TRetryPolicy.BackoffDelay(AAttempt: Integer): Integer;
 var
   LDelay, LCap: Int64;
-  I: Integer;
+  i: Integer;
 begin
   LDelay := FOptions.BackoffMs;
   if LDelay < 0 then
@@ -377,7 +377,7 @@ begin
   if LCap <= 0 then
     LCap := High(Integer);
   // Doubles per attempt, never overflowing: it stops at the cap.
-  for I := 2 to AAttempt do
+  for i := 2 to AAttempt do
   begin
     LDelay := LDelay * 2;
     if LDelay >= LCap then
@@ -872,13 +872,13 @@ end;
 constructor TResiliencePipelineImpl.Create;
 begin
   inherited Create;
-  FPolicies := TList<IResiliencePolicy>.Create;
+  FPolicies := TCollections.CreateList<IResiliencePolicy>;
   FLock := TCriticalSection.Create;
 end;
 
 destructor TResiliencePipelineImpl.Destroy;
 begin
-  FPolicies.Free;
+  FPolicies := nil;
   FLock.Free;
   inherited;
 end;

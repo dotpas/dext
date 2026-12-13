@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -21,8 +34,7 @@ interface
 uses
   System.SysUtils,
   System.Classes,
-  System.JSON,
-  System.Generics.Collections;
+  System.JSON;
 
 type
   /// <summary>Raised when BSON encode/decode fails.</summary>
@@ -118,15 +130,15 @@ procedure EncodeValue(AStream: TStream; const AName: string; AValue: TJSONValue)
 
 function IsObjectIdHex(const S: string): Boolean;
 var
-  I: Integer;
+  i: Integer;
   C: Char;
 begin
   Result := Length(S) = 24;
   if not Result then
     Exit;
-  for I := 1 to Length(S) do
+  for i := 1 to Length(S) do
   begin
-    C := S[I];
+    C := S[i];
     if not (((C >= '0') and (C <= '9')) or
             ((C >= 'a') and (C <= 'f')) or
             ((C >= 'A') and (C <= 'F'))) then
@@ -136,11 +148,11 @@ end;
 
 function HexToBytes(const AHex: string): TBytes;
 var
-  I: Integer;
+  i: Integer;
 begin
   SetLength(Result, Length(AHex) div 2);
-  for I := 0 to High(Result) do
-    Result[I] := StrToInt('$' + Copy(AHex, I * 2 + 1, 2));
+  for i := 0 to High(Result) do
+    Result[i] := StrToInt('$' + Copy(AHex, i * 2 + 1, 2));
 end;
 
 procedure EncodeDocumentBody(AStream: TStream; AObj: TJSONObject);
@@ -153,10 +165,10 @@ end;
 
 procedure EncodeArrayBody(AStream: TStream; AArr: TJSONArray);
 var
-  I: Integer;
+  i: Integer;
 begin
-  for I := 0 to AArr.Count - 1 do
-    EncodeValue(AStream, IntToStr(I), AArr.Items[I]);
+  for i := 0 to AArr.Count - 1 do
+    EncodeValue(AStream, IntToStr(i), AArr.Items[i]);
 end;
 
 procedure EncodeValue(AStream: TStream; const AName: string; AValue: TJSONValue);
@@ -324,15 +336,15 @@ function BytesToHex(const AData: TBytes; AOffset, ACount: Integer): string;
 const
   HexChars: array[0..15] of Char = '0123456789abcdef';
 var
-  I: Integer;
+  i: Integer;
   B: Byte;
 begin
   SetLength(Result, ACount * 2);
-  for I := 0 to ACount - 1 do
+  for i := 0 to ACount - 1 do
   begin
-    B := AData[AOffset + I];
-    Result[I * 2 + 1] := HexChars[B shr 4];
-    Result[I * 2 + 2] := HexChars[B and $0F];
+    B := AData[AOffset + i];
+    Result[i * 2 + 1] := HexChars[B shr 4];
+    Result[i * 2 + 2] := HexChars[B and $0F];
   end;
 end;
 
