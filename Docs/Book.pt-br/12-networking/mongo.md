@@ -101,9 +101,9 @@ Typed.FindOne('{"sku":"W-1"}');
 
 Filtros usam igualdade top-level em valores JSON (nomes de campo case-sensitive).
 
-## DSL Builders (estilo driver C#)
+## DSL estilo ORM (Smart Properties)
 
-Smart Properties (`StringType` / `IntType` / `Prop<T>`) e expressões viram JSON de filtro Mongo. Use `TMongoCollectionFluent<T>` para Find/Update/Delete.
+Mesmo formato do DbSet: operadores em `BooleanExpression` e `d.Name.Asc`. Use `TMongoPrototype.Entity<T>` para mapear `[BsonElement]` / `[BsonId]` nos nomes de coluna do Prop.
 
 ```pascal
 uses System.Rtti, Dext.Mongo.Builders, Dext.Core.SmartTypes;
@@ -122,31 +122,23 @@ type
 
 var
   Typed: TMongoCollectionFluent<TSmartProduct>;
-  Filter: TMongoFilterDefinition;
+  d: TSmartProduct;
   List: IList<TSmartProduct>;
 
 Typed := TMongoCollectionFluent<TSmartProduct>.Create(Col);
+d := TMongoPrototype.Entity<TSmartProduct>;
 
-Filter := TMongoFilterBuilder<TSmartProduct>.Where(
-  function(Doc: TSmartProduct): BooleanExpression
-  begin
-    Result := (Doc.Sku = 'W-1') and (Doc.Qty > 1);
-  end);
-
-List := Typed.Find(Filter)
-  .Sort(TMongoSortBuilder<TSmartProduct>.Ascending(
-    TMongoPrototype.Entity<TSmartProduct>.Name))
+List := Typed
+  .Find((d.Sku = 'W-1') and (d.Qty > 1))
+  .Sort(d.Name.Asc)
   .Limit(10)
   .ToList;
 
-Typed.UpdateOne(
-  TMongoFilterBuilder<TSmartProduct>.Eq(
-    TMongoPrototype.Entity<TSmartProduct>.Sku, TValue.From('W-1')),
-  TMongoUpdateBuilder<TSmartProduct>.&Set(
-    TMongoPrototype.Entity<TSmartProduct>.Qty, TValue.From(9)));
+Typed.UpdateOne(d.Sku = 'W-1',
+  TMongoUpdateBuilder<TSmartProduct>.&Set(d.Qty, TValue.From(9)));
 ```
 
-`TMongoFilterMatcher` entende `$eq` / `$ne` / `$gt` / `$gte` / `$lt` / `$lte` / `$in` / `$and` / `$or` (memória + wire mock). Round-trips live Atlas com Builders ficam Cesar-gated (Ignore).
+`TMongoFilterMatcher` entende `$eq` / `$ne` / `$gt` / `$gte` / `$lt` / `$lte` / `$in` / `$and` / `$or` (memória + wire mock). Round-trips live Atlas com a DSL ficam Cesar-gated (Ignore).
 
 ## CLI
 
