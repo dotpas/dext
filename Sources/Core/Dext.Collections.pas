@@ -83,6 +83,12 @@ type
     function Where(const Predicate: TFunc<T, Boolean>): IList<T>; overload;
     /// <summary>Filters the elements of the list based on a criteria expression.</summary>
     function Where(const Expression: IExpression): IList<T>; overload;
+    /// <summary>
+    ///   Filters the elements of the list with a specification: keeps the
+    ///   items for which Spec.IsSatisfiedBy returns True. A nil spec keeps
+    ///   every item, as IDbSet&lt;T&gt;.ToList(nil) does.
+    /// </summary>
+    function Where(const Spec: ISpecification<T>): IList<T>; overload;
 
     /// <summary>Returns the first element of the list. Raises an exception if empty.</summary>
     function First: T; overload;
@@ -256,6 +262,7 @@ type
 
     function Where(const Predicate: TFunc<T, Boolean>): IList<T>; overload;
     function Where(const Expression: IExpression): IList<T>; overload;
+    function Where(const Spec: ISpecification<T>): IList<T>; overload;
 
     function First: T; overload;
     function First(const Expression: IExpression): T; overload;
@@ -737,6 +744,22 @@ begin
   begin
     Item := GetItem(I);
     if TExpressionEvaluator.Evaluate(Expression, TObject(PPointer(@Item)^)) then
+      NewList.Add(Item);
+  end;
+end;
+
+function TList<T>.Where(const Spec: ISpecification<T>): IList<T>;
+var
+  I: Integer;
+  Item: T;
+  NewList: IList<T>;
+begin
+  NewList := TCollections.CreateList<T>(False);
+  Result := NewList;
+  for I := 0 to FCore.Count - 1 do
+  begin
+    Item := GetItem(I);
+    if (Spec = nil) or Spec.IsSatisfiedBy(Item) then
       NewList.Add(Item);
   end;
 end;

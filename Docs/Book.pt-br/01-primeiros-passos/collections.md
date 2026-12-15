@@ -219,6 +219,21 @@ var HasVip := Users.Any(function(User: TUser): Boolean
   end);
 ```
 
+### Filtragem por Specification
+
+O `Where` também aceita uma `ISpecification<T>`. A lista mantém os itens para
+os quais `IsSatisfiedBy` devolve `True`; assim, a mesma regra que o ORM traduz
+para SQL filtra uma lista em memória, sem cópia do critério:
+
+```pascal
+var AdminsAtivos: ISpecification<TUser> := TAdminsAtivos.Create;
+
+var EmMemoria := Users.Where(AdminsAtivos);             // IList<T>
+var DoBanco   := Db.Users.ToList(AdminsAtivos);         // IDbSet<T>
+```
+
+Uma specification `nil` mantém todos os itens, como faz `IDbSet<T>.ToList(nil)`.
+
 ---
 
 ## 📂 Resumo das Units do Dext Collections

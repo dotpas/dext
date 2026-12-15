@@ -5,7 +5,9 @@ interface
 uses
   System.SysUtils,
   Dext.Testing,
-  Dext.Collections;
+  Dext.Collections,
+  Dext.Specifications.Base,
+  Dext.Specifications.Interfaces;
 
 type
   TPerson = class
@@ -16,6 +18,15 @@ type
     constructor Create(AId: Integer; const AName: string);
     property Id: Integer read FId;
     property Name: string read FName;
+  end;
+
+  /// <summary>Specification used by the Where(ISpecification) tests.</summary>
+  TPersonNamed = class(TSpecification<TPerson>)
+  private
+    FName: string;
+  public
+    constructor Create(const AName: string); reintroduce;
+    function IsSatisfiedBy(const AEntity: TPerson): Boolean; override;
   end;
 
   [TestFixture('List - Class TPerson Operations')]
@@ -35,6 +46,12 @@ type
 
     [Test]
     procedure Clear_OwnsObjects_ShouldFreePersons;
+
+    [Test]
+    procedure Where_Specification_Keeps_Satisfied_Items;
+
+    [Test]
+    procedure Where_Nil_Specification_Keeps_All_Items;
   end;
 
 implementation
@@ -46,6 +63,19 @@ begin
   inherited Create;
   FId := AId;
   FName := AName;
+end;
+
+{ TPersonNamed }
+
+constructor TPersonNamed.Create(const AName: string);
+begin
+  inherited Create;
+  FName := AName;
+end;
+
+function TPersonNamed.IsSatisfiedBy(const AEntity: TPerson): Boolean;
+begin
+  Result := AEntity.Name = FName;
 end;
 
 { TListPersonTests }
@@ -130,6 +160,37 @@ begin
   
   List.Clear;
   Should(List.Count).Be(0);
+end;
+
+procedure TListPersonTests.Where_Specification_Keeps_Satisfied_Items;
+var
+  List, Found: IList<TPerson>;
+  Spec: ISpecification<TPerson>;
+begin
+  List := TCollections.CreateList<TPerson>(True);
+  List.Add(TPerson.Create(1, 'John Doe'));
+  List.Add(TPerson.Create(2, 'Jane Doe'));
+  List.Add(TPerson.Create(3, 'Jane Doe'));
+  Spec := TPersonNamed.Create('Jane Doe');
+
+  Found := List.Where(Spec);
+
+  Should(Found.Count).Be(2);
+  Should(Found[0].Id).Be(2);
+  Should(Found[1].Id).Be(3);
+end;
+
+procedure TListPersonTests.Where_Nil_Specification_Keeps_All_Items;
+var
+  List: IList<TPerson>;
+  Spec: ISpecification<TPerson>;
+begin
+  List := TCollections.CreateList<TPerson>(True);
+  List.Add(TPerson.Create(1, 'John Doe'));
+  List.Add(TPerson.Create(2, 'Jane Doe'));
+  Spec := nil;
+
+  Should(List.Where(Spec).Count).Be(2);
 end;
 
 end.
