@@ -99,6 +99,10 @@
         <DCCReference Include="..\..\Sources\UI\Dext.UI.Widgets.pas"/>
         <DCCReference Include="..\..\Sources\UI\Dext.UI.Renderer.pas"/>
         <DCCReference Include="..\..\Sources\UI\Dext.UI.Renderer.Vcl.pas"/>
+        <DCCReference Include="..\..\Sources\UI\Dext.UI.Renderer.Fmx.pas"/>
+        <DCCReference Include="..\..\Sources\UI\Dext.UI.Renderer.Skia.pas"/>
+        <DCCReference Include="..\..\Sources\UI\Dext.UI.Renderer.Web.pas"/>
+        <DCCReference Include="..\..\Sources\UI\Dext.UI.Navigator.Dsl.pas"/>
         <DCCReference Include="..\..\Sources\UI\Dext.UI.Extensions.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>

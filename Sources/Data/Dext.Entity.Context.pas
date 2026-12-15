@@ -1864,7 +1864,6 @@ var
   AddedGroups: IDictionary<PTypeInfo, IList<TObject>>;
   DbSet: IDbSet;
   DeletedGroups: IDictionary<PTypeInfo, IList<TObject>>;
-  DIProvider: IServiceProvider;
   Entity: TObject;
   i: Integer;
   Item: TObject;
@@ -1872,7 +1871,6 @@ var
   JoinDeleted, JoinOwners: IList<TObject>;
   List: IList<TObject>;
   Map: TEntityMap;
-  Meta: TTypeMetadata;
   ModifiedGroups: IDictionary<PTypeInfo, IList<TObject>>;
   OwnsTransaction: Boolean;
   Pair: TPair<TObject, TEntityState>;
@@ -1881,9 +1879,6 @@ var
   SortedDeletes: IList<PTypeInfo>;
   Span: TSpan;
   TenantAware: ITenantAware;
-  Validator: IValidator;
-  ValidatorIntf: IInterface;
-  ValRes: TValidationResult;
   ValToSet: TValue;
 begin
   Span := TTracer.BeginSpan('DbContext.SaveChanges', 'SQL');

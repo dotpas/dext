@@ -223,7 +223,6 @@ type
     procedure LoadAndAssign(const AEntities: IList<T>; const NavPropName: string);
     procedure LoadManyToMany(const AEntities: IList<T>; const NavPropName: string; const PropMap: TPropertyMap);
     function FindKeyPropName(const AClass: TClass): string;
-    function KeyTypeInfo(const AClass: TClass): PTypeInfo;
     function UnwrapKey(const AValue: TValue): TValue;
     function KeyString(const AKeys: TArray<TValue>): string;
     function KeysToVariant(const AKeys: TArray<TValue>): Variant;
@@ -714,10 +713,9 @@ class function TDextDtoHydrator.ResolveColumn(const AType: TRttiType;
 var
   Props: TArray<TRttiProperty>;
   Fields: TArray<TRttiField>;
-  NormColName, NormMemberName, Prefix: string;
-  j, p: Integer;
+  NormColName, NormMemberName: string;
+  j: Integer;
 begin
-  Result := False;
   Props := AType.GetProperties;
   Fields := AType.GetFields;
   NormColName := NormalizeName(AColName);
@@ -1332,24 +1330,6 @@ begin
   Result := 'Id';
 end;
 
-// The type of the key column (a Smart Property is read through its inner type)
-function TDbSet<T>.KeyTypeInfo(const AClass: TClass): PTypeInfo;
-var
-  Prop: TRttiProperty;
-  Meta: TTypeMetadata;
-begin
-  Prop := TReflection.Context.GetType(AClass).GetProperty(FindKeyPropName(AClass));
-  if Prop = nil then
-    Exit(TypeInfo(Integer));
-  Result := Prop.PropertyType.Handle;
-  if Prop.PropertyType.TypeKind = tkRecord then
-  begin
-    Meta := TReflection.GetMetadata(Result);
-    if (Meta <> nil) and (Meta.InnerType <> nil) then
-      Result := Meta.InnerType;
-  end;
-end;
-
 function TDbSet<T>.UnwrapKey(const AValue: TValue): TValue;
 var
   Unwrapped: TValue;
@@ -1885,7 +1865,6 @@ var
   PropMap: TPropertyMap;
   Converter: ITypeConverter;
   DefValue: Variant;
-  SeparatorIdx: Integer;
   PKCol: string;
   Item: TColumnHydrationItem;
   ItemIdx, PKIdx: Integer;
@@ -4017,7 +3996,7 @@ end;
 procedure TDbSet<T>.DoLoadIncludes(const AEntities: IList<T>; const AIncludes: TArray<string>);
 var
   Path, Head: string;
-  DotPos, I: Integer;
+  DotPos: Integer;
   Heads: IList<string>;
   Tails: IList<string>;
 begin

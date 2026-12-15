@@ -639,7 +639,6 @@ var
   SearchName: string;
   T: TRttiType;
   IntfName: string;
-  i: Integer;
   m: TRttiMethod;
   ListRtti: TRttiType;
 begin

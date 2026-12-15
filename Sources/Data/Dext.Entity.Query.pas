@@ -2098,6 +2098,7 @@ var
   Enumerator: IEnumerator<T>;
   Found: Boolean;
 begin
+  Result := Default(T);
   Found := False;
   Enumerator := GetEnumerator;
   while Enumerator.MoveNext do
@@ -2150,6 +2151,7 @@ var
   Enumerator: IEnumerator<T>;
   Found: Boolean;
 begin
+  Result := Default(T);
   Found := False;
   Enumerator := GetEnumerator;
   while Enumerator.MoveNext do
@@ -2167,6 +2169,7 @@ var
   Enumerator: IEnumerator<T>;
   Found: Boolean;
 begin
+  Result := Default(T);
   Found := False;
   Enumerator := GetEnumerator;
   while Enumerator.MoveNext do
@@ -2441,6 +2444,7 @@ var
   Value: TResult;
   Found: Boolean;
 begin
+  Result := Default(TResult);
   Comparer := TComparer<TResult>.Default;
   Found := False;
   Enumerator := GetEnumerator;
@@ -2464,6 +2468,7 @@ var
   Value: TResult;
   Found: Boolean;
 begin
+  Result := Default(TResult);
   Comparer := TComparer<TResult>.Default;
   Found := False;
   Enumerator := GetEnumerator;

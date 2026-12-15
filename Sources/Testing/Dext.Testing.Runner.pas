@@ -1728,7 +1728,6 @@ end;
 
 class procedure TTestRunner.RunAll;
 var
-  Fixture: TTestFixtureInfo;
   Stopwatch: TStopwatch;
   ActiveCount: Integer;
 begin
@@ -1781,7 +1780,6 @@ end;
 
 class procedure TTestRunner.RunFiltered(const AFilter: TTestFilter);
 var
-  Fixture: TTestFixtureInfo;
   Stopwatch: TStopwatch;
   ActiveCount: Integer;
 begin
@@ -2750,7 +2748,6 @@ begin
       Info.SmallestCase := '';
       LeakFailure := False;
       Abandoned := False;
-      ElapsedMs := 0;
       CheckLeaks := FLeakCheckActive and not Meta.IgnoreLeaks and not Fixture.IgnoreLeaks;
       // [IgnoreMemoryLeaks] takes the counting layer out of the way too: a
       // test that installs and removes a memory manager of its own sees the

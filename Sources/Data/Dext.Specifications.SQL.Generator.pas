@@ -4004,7 +4004,6 @@ begin
           Break;
         end;
       if not First then SB.Append(', ');
-      First := False;
       SB.Append(FDialect.QuoteIdentifier(RootMap.DiscriminatorColumn)).Append(' ');
       if VarIsNumeric(DiscValue) then
         SB.Append(FDialect.GetColumnType(TypeInfo(Integer), False, 0, 0))

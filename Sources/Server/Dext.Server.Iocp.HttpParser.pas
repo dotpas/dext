@@ -144,6 +144,9 @@ type
 
 implementation
 
+uses
+  Dext.Collections.Simd;
+
 { TDextIocpHttpParser }
 
 class function TDextIocpHttpParser.FindByte(const ABuffer: TBytes; AStart, AEnd: Integer; AByte: Byte): Integer;

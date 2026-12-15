@@ -1258,7 +1258,6 @@ begin
   FResponseComplete := True;
   // Upgraded to a WebSocket: the request belongs to the WebSocket connection
   if FDetached then Exit;
-  Ret := ERROR_IO_PENDING;
 
   // Retain context interface references to keep this response alive during async IOCP
   FContext.FResponseIntf := Self;

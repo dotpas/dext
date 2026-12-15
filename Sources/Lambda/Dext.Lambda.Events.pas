@@ -311,7 +311,6 @@ begin
       try
         for I := 0 to High(Messages) do
         begin
-          Ok := False;
           try
             Ok := AHandler(Messages[I], AContext);
           except
