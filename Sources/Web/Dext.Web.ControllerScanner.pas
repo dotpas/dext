@@ -79,10 +79,20 @@ type
   TControllerScanner = class(TInterfacedObject, IControllerScanner)
   private
     FCachedMethods: IList<TCachedMethod>;
+    // Explicit list: when FFiltered is True only these classes are controllers.
+    FFiltered: Boolean;
+    FControllers: TArray<TClass>;
     procedure ExecuteCachedMethod(Context: IHttpContext; const CachedMethod: TCachedMethod);
     function CreateHandler(const AMethod: TCachedMethod): TRequestDelegate;
+    function IsListed(ARttiType: TRttiType): Boolean;
   public
-    constructor Create;
+    /// <summary>Scans every type linked into the program.</summary>
+    constructor Create; overload;
+    /// <summary>
+    ///   Considers only the listed classes: any other type is skipped, even if
+    ///   it has route attributes. An empty list finds no controller.
+    /// </summary>
+    constructor Create(const AControllers: array of TClass); overload;
     destructor Destroy; override;
     function FindControllers: TArray<TControllerInfo>;
     procedure RegisterServices(Services: IServiceCollection);
@@ -105,6 +115,32 @@ constructor TControllerScanner.Create;
 begin
   inherited Create;
   FCachedMethods := TCollections.CreateList<TCachedMethod>;
+end;
+
+constructor TControllerScanner.Create(const AControllers: array of TClass);
+var
+  I: Integer;
+begin
+  Create;
+  FFiltered := True;
+  SetLength(FControllers, Length(AControllers));
+  for I := 0 to High(AControllers) do
+    FControllers[I] := AControllers[I];
+end;
+
+function TControllerScanner.IsListed(ARttiType: TRttiType): Boolean;
+var
+  LClass: TClass;
+begin
+  if not FFiltered then
+    Exit(True);
+  // A list holds classes: record controllers are not part of it.
+  if not ARttiType.IsInstance then
+    Exit(False);
+  for LClass in FControllers do
+    if ARttiType.AsInstance.MetaclassType = LClass then
+      Exit(True);
+  Result := False;
 end;
 
 function TControllerScanner.FindControllers: TArray<TControllerInfo>;
@@ -139,8 +175,8 @@ begin
 
     for RttiType in Types do
     begin
-      // FILTER: Records or Classes
-      if (RttiType.TypeKind in [tkRecord, tkClass]) then
+      // FILTER: Records or Classes (only the listed ones, if a list was given)
+      if (RttiType.TypeKind in [tkRecord, tkClass]) and IsListed(RttiType) then
       begin
         // Verificar se tem métodos com atributos de rota
         HasRouteMethods := False;

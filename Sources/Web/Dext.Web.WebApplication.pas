@@ -99,7 +99,13 @@ type
     procedure UseNativeServer; overload;
     procedure UseNativeServer(const AOptions: TServerEngineOptions); overload;
     /// <summary>Scans the project for Controllers and registers their routes automatically.</summary>
-    function MapControllers: IWebApplication;
+    function MapControllers: IWebApplication; overload;
+    /// <summary>
+    ///   Registers the routes of the listed controllers only: a controller
+    ///   that is linked but not listed gets no route. An empty list registers
+    ///   no controller.
+    /// </summary>
+    function MapControllers(const AControllers: array of TClass): IWebApplication; overload;
     
     /// <summary>Starts the server in blocking mode on the default port.</summary>
     procedure Run; overload;
@@ -347,6 +353,20 @@ begin
   // FServiceProvider will be rebuilt in Run() to include all services.
   
   FScanner := TControllerScanner.Create;
+  RouteCount := FScanner.RegisterRoutes(GetApplicationBuilder);
+
+  if RouteCount = 0 then
+    LogWarn('No routes found!');
+
+  Result := Self;
+end;
+
+function TWebApplication.MapControllers(const AControllers: array of TClass): IWebApplication;
+var
+  RouteCount: Integer;
+begin
+  // Same as MapControllers, but the scanner keeps only the listed classes.
+  FScanner := TControllerScanner.Create(AControllers);
   RouteCount := FScanner.RegisterRoutes(GetApplicationBuilder);
 
   if RouteCount = 0 then
