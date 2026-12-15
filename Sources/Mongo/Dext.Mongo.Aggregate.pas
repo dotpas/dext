@@ -69,7 +69,13 @@ begin
 end;
 
 type
+  /// <summary>
+  ///   Implementation-local $group accumulator. Fields must be <c>public</c>
+  ///   (not the default published section) so package builds avoid E2217 —
+  ///   published fields may only be class or interface types.
+  /// </summary>
   TGroupBucket = class
+  public
     Key: string;
     Doc: TJSONObject;
     SumFields: TArray<string>;
