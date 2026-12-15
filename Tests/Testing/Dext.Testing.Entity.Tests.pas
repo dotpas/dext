@@ -60,6 +60,8 @@ type
     [Test]
     procedure ToList_With_Specification_Applies_Order_And_Take;
     [Test]
+    procedure Where_With_Specification_Applies_Order_And_Take;
+    [Test]
     procedure FirstOrDefault_Any_And_Count_Use_The_List;
     [Test]
     procedure Add_Appends_And_Can_Be_Verified;
@@ -158,6 +160,26 @@ begin
 
   Spec := TPedidosAbertosPorValor.CreateTop(2);
   Top := Pedidos.Instance.ToList(Spec);
+
+  Should(Top.Count).Be(2);
+  Should(Top[0].Numero).Be(3);
+  Should(Top[1].Numero).Be(4);
+end;
+
+procedure TMockDbSetTests.Where_With_Specification_Applies_Order_And_Take;
+var
+  Pedidos: Mock<IDbSet<TMockPedido>>;
+  Top: IList<TMockPedido>;
+  Spec: ISpecification<TMockPedido>;
+begin
+  Pedidos := MockDbSet<TMockPedido>.From([
+    TMockPedido.Novo(1, 'ABERTO', 100),
+    TMockPedido.Novo(2, 'PAGO', 900),
+    TMockPedido.Novo(3, 'ABERTO', 300),
+    TMockPedido.Novo(4, 'ABERTO', 200)]);
+
+  Spec := TPedidosAbertosPorValor.CreateTop(2);
+  Top := Pedidos.Instance.Where(Spec).ToList;
 
   Should(Top.Count).Be(2);
   Should(Top[0].Numero).Be(3);

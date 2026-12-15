@@ -58,7 +58,7 @@ type
   ///   integration test (for example SQLite in memory) for that.
   /// </summary>
   /// <remarks>
-  ///   Answered: Where (IExpression and BooleanExpression), Query, QueryAll,
+  ///   Answered: Where (IExpression, BooleanExpression and specification), Query, QueryAll,
   ///   AsNoTracking, ToList, FirstOrDefault, Any, Count and Add (which appends
   ///   to the list). A specification applies its criterion, ordering, Skip and
   ///   Take. The TFluentQuery returned is in memory: Where, Skip, Take, Count
@@ -279,6 +279,14 @@ begin
       Inv.Result := TValue.From<TFluentQuery<T>>(
         Data.AsQuery(Data.Filter(Expression)));
     end).When.Where(Arg.Any<BooleanExpression>);
+
+  Result.Setup.Executes(
+    procedure(Inv: IInvocation)
+    begin
+      if Owner = nil then Exit;
+      Inv.Result := TValue.From<TFluentQuery<T>>(
+        Data.AsQuery(Data.Apply(Inv.Arguments[0].AsType<ISpecification<T>>)));
+    end).When.Where(Arg.Any<ISpecification<T>>);
 
   Result.Setup.Executes(
     procedure(Inv: IInvocation)

@@ -214,6 +214,7 @@ Coleções de alta performance em `Sources\Core`. Binary Code Folding (`TRawList
 
 ### 2.2 LINQ Extensions (`Dext.Collections.Extensions`)
 - **Operações Fluentes** — `Where`, `Select`, `OrderBy`, `OrderByDescending`, `First`, `FirstOrDefault`, `Last`, `Any`, `All`, `Count`, `Sum`, `Min`, `Max`, `Average`, `Distinct`, `Take`, `Skip`, `GroupBy`, `SelectMany`, `Aggregate`, `Contains`, `ToList`, `ToDictionary`, `ForEach`.
+- **Filtro por Specification** — `IList<T>.Where(ISpecification<T>)` mantém os itens para os quais `IsSatisfiedBy` devolve `True`; `IDbSet<T>.Where(ISpecification<T>)` inicia uma consulta a partir da spec (o mesmo que `Query(Spec)`, com critério, ordenação, Skip e Take; também respondido pelo `MockDbSet<T>`). Uma única regra filtra a lista em memória e o banco. Uma spec `nil` mantém todos os itens.
 
 ### 2.3 Concurrent Collections (`Dext.Collections.Concurrent`)
 - **TConcurrentDictionary\<K,V\>** — Dicionário thread-safe com **Lock Striping** via array de `TSpinLock` (múltiplos buckets de lock independentes para reduzir contenção).

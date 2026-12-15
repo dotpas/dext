@@ -106,6 +106,12 @@ type
 
     [Test]
     procedure Test_DbSet_IgnoreFilters_ReturnsAllRecords;
+
+    [Test]
+    procedure Test_Where_Specification_Uses_The_Spec;
+
+    [Test]
+    procedure Test_Where_Nil_Specification_Returns_Default_Rows;
   end;
 
 implementation
@@ -298,6 +304,31 @@ begin
   Tasks := FContext.Tasks.IgnoreQueryFilters.ToList;
   // All 3 records must be returned via the direct DbSet.IgnoreQueryFilters path
   Should(Tasks.Count).Be(3);
+end;
+
+procedure TDynamicQueryFilterIntegrationTests.Test_Where_Specification_Uses_The_Spec;
+var
+  Tasks: IList<TDqfTask>;
+  Spec: ISpecification<TDqfTask>;
+begin
+  // Where(spec) must carry the whole spec, flags included: with
+  // IgnoreQueryFilters the soft-deleted row comes back too.
+  Spec := TSpecification<TDqfTask>.Create;
+  Spec.IgnoreQueryFilters;
+
+  Tasks := FContext.Tasks.Where(Spec).ToList;
+  Should(Tasks.Count).Be(3);
+end;
+
+procedure TDynamicQueryFilterIntegrationTests.Test_Where_Nil_Specification_Returns_Default_Rows;
+var
+  Tasks: IList<TDqfTask>;
+  Spec: ISpecification<TDqfTask>;
+begin
+  Spec := nil;
+  Tasks := FContext.Tasks.Where(Spec).ToList;
+  // Same as QueryAll: the soft delete filter still applies
+  Should(Tasks.Count).Be(2);
 end;
 
 end.

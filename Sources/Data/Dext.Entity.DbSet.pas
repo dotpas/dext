@@ -382,6 +382,7 @@ type
     function Where(const AValue: BooleanExpression): TFluentQuery<T>; overload;
     function Where(const AExpression: TFluentExpression): TFluentQuery<T>; overload;
     function Where(const AExpression: IExpression): TFluentQuery<T>; overload;
+    function Where(const ASpec: ISpecification<T>): TFluentQuery<T>; overload;
 
     function Query(const ASpec: ISpecification<T>): TFluentQuery<T>; overload;
     function Query(const AExpression: IExpression): TFluentQuery<T>; overload;
@@ -4851,6 +4852,14 @@ end;
 function TDbSet<T>.Where(const AExpression: IExpression): TFluentQuery<T>;
 begin
   Result := Query(AExpression);
+end;
+
+function TDbSet<T>.Where(const ASpec: ISpecification<T>): TFluentQuery<T>;
+begin
+  if ASpec = nil then
+    Result := QueryAll
+  else
+    Result := Query(ASpec);
 end;
 
 function TDbSet<T>.Count(const AExpression: IExpression): Integer;

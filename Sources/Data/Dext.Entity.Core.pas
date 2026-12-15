@@ -227,6 +227,12 @@ type
     function Where(const AValue: BooleanExpression): TFluentQuery<T>; overload;
     function Where(const AExpression: TFluentExpression): TFluentQuery<T>; overload;
     function Where(const AExpression: IExpression): TFluentQuery<T>; overload;
+    /// <summary>
+    ///   Starts a query from a specification: its criterion, ordering, Skip,
+    ///   Take and includes. Same as Query(ASpec); a nil spec means every row.
+    ///   Ex: Db.Faturas.Where(FaturasVencidas).ToList
+    /// </summary>
+    function Where(const ASpec: ISpecification<T>): TFluentQuery<T>; overload;
     
     /// <summary>
     ///  Creates a LINQ query based on a raw SQL query.
