@@ -343,11 +343,9 @@ begin
   
   // Create the Logger instance. Keep this last: a non-nil FLogger is what
   // tells other threads the setup is complete.
+  // No console line here: the Sidecar sink announces itself above when it is
+  // enabled, and a disabled Sidecar is the normal case, not news.
   FLogger := FFactory.CreateLogger('App');
-  if Enabled then
-    SafeWriteLn('>> [Log] Logger initialized (Sidecar enabled)')
-  else
-    SafeWriteLn('>> [Log] Logger initialized (Sidecar disabled)');
 end;
 
 class procedure Log.AddSink(const ASink: ILogSink);
