@@ -23,6 +23,11 @@ type
     procedure Ping(const Ctx: IHttpContext);
   end;
 
+  /// A plain class: listed by mistake, it is not a controller and has no
+  /// route.
+  TExplicitNoRoutes = class
+  end;
+
   /// <summary>
   ///   MapControllers with a list publishes only the listed controllers: a
   ///   controller linked into the program but not listed gets no route, so
@@ -44,6 +49,10 @@ type
     procedure MapEmptyList_PublishesNone;
     [Test('MapControllers: without a list both controllers answer (unchanged)')]
     procedure MapAll_BothAnswer;
+    [Test('MapControllers([A]) then MapControllers([B]): both answer')]
+    procedure MapTwoLists_BothAnswer;
+    [Test('Scanner reports a listed class that got no route')]
+    procedure Scanner_ListedWithoutRoutes_IsReported;
   end;
 
 implementation
@@ -52,6 +61,7 @@ uses
   Dext.Assertions,
   Dext.DI.Interfaces,
   Dext.Web,
+  Dext.Web.Builder,
   Dext.Web.ControllerScanner,
   Dext.Web.WebApplication,
   Dext.Testing.WebApplicationFactory;
@@ -82,7 +92,7 @@ begin
 end;
 
 type
-  TMapMode = (mmAll, mmListed, mmEmpty);
+  TMapMode = (mmAll, mmListed, mmEmpty, mmTwoLists);
 
 function CreateFactory(AMode: TMapMode): TDextApplicationFactory<TObject>;
 begin
@@ -103,6 +113,13 @@ begin
             App.MapControllers([TExplicitListedController]);
           mmEmpty:
             App.MapControllers([]);
+          mmTwoLists:
+            begin
+              // The routes of the first list must keep working after the
+              // second call.
+              App.MapControllers([TExplicitListedController]);
+              App.MapControllers([TExplicitUnlistedController]);
+            end;
         end;
       end);
 end;
@@ -187,6 +204,40 @@ begin
   finally
     Factory.Free;
   end;
+end;
+
+procedure TMapControllersExplicitTests.MapTwoLists_BothAnswer;
+var
+  Factory: TDextApplicationFactory<TObject>;
+  Client: IDextTestHttpClient;
+  Resp: IDextTestHttpResponse;
+begin
+  Factory := CreateFactory(mmTwoLists);
+  try
+    Client := Factory.CreateClient;
+    Resp := Client.Get('/explicit-listed/ping');
+    Should(Resp.StatusCode).Be(200);
+    Should(Resp.Body).Be('listed');
+    Resp := Client.Get('/explicit-unlisted/ping');
+    Should(Resp.StatusCode).Be(200);
+    Should(Resp.Body).Be('unlisted');
+  finally
+    Factory.Free;
+  end;
+end;
+
+procedure TMapControllersExplicitTests.Scanner_ListedWithoutRoutes_IsReported;
+var
+  Scanner: TControllerScanner;
+  ScannerRef: IControllerScanner;
+  Unrouted: TArray<TClass>;
+begin
+  Scanner := TControllerScanner.Create([TExplicitListedController, TExplicitNoRoutes]);
+  ScannerRef := Scanner;
+  Should(ScannerRef.RegisterRoutes(TApplicationBuilder.Create(nil))).Be(1);
+  Unrouted := Scanner.UnroutedControllers;
+  Should(Length(Unrouted)).Be(1);
+  Should(Unrouted[0] = TExplicitNoRoutes).BeTrue;
 end;
 
 end.

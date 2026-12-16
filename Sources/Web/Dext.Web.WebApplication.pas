@@ -49,7 +49,9 @@ type
     FServices: IServiceCollection;
     FServiceProvider: IServiceProvider;
     FAppBuilder: IApplicationBuilder;
-    FScanner: IControllerScanner;
+    /// One scanner per MapControllers call. They live as long as the
+    /// application: the routes each one registered call back into it.
+    FScanners: TArray<IControllerScanner>;
     FConfiguration: IConfiguration;
     FDefaultPort: Integer;
     FActiveHost: IWebHost; // ? Track active host
@@ -63,6 +65,7 @@ type
 
     procedure Setup(Port: Integer);
     procedure Teardown;
+    function MapScanner(AScanner: TControllerScanner): IWebApplication;
     procedure LogInfo(const AMsg: string);
     procedure LogWarn(const AMsg: string);
     procedure LogError(const AMsg: string);
@@ -279,7 +282,7 @@ begin
   // Ensure ALL interface fields are niled even if Teardown was skipped or partial.
   // Teardown nils these too, but we must be defensive in the destructor.
   FActiveHost := nil;     // Releases TDextIndyWebServer ? pipeline closures ? middlewares
-  FScanner := nil;        // Releases TControllerScanner ? FCtx (TRttiContext)
+  FScanners := nil;       // Releases the TControllerScanner instances
   FAppBuilder := nil;     // Releases TApplicationBuilder ? routes, middleware registrations
   FServiceProvider := nil; // Releases root DI provider ? singletons
   FServices := nil;       // Releases TDextServiceCollection ? descriptors
@@ -345,34 +348,37 @@ begin
   Result := GetApplicationBuilder.Build;
 end;
 
-function TWebApplication.MapControllers: IWebApplication;
+function TWebApplication.MapScanner(AScanner: TControllerScanner): IWebApplication;
 var
+  Scanner: IControllerScanner;
   RouteCount: Integer;
+  LClass: TClass;
 begin
   // No need to rebuild usage provider here, scanning uses RTTI.
   // FServiceProvider will be rebuilt in Run() to include all services.
-  
-  FScanner := TControllerScanner.Create;
-  RouteCount := FScanner.RegisterRoutes(GetApplicationBuilder);
+  Scanner := AScanner;
+  // Kept, not replaced: a second call must not release the first scanner
+  // while its routes still point to it.
+  FScanners := FScanners + [Scanner];
+  RouteCount := Scanner.RegisterRoutes(GetApplicationBuilder);
 
   if RouteCount = 0 then
     LogWarn('No routes found!');
+  for LClass in AScanner.UnroutedControllers do
+    LogWarn(Format('Listed controller %s has no routes', [LClass.ClassName]));
 
   Result := Self;
 end;
 
+function TWebApplication.MapControllers: IWebApplication;
+begin
+  Result := MapScanner(TControllerScanner.Create);
+end;
+
 function TWebApplication.MapControllers(const AControllers: array of TClass): IWebApplication;
-var
-  RouteCount: Integer;
 begin
   // Same as MapControllers, but the scanner keeps only the listed classes.
-  FScanner := TControllerScanner.Create(AControllers);
-  RouteCount := FScanner.RegisterRoutes(GetApplicationBuilder);
-
-  if RouteCount = 0 then
-    LogWarn('No routes found!');
-
-  Result := Self;
+  Result := MapScanner(TControllerScanner.Create(AControllers));
 end;
 
 function TWebApplication.ResolveLogger: ILogger;
@@ -611,7 +617,7 @@ begin
   // Release active host reference
   FActiveHost := nil;
   FAppBuilder := nil;
-  FScanner := nil;
+  FScanners := nil;
 
   // Update State: Running -> Stopping
   if StateControl <> nil then

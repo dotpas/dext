@@ -82,6 +82,8 @@ type
     // Explicit list: when FFiltered is True only these classes are controllers.
     FFiltered: Boolean;
     FControllers: TArray<TClass>;
+    // Listed classes that got no route from the last RegisterRoutes.
+    FUnrouted: TArray<TClass>;
     procedure ExecuteCachedMethod(Context: IHttpContext; const CachedMethod: TCachedMethod);
     function CreateHandler(const AMethod: TCachedMethod): TRequestDelegate;
     function IsListed(ARttiType: TRttiType): Boolean;
@@ -97,6 +99,12 @@ type
     function FindControllers: TArray<TControllerInfo>;
     procedure RegisterServices(Services: IServiceCollection);
     function RegisterRoutes(AppBuilder: IApplicationBuilder): Integer;
+    /// <summary>
+    ///   The listed classes that got no route from RegisterRoutes: not a
+    ///   controller, or a controller without route methods. Empty when the
+    ///   scanner has no list.
+    /// </summary>
+    function UnroutedControllers: TArray<TClass>;
   end;
 
 implementation
@@ -139,6 +147,16 @@ begin
     Exit(False);
   for LClass in FControllers do
     if ARttiType.AsInstance.MetaclassType = LClass then
+      Exit(True);
+  Result := False;
+end;
+
+function ContainsClass(const AClasses: TArray<TClass>; AClass: TClass): Boolean;
+var
+  LClass: TClass;
+begin
+  for LClass in AClasses do
+    if LClass = AClass then
       Exit(True);
   Result := False;
 end;
@@ -357,8 +375,12 @@ var
   ControllerPolicy: string;
   MethodRoles: string;
   MethodPolicy: string;
+  RoutesBefore: Integer;
+  Routed: TArray<TClass>;
+  LClass: TClass;
 begin
   Result := 0;
+  Routed := nil;
   Controllers := FindControllers;
 
   SafeWriteLn('🔍 ' + Format('Found %d controllers:', [Length(Controllers)]));
@@ -387,6 +409,7 @@ begin
 
     SafeWriteLn('  🔹 ' + Format('  %s (Prefix: "%s")', [Controller.RttiType.Name, Prefix]));
 
+    RoutesBefore := Result;
     for ControllerMethod in Controller.Methods do
     begin
       // BUILD FULL PATH: Prefix + MethodPath
@@ -610,7 +633,16 @@ begin
 
       Inc(Result);
     end;
+
+    if (Result > RoutesBefore) and Controller.RttiType.IsInstance then
+      Routed := Routed + [Controller.RttiType.AsInstance.MetaclassType];
   end;
+
+  FUnrouted := nil;
+  if FFiltered then
+    for LClass in FControllers do
+      if not ContainsClass(Routed, LClass) and not ContainsClass(FUnrouted, LClass) then
+        FUnrouted := FUnrouted + [LClass];
 
   SafeWriteLn('✅ ' + Format('Registered %d auto-routes', [Result]));
   SafeWriteLn('💾 ' + Format('Cached %d methods for runtime execution', [FCachedMethods.Count]));
@@ -620,6 +652,11 @@ destructor TControllerScanner.Destroy;
 begin
   FCachedMethods := nil;
   inherited Destroy;
+end;
+
+function TControllerScanner.UnroutedControllers: TArray<TClass>;
+begin
+  Result := FUnrouted;
 end;
 
 function TControllerScanner.CreateHandler(const AMethod: TCachedMethod): TRequestDelegate;
