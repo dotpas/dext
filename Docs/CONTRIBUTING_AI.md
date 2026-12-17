@@ -15,7 +15,7 @@ When assigned a task:
 
 ## 3. Forbidden Patterns
 - **L-Prefix**: NEVER use the `L` prefix for local variables.
-- **Old Delphi Styles**: Avoid `var` blocks at the top of methods if inline variables can be used (Delphi 10.3+).
+- **Inline Variables**: Do not use inline `var` declarations. The framework supports Delphi 10.1 Berlin, which does not have them; declare locals in the `var` block of the method.
 - **Manual Memory Ops**: Avoid `Free` if the object is being managed by a Scope or DI Container.
 
 ## 4. Documentation

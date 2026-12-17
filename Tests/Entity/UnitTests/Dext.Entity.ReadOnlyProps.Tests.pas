@@ -50,7 +50,7 @@ type
     class function New(AId: Integer; const AName: string;
       AAmount: Currency): TReadOnlyItem; static;
     procedure Pay;
-    [PrimaryKey, FieldAttribute]
+    [PK, FieldAttribute]
     property Id: Integer read FId;
     [FieldAttribute]
     property Name: string read FName;
@@ -98,7 +98,7 @@ type
     FId: Integer;
     FCode: TGUID;
   public
-    [PrimaryKey]
+    [PK]
     property Id: Integer read FId write FId;
     property Code: TGUID read FCode;
   end;
@@ -327,16 +327,20 @@ begin
 end;
 
 procedure TReadOnlyPropsTests.PropGuid_Key_Query_Returns_The_Tracked_Instance;
+var
+  Item: TGuidKeyItem;
+  Spec: ISpecification<TGuidKeyItem>;
+  Rows: IList<TGuidKeyItem>;
 begin
-  var Item := TGuidKeyItem.Create;
+  Item := TGuidKeyItem.Create;
   Item.Id := StringToGUID('{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}');
   Item.Name := 'Tracked';
   FDb.GuidKeys.Add(Item);
   FDb.SaveChanges;
 
   // No Clear: the row read back must resolve to the tracked instance.
-  var Spec: ISpecification<TGuidKeyItem> := TSpecification<TGuidKeyItem>.Create;
-  var Rows := FDb.GuidKeys.Where(Spec).ToList;
+  Spec := TSpecification<TGuidKeyItem>.Create;
+  Rows := FDb.GuidKeys.Where(Spec).ToList;
   Should(Rows.Count).Be(1);
   Should(TObject(Rows[0]) = TObject(Item))
     .Because('the identity map must find the tracked entity by its key')
@@ -344,19 +348,23 @@ begin
 end;
 
 procedure TReadOnlyPropsTests.PropGuid_Keys_Stay_Distinct_While_Tracked;
+var
+  First, Second: TGuidKeyItem;
+  Spec: ISpecification<TGuidKeyItem>;
+  Rows: IList<TGuidKeyItem>;
 begin
-  var First := TGuidKeyItem.Create;
+  First := TGuidKeyItem.Create;
   First.Id := StringToGUID('{11111111-1111-1111-1111-111111111111}');
   First.Name := 'First';
-  var Second := TGuidKeyItem.Create;
+  Second := TGuidKeyItem.Create;
   Second.Id := StringToGUID('{22222222-2222-2222-2222-222222222222}');
   Second.Name := 'Second';
   FDb.GuidKeys.Add(First);
   FDb.GuidKeys.Add(Second);
   FDb.SaveChanges;
 
-  var Spec: ISpecification<TGuidKeyItem> := TSpecification<TGuidKeyItem>.Create;
-  var Rows := FDb.GuidKeys.Where(Spec).ToList;
+  Spec := TSpecification<TGuidKeyItem>.Create;
+  Rows := FDb.GuidKeys.Where(Spec).ToList;
   Should(Rows.Count).Be(2);
   Should(string(Rows[0].Name) <> string(Rows[1].Name))
     .Because('each key must map to its own entity')
