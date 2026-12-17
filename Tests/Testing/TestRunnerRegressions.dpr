@@ -23,6 +23,7 @@ uses
   System.Rtti,
   Winapi.Windows,
   Dext.Testing,
+  Dext.Mocks,
   Dext.Testing.Fluent,
   Dext.Testing.Integration,
   Dext.Testing.Report,
@@ -385,6 +386,61 @@ end;
 
 procedure TConstrutorFalhaTests.Nunca_Roda;
 begin
+end;
+
+type
+  // A virtual getter without RTTI (protected): a class mock cannot intercept it
+  TContadorSemRtti = class
+  protected
+    function GetTotal: Integer; virtual;
+  public
+    property Total: Integer read GetTotal;
+  end;
+
+  [TestFixture('Setup perdido')]
+  [Category('setup-perdido')]
+  TSetupPerdidoTests = class
+  public
+    [Test]
+    procedure Setup_Perdido_Sem_Outro_Uso;
+    [Test]
+    procedure Setup_Perdido_E_Erro_Depois;
+  end;
+
+  TColetorFalhas = class
+  public
+    Mensagens: string;
+    procedure Coleta(const Info: TTestInfo);
+  end;
+
+function TContadorSemRtti.GetTotal: Integer;
+begin
+  Result := 0;
+end;
+
+procedure TSetupPerdidoTests.Setup_Perdido_Sem_Outro_Uso;
+var
+  Contador: Mock<TContadorSemRtti>;
+  Total: Integer;
+begin
+  Contador := Mock<TContadorSemRtti>.Create;
+  Total := Contador.Setup.Returns(7).When.Total;
+end;
+
+procedure TSetupPerdidoTests.Setup_Perdido_E_Erro_Depois;
+var
+  Contador: Mock<TContadorSemRtti>;
+  Total: Integer;
+begin
+  Contador := Mock<TContadorSemRtti>.Create;
+  Total := Contador.Setup.Returns(7).When.Total;
+  raise Exception.Create('erro longe da causa');
+end;
+
+procedure TColetorFalhas.Coleta(const Info: TTestInfo);
+begin
+  if Info.Result in [trFailed, trError] then
+    Mensagens := Mensagens + Info.TestName + ': ' + Info.ErrorMessage + sLineBreak;
 end;
 
 type
@@ -1108,6 +1164,7 @@ var
   Ok: Boolean;
   Watch: TStopwatch;
   Coletor: TColetorTimeout;
+  Falhas: TColetorFalhas;
   Fixtures: TColetorFixtures;
 type
   [TestFixture('Instavel')]
@@ -1373,6 +1430,24 @@ begin
     '[Timeout] stops a test that runs too long and fails it',
     Format('total=%d passed=%d failed=%d elapsed=%dms', [TTestRunner.Summary.TotalTests,
       TTestRunner.Summary.Passed, TTestRunner.Summary.Failed, Watch.ElapsedMilliseconds]));
+
+  Falhas := TColetorFalhas.Create;
+  try
+    TTestRunner.OnTestComplete := Falhas.Coleta;
+    Ok := TTest.Configure
+      .RegisterFixture(TSetupPerdidoTests)
+      .FilterByCategory('setup-perdido')
+      .Run;
+    TTestRunner.OnTestComplete := nil;
+    Check(not Ok and (TTestRunner.Summary.Failed = 2) and
+      Falhas.Mensagens.Contains('Setup_Perdido_Sem_Outro_Uso: The call after Setup...When was not intercepted') and
+      Falhas.Mensagens.Contains('RTTI EXPLICIT METHODS') and
+      Falhas.Mensagens.Contains('The test then raised Exception: erro longe da causa'),
+      'a mock setup that was never intercepted fails the test and comes before the later error',
+      Falhas.Mensagens);
+  finally
+    Falhas.Free;
+  end;
 
   // [Fixture] with only Dext.Testing in the uses resolves to TestFixtureAttribute
   // (before the facade exported it, the compiler dropped it with W1074)

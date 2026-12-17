@@ -93,6 +93,16 @@ type
     procedure Intercept(const Invocation: IInvocation);
     procedure BeginSetup(ASetup: TMethodSetup);
     procedure BeginVerify(const ATimes: Times);
+    /// <summary>
+    ///   Raises when the call made on the proxy after Setup...When or Received
+    ///   never reached the interceptor (a non-virtual method, a method without
+    ///   RTTI, or an interface without {$M+}). Without this check the mock
+    ///   would stay waiting and take the next intercepted call as the setup.
+    ///   Also raises for a setup lost on another live mock of the same thread.
+    /// </summary>
+    procedure CheckPendingInterception;
+    /// <summary>Same check, only for this mock (safe while a When call evaluates its arguments).</summary>
+    procedure CheckOwnPendingInterception;
     procedure Verify;
     procedure VerifyNoOtherCalls;
     procedure Reset;
@@ -172,7 +182,52 @@ implementation
 
 uses
   Dext.Mocks.Matching,
-  Dext.Interception.Proxy;
+  Dext.Interception.Proxy,
+  Dext.Testing.Integration;
+
+const
+  PENDING_NONE = 0;
+  PENDING_SETUP = 1;
+  PENDING_RECEIVED = 2;
+
+// The Setup...When or Received of this thread whose call has not reached an
+// interceptor yet. The owner is nil once its mock is gone: the test end check
+// still reports it, but another mock no longer blames itself for it.
+threadvar
+  GPendingKind: Integer;
+  GPendingOwner: Pointer;
+
+function PendingInterceptionMessage(AKind: Integer): string;
+const
+  Hint = 'A class mock intercepts only virtual methods that have RTTI: for a ' +
+    'protected method, add {$RTTI EXPLICIT METHODS([vcProtected, vcPublic, vcPublished])} ' +
+    'before the class. An interface needs {$M+} or to inherit from IInvokable.';
+begin
+  if AKind = PENDING_SETUP then
+    Result := 'The call after Setup...When was not intercepted by the mock, ' +
+      'so the setup was not registered. ' + Hint
+  else
+    Result := 'The call after Received was not intercepted by the mock, ' +
+      'so nothing was verified. ' + Hint;
+end;
+
+procedure ClearPending;
+begin
+  GPendingKind := PENDING_NONE;
+  GPendingOwner := nil;
+end;
+
+// Test end check: a setup or Received still waiting when the test method
+// returns (or raises) was lost, even if no mock was used after it.
+function PendingInterceptionAtTestEnd: string;
+begin
+  Result := '';
+  if GPendingKind = PENDING_NONE then
+    Exit;
+  Result := PendingInterceptionMessage(GPendingKind);
+  ClearPending;
+  TMatcherFactory.Clear;
+end;
 
 { TMethodSetup }
 
@@ -439,6 +494,10 @@ end;
 
 destructor TMockInterceptor.Destroy;
 begin
+  // A lost setup outlives its mock for the test end check, without an owner
+  if GPendingOwner = Self then
+    GPendingOwner := nil;
+  FreeAndNil(FPendingSetup);
   // Lists are ARC
   inherited;
 end;
@@ -486,6 +545,8 @@ begin
     TMockState.Arranging:
     begin
       FState := TMockState.Acting;
+      if GPendingOwner = Self then
+        ClearPending;
       Setup := FPendingSetup;
       FPendingSetup := nil;
       if Assigned(Setup) then
@@ -535,6 +596,8 @@ begin
     TMockState.Asserting:
     begin
       FState := TMockState.Acting;
+      if GPendingOwner = Self then
+        ClearPending;
       Matchers := ResolveArgumentMatchers(Invocation.Method, Invocation.Arguments,
         TMatcherFactory.GetMatcherEntries, Description);
       CallCount := 0;
@@ -575,6 +638,7 @@ var
   Exercised: Boolean;
   Missing: string;
 begin
+  CheckPendingInterception;
   Missing := '';
   for Setup in FSetups do
   begin
@@ -593,22 +657,67 @@ begin
     raise EMockException.Create('Expected every setup to be called, but these were never called:' + Missing);
 end;
 
+procedure TMockInterceptor.CheckOwnPendingInterception;
+var
+  WasState: TMockState;
+begin
+  WasState := FState;
+  if WasState = TMockState.Acting then
+    Exit;
+  FState := TMockState.Acting;
+  FreeAndNil(FPendingSetup);
+  TMatcherFactory.Clear;
+  if GPendingOwner = Self then
+    ClearPending;
+  if WasState = TMockState.Arranging then
+    raise EMockException.Create(PendingInterceptionMessage(PENDING_SETUP))
+  else
+    raise EMockException.Create(PendingInterceptionMessage(PENDING_RECEIVED));
+end;
+
+procedure TMockInterceptor.CheckPendingInterception;
+var
+  Kind: Integer;
+begin
+  CheckOwnPendingInterception;
+  // A setup lost on another mock of this test, still alive
+  Kind := GPendingKind;
+  if (Kind <> PENDING_NONE) and (GPendingOwner <> nil) and (GPendingOwner <> Self) then
+  begin
+    ClearPending;
+    TMatcherFactory.Clear;
+    raise EMockException.Create(PendingInterceptionMessage(Kind));
+  end;
+end;
+
 procedure TMockInterceptor.BeginSetup(ASetup: TMethodSetup);
 begin
+  try
+    CheckPendingInterception;
+  except
+    ASetup.Free;
+    raise;
+  end;
   FPendingSetup := ASetup;
   FState := TMockState.Arranging;
+  GPendingKind := PENDING_SETUP;
+  GPendingOwner := Self;
 end;
 
 procedure TMockInterceptor.BeginVerify(const ATimes: Times);
 begin
+  CheckPendingInterception;
   FVerifyTimes := ATimes;
   FState := TMockState.Asserting;
+  GPendingKind := PENDING_RECEIVED;
+  GPendingOwner := Self;
 end;
 
 procedure TMockInterceptor.VerifyNoOtherCalls;
 var
   Call: TMethodCall;
 begin
+  CheckPendingInterception;
   for Call in FReceivedCalls do
     if not Call.Verified then raise EMockException.CreateFmt('Unverified call to %s', [Call.Name]);
 end;
@@ -617,15 +726,17 @@ procedure TMockInterceptor.Reset;
 begin
   FSetups.Clear;
   FReceivedCalls.Clear;
-  FPendingSetup := nil;
+  FreeAndNil(FPendingSetup);
   FState := TMockState.Acting;
+  if GPendingOwner = Self then
+    ClearPending;
 end;
 
 procedure TMockInterceptor.ClearInterceptors;
 begin
   FSetups.Clear;
   FReceivedCalls.Clear;
-  FPendingSetup := nil;
+  FreeAndNil(FPendingSetup);
 end;
 
 { TSetup<T> }
@@ -820,6 +931,7 @@ end;
 
 function TMock<T>.GetInstanceValue: TValue;
 begin
+  FInterceptorObj.CheckOwnPendingInterception;
   Result := TValue.From<T>(FInstance);
 end;
 
@@ -840,6 +952,7 @@ end;
 
 function TMock<T>.GetInstance: T;
 begin
+  FInterceptorObj.CheckOwnPendingInterception;
   Result := FInstance;
 end;
 
@@ -878,5 +991,8 @@ procedure TMock<T>.SetCallBase(Value: Boolean);
 begin
   FInterceptorObj.CallBase := Value;
 end;
+
+initialization
+  TTestRunnerRegistry.RegisterTestEndCheck(PendingInterceptionAtTestEnd);
 
 end.

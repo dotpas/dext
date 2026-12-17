@@ -763,7 +763,7 @@ API fluente baseada no padrão `Should(Value)`.
 
 ### 7.5 Mocking & Interception (`Dext.Mocks`, `Dext.Interception`)
 - **Dynamic Proxies** — `TProxy` (Interfaces) e `TClassProxy` (Classes com métodos virtuais) via `TVirtualInterface` e `TVirtualMethodInterceptor`.
-- **Fluent Mocking** — `Mock<T>.Setup.Returns(Val).When.Method(Args)`.
+- **Fluent Mocking** — `Mock<T>.Setup.Returns(Val).When.Method(Args)`. Um `Setup...When` ou `Received` cuja chamada o mock não conseguiu interceptar (um método de classe sem RTTI, como um getter `protected virtual`) levanta `EMockException` no próximo uso do mock, e o runner do Dext reprova o teste com a mesma dica quando ele termina.
 - **Argument Matchers** — `Arg.Any<T>`, `Arg.Matches<T>` (`Arg.&Is<T>`), `Arg.IsNil<T>`, `Arg.IsNotNil<T>`.
 - **Verification** — `Received(Times.Once)`, `Received(Times.AtLeast(n))`.
 - **Auto-Mocking** — `TAutoMocker` for automated mock injection into the DI container during unit tests.

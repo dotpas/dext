@@ -107,6 +107,9 @@ MockRepo.Setup.Returns(MockedUser).When.FindById(99);
 // FindById(99) retorna o mock. Outros IDs invocarão o banco/código real.
 ```
 
+> [!WARNING]
+> Um mock de classe intercepta só **métodos virtuais que têm RTTI**. O Delphi gera RTTI de métodos para membros public e published por padrão; um getter `protected virtual` (o habitual `property Items: ... read GetItems`) não é interceptado, a menos que a classe seja compilada com `{$RTTI EXPLICIT METHODS([vcProtected, vcPublic, vcPublished])}`. A chamada que o mock não intercepta executa o código real, e o `Setup` ou o `Received` que veio antes dela se perde. O Dext avisa: o próximo `Setup`, `Received`, `Verify` ou `Instance` do mock levanta `EMockException` com essa dica, e o runner do Dext reprova o teste com a mesma mensagem quando ele termina, antes de qualquer erro que o setup perdido tenha causado depois (em geral, um access violation longe da causa).
+
 ---
 
 ## Auto-Mocking Container (`TAutoMocker`)

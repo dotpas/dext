@@ -78,6 +78,16 @@ type
     function Dobro(X: Integer): Integer; virtual;
   end;
 
+  // The protected getter is virtual but has no RTTI (the default RTTI covers
+  // only public and published methods), so a class mock cannot intercept it.
+  TContadorSemRtti = class
+  protected
+    function GetTotal: Integer; virtual;
+  public
+    function Contar: Integer; virtual;
+    property Total: Integer read GetTotal;
+  end;
+
   TDependeSemRtti = class
   public
     constructor Create(const Dep: ISemRtti);
@@ -114,6 +124,16 @@ end;
 function TCalculadoraTaxa.Dobro(X: Integer): Integer;
 begin
   Result := X * 2;
+end;
+
+function TContadorSemRtti.GetTotal: Integer;
+begin
+  Result := 0;
+end;
+
+function TContadorSemRtti.Contar: Integer;
+begin
+  Result := 0;
 end;
 
 constructor TDependeSemRtti.Create(const Dep: ISemRtti);
@@ -639,6 +659,54 @@ begin
     'the main thread has no matchers left from the workers');
 end;
 
+function RaisesWithText(const Action: TProc; const Text: string): Boolean;
+begin
+  Result := False;
+  try
+    Action();
+  except
+    on E: EMockException do
+      Result := Pos(Text, E.Message) > 0;
+  end;
+end;
+
+procedure TestSetupThatIsNotInterceptedIsReported;
+var
+  Contador: Mock<TContadorSemRtti>;
+  Total: Integer;
+begin
+  WriteLn('Setup or Received on a call the mock cannot intercept');
+  Contador := Mock<TContadorSemRtti>.Create;
+  Total := Contador.Setup.Returns(7).When.Total;
+  Check(Total = 0, 'the protected getter without RTTI runs the real code');
+  Check(RaisesWithText(
+    procedure
+    begin
+      Contador.Instance.Contar;
+    end, 'RTTI EXPLICIT METHODS'),
+    'using the instance after a lost setup raises, with the RTTI hint');
+
+  Contador.Setup.Returns(3).When.Contar;
+  Check(Contador.Instance.Contar = 3, 'the mock is usable again after the error');
+
+  Total := Contador.Setup.Returns(7).When.Total;
+  Check(RaisesWithText(
+    procedure
+    begin
+      Contador.Setup.Returns(5).When.Contar;
+    end, 'Setup...When was not intercepted'),
+    'the next setup is not taken by the lost one');
+  Check(Contador.Instance.Contar = 3, 'the earlier setup of Contar is untouched');
+
+  Total := Contador.Received.Total;
+  Check(RaisesWithText(
+    procedure
+    begin
+      Contador.Verify;
+    end, 'Received was not intercepted'),
+    'a lost Received raises instead of verifying nothing');
+end;
+
 procedure Run(const Test: TProc; const Name: string);
 begin
   try
@@ -671,6 +739,7 @@ begin
   Run(TestSutMayFreeItsMockedDependency, 'TestSutMayFreeItsMockedDependency');
   Run(TestMatchersAreKeptPerThread, 'TestMatchersAreKeptPerThread');
   Run(TestContainerRefusesMissingDependency, 'TestContainerRefusesMissingDependency');
+  Run(TestSetupThatIsNotInterceptedIsReported, 'TestSetupThatIsNotInterceptedIsReported');
 
   WriteLn(Format('%d checks, %d failures', [Checks, Failures]));
   if Failures > 0 then

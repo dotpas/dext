@@ -107,6 +107,9 @@ MockRepo.Setup.Returns(MockedUser).When.FindById(99);
 // FindById(99) returns mock. Other IDs will invoke the actual database/repository.
 ```
 
+> [!WARNING]
+> A class mock intercepts only **virtual methods that have RTTI**. Delphi emits method RTTI for public and published members by default, so a `protected virtual` getter (the usual `property Items: ... read GetItems`) is not intercepted unless the class is compiled with `{$RTTI EXPLICIT METHODS([vcProtected, vcPublic, vcPublished])}`. A call the mock cannot intercept runs the real code, and the setup or `Received` that preceded it is lost. Dext reports it: the next `Setup`, `Received`, `Verify` or `Instance` on the mock raises `EMockException` with this hint, and the Dext runner fails the test with the same message when it ends, before any error the lost setup caused later (often an access violation far from the cause).
+
 ---
 
 ## Auto-Mocking Container (`TAutoMocker`)

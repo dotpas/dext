@@ -66,10 +66,22 @@ type
     procedure Execute(const ARunProc: TProc);
   end;
 
+  /// <summary>
+  ///   Asks a library whether the test that just ran left something unfinished
+  ///   on this thread (for example, a mock setup whose call was never
+  ///   intercepted). Returns the problem, or '' when there is none, and forgets
+  ///   it either way.
+  /// </summary>
+  TTestEndCheck = function: string;
+
+  /// <summary>Raised by the runner when a test end check reports a problem.</summary>
+  ETestEndCheckFailed = class(Exception);
+
   TTestRunnerRegistry = class
   private
     class var FIntegrations: TInterfaceList;
     class var FExecutionHooks: TInterfaceList;
+    class var FTestEndChecks: TArray<TTestEndCheck>;
     class function GetIntegrations: TInterfaceList; static;
     class function GetExecutionHooks: TInterfaceList; static;
     class procedure ReleaseDextHostSwitches; static;
@@ -79,6 +91,13 @@ type
     class procedure RegisterExecutionHook(const AHook: ITestExecutionHook); static;
     class function TryExecuteActiveHook(const ARunProc: TProc): Boolean; static;
     class function IsAnyHookActive: Boolean; static;
+    /// <summary>Registers a test end check; call it from an initialization section.</summary>
+    class procedure RegisterTestEndCheck(const ACheck: TTestEndCheck); static;
+    /// <summary>
+    ///   Runs every test end check on the calling thread and returns their
+    ///   problems, one per line, or '' when there is none.
+    /// </summary>
+    class function CollectTestEndProblems: string; static;
   end;
 
 implementation
@@ -262,6 +281,33 @@ begin
       if Hook.IsActive then
         Exit(True);
     end;
+  end;
+end;
+
+class procedure TTestRunnerRegistry.RegisterTestEndCheck(const ACheck: TTestEndCheck);
+begin
+  if not Assigned(ACheck) then
+    Exit;
+  SetLength(FTestEndChecks, Length(FTestEndChecks) + 1);
+  FTestEndChecks[High(FTestEndChecks)] := ACheck;
+end;
+
+class function TTestRunnerRegistry.CollectTestEndProblems: string;
+var
+  i: Integer;
+  Check: TTestEndCheck;
+  Problem: string;
+begin
+  Result := '';
+  for i := 0 to High(FTestEndChecks) do
+  begin
+    Check := FTestEndChecks[i];
+    Problem := Check();
+    if Problem = '' then
+      Continue;
+    if Result <> '' then
+      Result := Result + sLineBreak;
+    Result := Result + Problem;
   end;
 end;
 

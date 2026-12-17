@@ -2443,6 +2443,34 @@ begin
 end;
 
 /// <summary>
+///   Invokes the test method and then asks the test end checks whether it left
+///   something unfinished, such as a mock setup whose call was never
+///   intercepted. That problem is the cause of whatever the test raised after
+///   it (often an access violation far from the setup), so it comes first.
+/// </summary>
+procedure InvokeAndCheckTestEnd(Method: TRttiMethod; Instance: TObject;
+  const InvokeArgs: TArray<TValue>);
+var
+  Problems: string;
+begin
+  try
+    Method.Invoke(Instance, InvokeArgs);
+  except
+    on E: Exception do
+    begin
+      Problems := TTestRunnerRegistry.CollectTestEndProblems;
+      if Problems = '' then
+        raise;
+      raise ETestEndCheckFailed.Create(Problems + sLineBreak +
+        'The test then raised ' + E.ClassName + ': ' + E.Message);
+    end;
+  end;
+  Problems := TTestRunnerRegistry.CollectTestEndProblems;
+  if Problems <> '' then
+    raise ETestEndCheckFailed.Create(Problems);
+end;
+
+/// <summary>
 ///   Invokes the test method, with the ITestContext when it declares one and
 ///   on a thread of its own under [Timeout]. A procedure of its own so the
 ///   context, the arguments and their temporaries are freed when it returns,
@@ -2469,12 +2497,12 @@ begin
   begin
     Body := procedure
       begin
-        Method.Invoke(Instance, InvokeArgs);
+        InvokeAndCheckTestEnd(Method, Instance, InvokeArgs);
       end;
     RunWithTimeout(Body, TimeoutMs, Abandoned);
   end
   else
-    Method.Invoke(Instance, InvokeArgs);
+    InvokeAndCheckTestEnd(Method, Instance, InvokeArgs);
 end;
 
 class function TTestRunner.ShrinkFailingCase(Fixture: TTestFixtureInfo; Method: TRttiMethod;

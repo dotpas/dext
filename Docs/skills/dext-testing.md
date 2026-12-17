@@ -173,6 +173,8 @@ Arg.IsNot<string>('')     // Not equal
 
 `Arg` matchers are recorded per thread: a `Setup` or `Received` with matchers is safe in parallel fixtures, as long as the matchers and the call they belong to run on the same thread (write them in the same statement).
 
+A class mock (`Mock<TSomeClass>`) intercepts only virtual methods with RTTI. A `protected virtual` getter behind a property has no RTTI by default: compile the class with `{$RTTI EXPLICIT METHODS([vcProtected, vcPublic, vcPublished])}`, or the setup is lost. A lost `Setup...When` or `Received` raises `EMockException` at the next use of the mock, and the Dext runner fails the test with `ETestEndCheckFailed` naming the cause before any later error (such as an access violation from the nil the real getter returned).
+
 ### Mock Verification
 
 ```pascal
