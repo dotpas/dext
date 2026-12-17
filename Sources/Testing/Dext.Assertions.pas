@@ -915,13 +915,26 @@ begin
   SnapshotPath := System.IOUtils.TPath.Combine(BaseDir, SnapshotName + '.json');
   VerifyPath := System.IOUtils.TPath.Combine(BaseDir, SnapshotName + '.received.json');
 
-  // UPDATE SNAPSHOT mode (env var or missing file)
-  if (GetEnvironmentVariable('SNAPSHOT_UPDATE') = '1') or (not System.IOUtils.TFile.Exists(SnapshotPath)) then
+  // Update mode: only an explicit SNAPSHOT_UPDATE=1 approves content
+  if GetEnvironmentVariable('SNAPSHOT_UPDATE') = '1' then
   begin
     System.IOUtils.TFile.WriteAllText(SnapshotPath, Content);
     // Delete received file if exists
     if System.IOUtils.TFile.Exists(VerifyPath) then
       System.IOUtils.TFile.Delete(VerifyPath);
+    Exit;
+  end;
+
+  // A missing snapshot is never approved silently (the behaviour of Verify and
+  // of Jest on CI): the test fails and the content is saved for review.
+  if not System.IOUtils.TFile.Exists(SnapshotPath) then
+  begin
+    System.IOUtils.TFile.WriteAllText(VerifyPath, Content);
+    Assert.RegisterFailure(Format(
+      'Snapshot "%s" does not exist yet.' + sLineBreak +
+      'Received content saved at: %s' + sLineBreak +
+      'Review it and approve: rename it to %s, or run again with SNAPSHOT_UPDATE=1.',
+      [SnapshotName, VerifyPath, ExtractFileName(SnapshotPath)]), '');
     Exit;
   end;
 

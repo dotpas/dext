@@ -1,54 +1,39 @@
 # Snapshots
 
-Simplify complex object verification by comparing against JSON baselines.
+Compare a large result against an approved file instead of writing dozens of assertions.
 
-## Why use Snapshots?
-
-Instead of writing dozens of `Should.Be` assertions for a large object, you save the entire object to a JSON file on the first run, and Dext will compare future runs against this "stamped" version.
-
-## Basic Example
+## Basic example
 
 ```pascal
 [Test]
-procedure TestComplexResponse;
+procedure Report_Matches_The_Approved_Snapshot;
 begin
-  var Result := Service.GenerateReport(123);
-  
-  // First time: creates the .json file
-  // Subsequent times: compares if content is identical
-  Result.MatchSnapshot;
+  var Json := Service.GenerateReportJson(123);
+  Should(Json).MatchSnapshot('report-123');
 end;
 ```
 
-## Where are Snapshots saved?
+`MatchSnapshot` works on strings, objects and interfaces; objects and interfaces are serialized to JSON first.
 
-Files are automatically created in a folder named `__snapshots__` in the same directory as your test file.
+## Where snapshots live
 
-```
-tests/
-├── ReportGeneratorTests.pas
-└── __snapshots__/
-    └── ReportGeneratorTests.TestComplexResponse.json
-```
+Approved files live in a `Snapshots` folder next to the test executable: `{ExeDir}\Snapshots\report-123.json`. Commit them with the tests, and make sure the build copies the folder next to the `.exe` on CI.
 
-## Updating Snapshots
+## First run and mismatches
 
-If you changed the logic and the new JSON is correct, you can update snapshots via command line:
+The behaviour follows Verify (.NET) and Jest on CI: nothing is approved silently.
 
-```bash
-dext test --update-snapshots
-```
+| Situation | Result |
+| --- | --- |
+| The approved file does not exist | The test fails. The content is saved as `report-123.received.json` for review. |
+| The content differs from the approved file | The test fails. The new content is saved as `report-123.received.json`. |
+| The content matches | The test passes, and any old `.received.json` is removed. |
 
-## Ignoring Variable Fields
+To approve, review the `.received.json` and rename it to `report-123.json`, or run the tests once with the environment variable `SNAPSHOT_UPDATE=1`, which writes every compared snapshot. Turn the variable off afterwards, so that the next run compares again.
 
-If your JSON contains fields that change every run (like Timestamps or random IDs), you can ignore them:
+## JSON comparison
 
-```pascal
-Result.MatchSnapshot(procedure(Options: TSnapshotOptions)
-  begin
-    Options.IgnorePaths(['$.GenerationDate', '$.UniqueIdentifier']);
-  end);
-```
+When both sides are JSON, the comparison ignores formatting and the order of properties. Plain text must match exactly.
 
 ---
 

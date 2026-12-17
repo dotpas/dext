@@ -5,6 +5,7 @@ program TestNewFeatures;
 
 uses
   Dext.MM,
+  Winapi.Windows,
   System.SysUtils,
   System.IOUtils,
   Dext.Assertions,
@@ -151,19 +152,45 @@ procedure TestSnapshot;
 var
   JsonStr: string;
   Path: string;
+  Received: string;
+  Failed: Boolean;
 begin
-  // Test String Snapshot
   JsonStr := '{"name": "John", "age": 30}';
-  
-  // We expect this to create the file if missing
-  Should(JsonStr).MatchSnapshot('UserSnapshot');
-  
-  // Check file exists
   Path := TPath.Combine(TPath.Combine(ExtractFilePath(ParamStr(0)), 'Snapshots'), 'UserSnapshot.json');
+  Received := ChangeFileExt(Path, '.received.json');
+  if FileExists(Path) then
+    DeleteFile(Path);
+  if FileExists(Received) then
+    DeleteFile(Received);
+
+  // A missing snapshot fails and leaves the received content for review
+  Failed := False;
+  try
+    Should(JsonStr).MatchSnapshot('UserSnapshot');
+  except
+    on E: Exception do
+      Failed := Pos('does not exist yet', E.Message) > 0;
+  end;
+  if not Failed then
+    raise Exception.Create('A missing snapshot must fail the test');
+  if FileExists(Path) then
+    raise Exception.Create('A missing snapshot must not be approved automatically');
+  if not FileExists(Received) then
+    raise Exception.Create('The received file was not written at ' + Received);
+
+  // SNAPSHOT_UPDATE=1 approves it explicitly
+  SetEnvironmentVariable('SNAPSHOT_UPDATE', '1');
+  try
+    Should(JsonStr).MatchSnapshot('UserSnapshot');
+  finally
+    SetEnvironmentVariable('SNAPSHOT_UPDATE', nil);
+  end;
   if not FileExists(Path) then
-    raise Exception.Create('Snapshot file not created at ' + Path);
-    
-  // Test match again
+    raise Exception.Create('SNAPSHOT_UPDATE=1 did not write ' + Path);
+  if FileExists(Received) then
+    raise Exception.Create('Approving must remove the received file');
+
+  // From now on the content matches
   Should(JsonStr).MatchSnapshot('UserSnapshot');
 end;
 

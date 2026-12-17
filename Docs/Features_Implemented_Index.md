@@ -757,6 +757,7 @@ Fluent API based on the `Should(Value)` pattern.
 - **Folder** — Baselines live in `{ExeDir}\Snapshots\` (not `__snapshots__/`).
 - **Structural JSON Compare** — Smart comparison that ignores formatting and property order in JSON.
 - **Update Mode** — `SNAPSHOT_UPDATE=1` environment variable to refresh baselines.
+- **No silent approval** — A missing baseline fails the test and saves `{name}.received.json` for review, like Verify and Jest on CI.
 
 ### 7.5 Mocking & Interception (`Dext.Mocks`, `Dext.Interception`)
 - **Dynamic Proxies** — `TProxy` (Interfaces) and `TClassProxy` (Classes with virtual methods) via `TVirtualInterface` and `TVirtualMethodInterceptor`.

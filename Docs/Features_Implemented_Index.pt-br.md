@@ -758,6 +758,7 @@ API fluente baseada no padrão `Should(Value)`.
 - **Pasta** — Baselines em `{ExeDir}\Snapshots\` (não `__snapshots__/`).
 - **Structural JSON Compare** — Comparação inteligente que ignora formatação e ordem de propriedades em JSON.
 - **Update Mode** — Variável de ambiente `SNAPSHOT_UPDATE=1` para atualizar baselines.
+- **Sem aprovação silenciosa** — Um baseline ausente falha o teste e salva `{nome}.received.json` para revisão, como o Verify e o Jest no CI.
 
 ### 7.5 Mocking & Interception (`Dext.Mocks`, `Dext.Interception`)
 - **Dynamic Proxies** — `TProxy` (Interfaces) e `TClassProxy` (Classes com métodos virtuais) via `TVirtualInterface` e `TVirtualMethodInterceptor`.

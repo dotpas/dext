@@ -1,54 +1,39 @@
 # Snapshots
 
-Simplifique a verificação de objetos complexos comparando contra baselines JSON.
+Compare um resultado grande com um arquivo aprovado, em vez de escrever dezenas de asserções.
 
-## Por que usar Snapshots?
-
-Em vez de escrever dezenas de asserções `Should.Be` para um objeto grande, você salva o objeto inteiro em um arquivo JSON na primeira execução e o Dext comparará as execuções futuras contra esse "visto".
-
-## Exemplo Básico
+## Exemplo básico
 
 ```pascal
 [Test]
-procedure TestarRespostaComplexa;
+procedure Relatorio_Confere_Com_O_Snapshot_Aprovado;
 begin
-  var Resultado := Servico.GerarRelatorio(123);
-  
-  // Na primeira vez, cria o arquivo .json
-  // Nas próximas, compara se o conteúdo é idêntico
-  Resultado.MatchSnapshot;
+  var Json := Servico.GerarRelatorioJson(123);
+  Should(Json).MatchSnapshot('relatorio-123');
 end;
 ```
 
-## Onde os Snapshots são salvos?
+O `MatchSnapshot` funciona com strings, objetos e interfaces; objetos e interfaces são serializados para JSON antes.
 
-Os arquivos são criados automaticamente em uma pasta chamada `__snapshots__` no mesmo diretório do seu arquivo de teste.
+## Onde os snapshots ficam
 
-```
-tests/
-├── GeradorRelatorioTests.pas
-└── __snapshots__/
-    └── GeradorRelatorioTests.TestarRespostaComplexa.json
-```
+Os arquivos aprovados ficam numa pasta `Snapshots` ao lado do executável de testes: `{ExeDir}\Snapshots\relatorio-123.json`. Versione-os junto com os testes e garanta que o build coloque a pasta ao lado do `.exe` no CI.
 
-## Atualizando Snapshots
+## Primeira execução e divergências
 
-Se você alterou a lógica e o novo JSON está correto, você pode atualizar os snapshots via linha de comando:
+O comportamento segue o Verify (.NET) e o Jest no CI: nada é aprovado em silêncio.
 
-```bash
-dext test --update-snapshots
-```
+| Situação | Resultado |
+| --- | --- |
+| O arquivo aprovado não existe | O teste falha. O conteúdo é salvo como `relatorio-123.received.json` para revisão. |
+| O conteúdo difere do arquivo aprovado | O teste falha. O conteúdo novo é salvo como `relatorio-123.received.json`. |
+| O conteúdo confere | O teste passa, e um `.received.json` antigo é apagado. |
 
-## Ignorando Campos Variáveis
+Para aprovar, revise o `.received.json` e renomeie-o para `relatorio-123.json`, ou execute os testes uma vez com a variável de ambiente `SNAPSHOT_UPDATE=1`, que grava todos os snapshots comparados. Depois desligue a variável, para que a próxima execução volte a comparar.
 
-Se o seu JSON contém campos que mudam a cada execução (como Timestamps ou IDs aleatórios), você pode ignorá-los:
+## Comparação de JSON
 
-```pascal
-Resultado.MatchSnapshot(procedure(Options: TSnapshotOptions)
-  begin
-    Options.IgnorePaths(['$.DataGeracao', '$.IdentificadorUnico']);
-  end);
-```
+Quando os dois lados são JSON, a comparação ignora a formatação e a ordem das propriedades. Texto simples precisa ser igual.
 
 ---
 
