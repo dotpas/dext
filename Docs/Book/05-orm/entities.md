@@ -148,7 +148,7 @@ The **Field Mapping** feature allows Dext ORM to populate entities directly via 
 
 ### Usage
 
-1.  **Convention-based**: If you use the `[Field]` attribute without arguments, Dext assumes the field is `F` + `PropertyName`.
+1.  **Convention-based**: If you use the `[Field]` attribute without arguments, or `UseField` in the fluent API, Dext uses the field `F` + `PropertyName`.
 2.  **Explicit Mapping**:
 ```pascal
 type
@@ -167,7 +167,7 @@ Builder.Prop('Name').UseField; // Uses convention
 Builder.Prop('Email').HasFieldName('FInternalEmail');
 ```
 
-4.  **Read-only properties**: a property without a setter is loaded through its `F` + `PropertyName` backing field, with no attribute or fluent call. An entity can keep its state behind read-only properties and change it only through its methods, as in EF Core:
+4.  **Read-only properties**: a property without a setter can only be loaded through a field, and the mapping has to ask for it. An entity can then keep its state behind read-only properties and change it only through its methods. Without the opt-in, loading fails with `Property ... is read-only` and a hint that names `[Field]` and `UseField`.
 
 ```pascal
 type
@@ -177,11 +177,23 @@ type
     FBalance: CurrencyType;
   public
     procedure Pay(const Amount: Currency); // the only way to change the balance
-    [PK]
+    [PK, Field]
     property Id: Integer read FId;
+    [Field]
     property Balance: CurrencyType read FBalance; // loaded through FBalance
   end;
 ```
+
+The same opt-in with the fluent API keeps the domain class free of ORM attributes:
+
+```pascal
+Builder.Entity<TInvoice>
+  .HasKey('Id')
+  .Prop('Id').UseField
+  .Prop('Balance').UseField;
+```
+
+If the compiler rejects `[Field]` in a unit (it happens when another unit in the `uses` brings a `Field` identifier into scope), write the full name, `[FieldAttribute]`.
 
 ## Soft Delete
 

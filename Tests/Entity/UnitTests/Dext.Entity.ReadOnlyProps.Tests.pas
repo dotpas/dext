@@ -4,8 +4,11 @@ unit Dext.Entity.ReadOnlyProps.Tests;
 {  Regression: an entity whose properties are read-only (the state changes  }
 {  only through its methods) could be saved but not loaded. Hydration       }
 {  called the property setter and failed with "Property is read-only".     }
-{  The backing field (F + property name) is now used when the property has }
-{  no setter, as EF Core does by convention.                                }
+{  The backing field is used when the mapping asks for it: [Field] or      }
+{  [Field('FName')] on the property, or Prop('X').UseField /               }
+{  HasFieldName('FName') in OnModelCreating. [Field] and UseField without  }
+{  a name use F + property name. Without the opt-in the old error stays,   }
+{  now with a hint that names the fix.                                      }
 {                                                                           }
 {  Also: Prop<TGUID> / Prop<TUUID> round-trip through SQLite. Bare TGUID    }
 {  used TGuidConverter; Prop<> went through TPropConverter which did not   }
@@ -24,6 +27,7 @@ uses
   Dext.Entity,
   Dext.Entity.Attributes,
   Dext.Entity.Core,
+  Dext.Entity.Mapping,
   Dext.Entity.Setup,
   Dext.Specifications.Base,
   Dext.Specifications.Interfaces,
@@ -46,20 +50,55 @@ type
     class function New(AId: Integer; const AName: string;
       AAmount: Currency): TReadOnlyItem; static;
     procedure Pay;
-    [PrimaryKey]
+    [PrimaryKey, FieldAttribute]
+    property Id: Integer read FId;
+    [FieldAttribute]
+    property Name: string read FName;
+    [FieldAttribute]
+    property Code: TGUID read FCode;
+    [FieldAttribute]
+    property Token: Prop<TGUID> read FToken;
+    [FieldAttribute]
+    property Uuid: Prop<TUUID> read FUuid;
+    [FieldAttribute]
+    property Status: TReadOnlyStatus read FStatus;
+    [FieldAttribute('FAmount')]
+    property Amount: CurrencyType read FAmount;
+  end;
+
+  // No attributes: the mapping is in TReadOnlyDb.OnModelCreating.
+  TFluentItem = class
+  private
+    FId: Integer;
+    FName: string;
+    FHiddenNote: string;
+  public
+    class function New(AId: Integer; const AName, ANote: string): TFluentItem; static;
     property Id: Integer read FId;
     property Name: string read FName;
+    property Note: string read FHiddenNote;
+  end;
+
+  // A read-only property and no opt-in: loading keeps failing.
+  [Table('bare_items')]
+  TBareItem = class
+  private
+    FId: Integer;
+    FCode: TGUID;
+  public
+    [PrimaryKey]
+    property Id: Integer read FId write FId;
     property Code: TGUID read FCode;
-    property Token: Prop<TGUID> read FToken;
-    property Uuid: Prop<TUUID> read FUuid;
-    property Status: TReadOnlyStatus read FStatus;
-    property Amount: CurrencyType read FAmount;
   end;
 
   TReadOnlyDb = class(TDbContext)
   private
     function GetItems: IDbSet<TReadOnlyItem>;
+  protected
+    procedure OnModelCreating(Builder: TModelBuilder); override;
   public
+    function Fluent: IDbSet<TFluentItem>;
+    function Bare: IDbSet<TBareItem>;
     property Items: IDbSet<TReadOnlyItem> read GetItems;
   end;
 
@@ -101,6 +140,14 @@ type
     [Test]
     [Description('A read-only Smart Property is read back')]
     procedure ReadOnly_SmartProp_Is_Loaded;
+
+    [Test]
+    [Description('Fluent UseField and HasFieldName load read-only properties')]
+    procedure Fluent_UseField_Loads_ReadOnly_Properties;
+
+    [Test]
+    [Description('Without [Field] or UseField a read-only property still fails, with a hint')]
+    procedure ReadOnly_Without_OptIn_Fails_With_Hint;
   end;
 
 implementation
@@ -120,6 +167,14 @@ begin
   Result.FAmount := AAmount;
 end;
 
+class function TFluentItem.New(AId: Integer; const AName, ANote: string): TFluentItem;
+begin
+  Result := TFluentItem.Create;
+  Result.FId := AId;
+  Result.FName := AName;
+  Result.FHiddenNote := ANote;
+end;
+
 procedure TReadOnlyItem.Pay;
 begin
   FStatus := rsPaid;
@@ -130,6 +185,28 @@ end;
 function TReadOnlyDb.GetItems: IDbSet<TReadOnlyItem>;
 begin
   Result := Entities<TReadOnlyItem>;
+end;
+
+function TReadOnlyDb.Fluent: IDbSet<TFluentItem>;
+begin
+  Result := Entities<TFluentItem>;
+end;
+
+function TReadOnlyDb.Bare: IDbSet<TBareItem>;
+begin
+  Result := Entities<TBareItem>;
+end;
+
+procedure TReadOnlyDb.OnModelCreating(Builder: TModelBuilder);
+begin
+  Builder.Entity<TFluentItem>
+    .Table('fluent_items')
+    .HasKey('Id')
+    .Prop('Id').UseField
+    .Prop('Name').UseField
+    .Prop('Note').HasFieldName('FHiddenNote');
+  // Registered so EnsureCreated builds the table; no field opt-in.
+  Builder.Entity<TBareItem>.Table('bare_items');
 end;
 
 { TReadOnlyPropsTests }
@@ -208,6 +285,39 @@ end;
 procedure TReadOnlyPropsTests.ReadOnly_SmartProp_Is_Loaded;
 begin
   Should(SaveAndReload.Amount).Be(1250.50);
+end;
+
+procedure TReadOnlyPropsTests.Fluent_UseField_Loads_ReadOnly_Properties;
+var
+  Loaded: TFluentItem;
+begin
+  FDb.Fluent.Add(TFluentItem.New(3, 'Fluent 3', 'hidden note'));
+  FDb.SaveChanges;
+  FDb.Clear;
+  Loaded := FDb.Fluent.ToList[0];
+  Should(Loaded.Name).Be('Fluent 3');
+  Should(Loaded.Note).Be('hidden note');
+end;
+
+procedure TReadOnlyPropsTests.ReadOnly_Without_OptIn_Fails_With_Hint;
+var
+  Item: TBareItem;
+  Msg: string;
+begin
+  Item := TBareItem.Create;
+  Item.Id := 1;
+  FDb.Bare.Add(Item);
+  FDb.SaveChanges;
+  FDb.Clear;
+  Msg := '';
+  try
+    FDb.Bare.ToList;
+  except
+    on E: Exception do
+      Msg := E.Message;
+  end;
+  Should(Msg).Contain('read-only');
+  Should(Msg).Contain('UseField');
 end;
 
 end.

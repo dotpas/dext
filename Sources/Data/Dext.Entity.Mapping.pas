@@ -347,6 +347,11 @@ type
     function EditMask(const AValue: string): TEntityBuilder<T>;
     function Alignment(AValue: TAlignment): TEntityBuilder<T>;
     function Ignore: TEntityBuilder<T>;
+    /// <summary>Loads the current property through its backing field,
+    ///   F + property name. Needed for a property without a setter.</summary>
+    function UseField: TEntityBuilder<T>;
+    /// <summary>Loads the current property through the named field.</summary>
+    function HasFieldName(const AName: string): TEntityBuilder<T>;
     
     // Relationship Support (Returning IRelationshipBuilder)
     function HasMany(const APropertyName: string): IRelationshipBuilder<T>;
@@ -640,7 +645,8 @@ begin
       if FieldAttribute(AAttr).Name <> '' then
         APropMap.FieldName := FieldAttribute(AAttr).Name
       else
-        APropMap.FieldName := TReflection.NormalizeFieldName(APropMap.PropertyName);
+        // Convention: F + property name (the backing field of a property)
+        APropMap.FieldName := 'F' + APropMap.PropertyName;
     end;
     if AAttr is PrimaryKeyAttribute then 
     begin
@@ -1605,6 +1611,18 @@ begin
   Result := Self;
 end;
 
+function TEntityBuilder<T>.UseField: TEntityBuilder<T>;
+begin
+  GetCurrentProp.FieldName := 'F' + GetCurrentProp.PropertyName;
+  Result := Self;
+end;
+
+function TEntityBuilder<T>.HasFieldName(const AName: string): TEntityBuilder<T>;
+begin
+  GetCurrentProp.FieldName := AName;
+  Result := Self;
+end;
+
 function TEntityBuilder<T>.HasMany(const APropertyName: string): IRelationshipBuilder<T>;
 var
   LProp: TPropertyMap;
@@ -1864,7 +1882,8 @@ end;
 
 function TPropertyBuilder<T>.UseField: IPropertyBuilder<T>;
 begin
-  FPropMap.FieldName := TReflection.NormalizeFieldName(FPropMap.PropertyName);
+  // Convention: F + property name (the backing field of a property)
+  FPropMap.FieldName := 'F' + FPropMap.PropertyName;
   Result := Self;
 end;
 

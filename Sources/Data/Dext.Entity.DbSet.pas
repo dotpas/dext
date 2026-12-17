@@ -1179,11 +1179,6 @@ begin
     begin
       FieldName := TReflection.NormalizeFieldName(Handler.GetName());
       Field := Meta.RttiType.GetField(FieldName);
-      // A read-only property (the entity changes its state only through
-      // its methods) is loaded through the backing field, by convention
-      // F + property name, as EF Core does.
-      if (Field = nil) and (not TRttiProperty(Handler.GetMember()).IsWritable) then
-        Field := Meta.RttiType.GetField('F' + Handler.GetName());
       if Field <> nil then
         FFields.Add(ColName.ToLower, Field);
     end;
@@ -2098,6 +2093,7 @@ var
   Val: TValue;
   Item: TColumnHydrationItem;
   PropTypeName: string;
+  Hint: string;
 begin
   TLazyInjector.Inject(FContext, Target);
   
@@ -2233,9 +2229,13 @@ begin
           PropTypeName := '';
           if (Item.Prop <> nil) and (Item.Prop.PropertyType <> nil) then
             PropTypeName := Item.Prop.PropertyType.Name;
+          Hint := '';
+          if (Item.Field = nil) and (Item.Prop <> nil) and (not Item.Prop.IsWritable) then
+            Hint := Format('. The property has no setter: map it to its backing ' +
+              'field with [Field] or Prop(''%s'').UseField', [Item.Prop.Name]);
           raise Exception.CreateFmt(
-            'Error hydrating %s.%s (property type %s) from column "%s": %s',
-            [Target.ClassName, Item.Prop.Name, PropTypeName, Item.ColumnName, E.Message]);
+            'Error hydrating %s.%s (property type %s) from column "%s": %s%s',
+            [Target.ClassName, Item.Prop.Name, PropTypeName, Item.ColumnName, E.Message, Hint]);
         end;
       end;
     end
