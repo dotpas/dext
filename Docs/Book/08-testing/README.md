@@ -113,7 +113,9 @@ Mark a fixture `[Parallelizable]` and allow more than one at a time with
 worker thread; its own tests still run one at a time. Fixtures that share a
 resource take the same group, `[Parallelizable('Database')]`, and never
 overlap. Without the attribute a fixture runs alone, as before. Reports keep
-the order of a serial run.
+the order of a serial run. Mocks are safe in parallel fixtures: each thread
+keeps its own `Arg` matchers, and the `Setup` or `Received` that consumes them
+runs on the same thread.
 
 ### Memory leaks per test
 

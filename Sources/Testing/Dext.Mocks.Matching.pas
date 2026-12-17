@@ -34,8 +34,11 @@ unit Dext.Mocks.Matching;
 interface
 
 uses
+  System.Classes,
+  System.Generics.Collections,
   System.Rtti,
   System.SysUtils,
+  System.SyncObjs,
   Dext.Collections,
   Dext.Collections.Comparers,
   System.TypInfo,
@@ -56,10 +59,14 @@ type
   ///   Storage for argument matchers.
   ///   Matchers registered via Arg methods are captured when a method is called
   ///   during setup, allowing the mock to later match actual call arguments.
+  ///   Each thread has its own stack: the Arg calls and the Setup or Received
+  ///   call that consumes them always run on the same thread, so fixtures
+  ///   running in parallel never see each other's matchers.
   /// </summary>
   TMatcherFactory = class
   private class var
-    FMatcherStack: IList<TArgMatcher>;
+    FLock: TCriticalSection;
+    FStacks: TObjectDictionary<TThreadID, TList<TArgMatcher>>;
   public
     class constructor Create;
     class destructor Destroy;
@@ -136,23 +143,36 @@ implementation
 
 class constructor TMatcherFactory.Create;
 begin
-  FMatcherStack := TCollections.CreateList<TArgMatcher>;
+  FLock := TCriticalSection.Create;
+  FStacks := TObjectDictionary<TThreadID, TList<TArgMatcher>>.Create([doOwnsValues]);
 end;
 
 class destructor TMatcherFactory.Destroy;
 begin
-  // ARC will free it
+  FStacks.Free;
+  FLock.Free;
 end;
 
 class function TMatcherFactory.AddMatcher(const Predicate: TPredicate<TValue>;
   ATypeInfo: PTypeInfo): Integer;
 var
   Entry: TArgMatcher;
+  Stack: TList<TArgMatcher>;
 begin
   Entry.Predicate := Predicate;
   Entry.TypeInfo := ATypeInfo;
-  FMatcherStack.Add(Entry);
-  Result := FMatcherStack.Count - 1;
+  FLock.Enter;
+  try
+    if not FStacks.TryGetValue(TThread.CurrentThread.ThreadID, Stack) then
+    begin
+      Stack := TList<TArgMatcher>.Create;
+      FStacks.Add(TThread.CurrentThread.ThreadID, Stack);
+    end;
+    Stack.Add(Entry);
+    Result := Stack.Count - 1;
+  finally
+    FLock.Leave;
+  end;
 end;
 
 class function TMatcherFactory.GetMatchers: TArray<TPredicate<TValue>>;
@@ -167,14 +187,32 @@ begin
 end;
 
 class function TMatcherFactory.GetMatcherEntries: TArray<TArgMatcher>;
+var
+  Stack: TList<TArgMatcher>;
 begin
-  Result := FMatcherStack.ToArray;
-  FMatcherStack.Clear;
+  Result := nil;
+  FLock.Enter;
+  try
+    // Taking the entries also removes the thread's stack, so a thread that
+    // ends leaves nothing behind.
+    if FStacks.TryGetValue(TThread.CurrentThread.ThreadID, Stack) then
+    begin
+      Result := Stack.ToArray;
+      FStacks.Remove(TThread.CurrentThread.ThreadID);
+    end;
+  finally
+    FLock.Leave;
+  end;
 end;
 
 class procedure TMatcherFactory.Clear;
 begin
-  FMatcherStack.Clear;
+  FLock.Enter;
+  try
+    FStacks.Remove(TThread.CurrentThread.ThreadID);
+  finally
+    FLock.Leave;
+  end;
 end;
 
 { Arg }

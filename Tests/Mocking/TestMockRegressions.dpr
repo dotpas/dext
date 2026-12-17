@@ -13,8 +13,10 @@ program TestMockRegressions;
 uses
   Dext.MM,
   Dext.Utils,
+  System.Classes,
   System.Rtti,
   System.SysUtils,
+  System.SyncObjs,
   System.TypInfo,
   Dext.Events.Interfaces,
   Dext.Interception,
@@ -521,6 +523,46 @@ begin
     end, 'Received counts each overload separately');
 end;
 
+procedure TestMatchersAreKeptPerThread;
+const
+  Iteracoes = 20000;
+var
+  Erros: Integer;
+  Pronto: TCountdownEvent;
+  Trabalhar: TProc;
+begin
+  Erros := 0;
+  Pronto := TCountdownEvent.Create(2);
+  try
+    Trabalhar :=
+      procedure
+      var
+        I: Integer;
+      begin
+        try
+          for I := 1 to Iteracoes do
+          begin
+            Arg.Any<Integer>;
+            Arg.Any<string>;
+            if Length(TMatcherFactory.GetMatcherEntries) <> 2 then
+              TInterlocked.Increment(Erros);
+          end;
+        except
+          TInterlocked.Increment(Erros);
+        end;
+        Pronto.Signal;
+      end;
+    TThread.CreateAnonymousThread(Trabalhar).Start;
+    TThread.CreateAnonymousThread(Trabalhar).Start;
+    Pronto.WaitFor;
+  finally
+    Pronto.Free;
+  end;
+  Check(Erros = 0, 'each thread sees only its own Arg matchers', IntToStr(Erros));
+  Check(Length(TMatcherFactory.GetMatcherEntries) = 0,
+    'the main thread has no matchers left from the workers');
+end;
+
 procedure Run(const Test: TProc; const Name: string);
 begin
   try
@@ -551,6 +593,7 @@ begin
   Run(TestOverloadsWithSameArityKeepTheirSetups, 'TestOverloadsWithSameArityKeepTheirSetups');
   Run(TestAutoMockerFreesClassDependency, 'TestAutoMockerFreesClassDependency');
   Run(TestSutMayFreeItsMockedDependency, 'TestSutMayFreeItsMockedDependency');
+  Run(TestMatchersAreKeptPerThread, 'TestMatchersAreKeptPerThread');
 
   WriteLn(Format('%d checks, %d failures', [Checks, Failures]));
   if Failures > 0 then

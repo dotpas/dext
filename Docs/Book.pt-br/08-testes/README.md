@@ -116,7 +116,8 @@ executada numa thread de trabalho, e os testes dela continuam um de cada vez.
 Fixtures que dividem um recurso recebem o mesmo grupo,
 `[Parallelizable('Banco')]`, e nunca se sobrepõem. Sem o atributo, a fixture é
 executada sozinha, como antes. Os relatórios mantêm a ordem de uma execução
-serial.
+serial. Os mocks funcionam em fixtures paralelas: cada thread guarda os próprios
+matchers `Arg`, e o `Setup` ou o `Received` que os consome roda na mesma thread.
 
 ### Vazamento de memória por teste
 
