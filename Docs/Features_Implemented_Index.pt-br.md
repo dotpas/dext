@@ -454,6 +454,7 @@ O framework inclui suporte nativo à especificação **HTTP/2 (RFC 9113)** e ao 
 - **Fluent Connection Setup & Pooling Auto-Detection** — Construtores de conexão fluente (`UsePostgreSQL`, `UseFirebird`, etc.) com sincronização e extração automática de parâmetros via setters de propriedade, eliminando bugs de opções vazias ou pooling desconfigurado.
 - **Suporte a ConnectionDefName (FireDAC)** — Suporte nativo para definições de conexão registradas no FireDAC (`UseConnectionDef`). Resolve dinamicamente o dialeto, driver ID e status de pooling consultando o `FDManager.ConnectionDefs` global do FireDAC.
 - **Suporte a Shadow Properties (Propriedades de Sombra)** — Permite mapear colunas do banco (ex: `TenantId`, `CreatedAt`, `IsDeleted`) que são processadas e persistidas sem precisar declará-las como campos ou propriedades físicas na classe.
+- **Propriedades SÃ³ de Leitura** - Uma propriedade sem setter Ã© carregada pelo campo quando o mapeamento pede: `[Field]`/`[Field('FNome')]` ou `Prop('X').UseField`/`HasFieldName` na API fluente (`F` + nome por convenÃ§Ã£o). Sem o opt-in, o erro de hidrataÃ§Ã£o sugere a correÃ§Ã£o. `Prop<TGUID>` e `Prop<TUUID>` funcionam como chave primÃ¡ria, inclusive com a entidade rastreada e em inserÃ§Ã£o em lote.
 
 ### 4.2 Query Engine (LINQ-like)
 - Query fluída com **Projeção (Select)** (`Select(array of string)`, projeções tipadas por propriedade), preservação de especificação no servidor, **Paging** (`Skip`/`Take`), **Aggregates** (`Count`, `Sum`, `Max`, `Min`, `Average`).

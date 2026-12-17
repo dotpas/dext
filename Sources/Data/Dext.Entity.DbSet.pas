@@ -563,6 +563,19 @@ begin
   end;
 end;
 
+/// <summary>
+///   The identity-map form of a GUID written as text: braces and lower case.
+///   Any other text is returned unchanged.
+/// </summary>
+function NormalizeGuidKey(const S: string): string;
+begin
+  Result := S;
+  if (Length(S) = 36) and (S[9] = '-') and (S[14] = '-') and (S[19] = '-') and (S[24] = '-') then
+    Result := '{' + LowerCase(S) + '}'
+  else if (Length(S) = 38) and (S[1] = '{') and (S[38] = '}') and (S[10] = '-') then
+    Result := LowerCase(S);
+end;
+
 function TValueToKeyString(const AValue: TValue): string;
 var
   V: Variant;
@@ -576,7 +589,8 @@ begin
     tkInt64:
       Exit(IntToStr(AValue.AsInt64));
     tkUString, tkString, tkWString:
-      Exit(AValue.AsString);
+      // A GUID key read back as text (SQLite) must match the tracked TGUID
+      Exit(NormalizeGuidKey(AValue.AsString));
   end;
 
   // A NUMBER column (Oracle) arrives as a TBcd: its text is the key (a TBcd is
@@ -590,11 +604,7 @@ begin
   if VarIsNull(V) or VarIsEmpty(V) then
     Exit('');
     
-  Result := VarToStr(V);
-  
-  // Normalize GUIDs to lowercase matches for consistency
-  if Result.StartsWith('{') and (Length(Result) = 38) then
-    Result := LowerCase(Result);
+  Result := NormalizeGuidKey(VarToStr(V));
 end;
 
 function TValueToInteger(const AValue: TValue): Integer;
@@ -1250,8 +1260,10 @@ begin
   begin
     if not FProps.TryGetValue(FPKColumns[0].ToLower, Prop) then
       raise Exception.Create('Primary Key property not found: ' + FPKColumns[0]);
-    Val := Prop.GetValue(Pointer(AEntity));
-    Result := GetSmartValue(Val, Prop.PropertyType.Name);
+    // Same text the hydration builds from the column (TValueToKeyString),
+    // so a tracked entity is found again when its row is read back
+    TReflection.TryUnwrapProp(Prop.GetValue(Pointer(AEntity)), Val);
+    Result := TValueToKeyString(Val);
   end
   else
   begin
@@ -1262,8 +1274,8 @@ begin
         if i > 0 then SB.Append('|');
         if not FProps.TryGetValue(FPKColumns[i].ToLower, Prop) then
           raise Exception.Create('Primary Key property not found: ' + FPKColumns[i]);
-        Val := Prop.GetValue(Pointer(AEntity));
-        SB.Append(GetSmartValue(Val, Prop.PropertyType.Name));
+        TReflection.TryUnwrapProp(Prop.GetValue(Pointer(AEntity)), Val);
+        SB.Append(TValueToKeyString(Val));
       end;
       Result := SB.ToString;
     finally

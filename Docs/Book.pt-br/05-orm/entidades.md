@@ -132,7 +132,7 @@ O recurso de **Field Mapping** permite que o Dext ORM popule as entidades direta
 
 ### Uso
 
-1.  **Baseado em Convenção**: Se você usar o atributo `[Field]` sem argumentos, o Dext assume que o campo é `F` + `NomeDaPropriedade`.
+1.  **Baseado em Convenção**: Se você usar o atributo `[Field]` sem argumentos, ou `UseField` na API fluente, o Dext usa o campo `F` + `NomeDaPropriedade`.
 2.  **Mapeamento Explícito**:
 ```pascal
 type
@@ -150,6 +150,34 @@ type
 Builder.Prop('Name').UseField; // Usa convenção
 Builder.Prop('Email').HasFieldName('FInternalEmail');
 ```
+
+4.  **Propriedades só de leitura**: uma propriedade sem setter só pode ser carregada por um campo, e o mapeamento precisa pedir isso. Assim a entidade guarda o estado atrás de propriedades só de leitura e só o altera pelos próprios métodos. Sem o opt-in, a leitura falha com `Property ... is read-only` e uma dica que cita `[Field]` e `UseField`.
+
+```pascal
+type
+  TInvoice = class
+  private
+    FId: Integer;
+    FBalance: CurrencyType;
+  public
+    procedure Pay(const Amount: Currency); // a única forma de mudar o saldo
+    [PK, Field]
+    property Id: Integer read FId;
+    [Field]
+    property Balance: CurrencyType read FBalance; // carregada por FBalance
+  end;
+```
+
+O mesmo opt-in pela API fluente deixa a classe de domínio sem atributos do ORM:
+
+```pascal
+Builder.Entity<TInvoice>
+  .HasKey('Id')
+  .Prop('Id').UseField
+  .Prop('Balance').UseField;
+```
+
+Se o compilador recusar `[Field]` numa unit (acontece quando outra unit do `uses` traz um identificador `Field` para o escopo), escreva o nome completo, `[FieldAttribute]`.
 
 ## Soft Delete (Exclusão Lógica)
 

@@ -861,7 +861,16 @@ begin
     end;
   end
   else
-    Result := AValue;
+  begin
+    // The batch paths unwrap the Prop<T> (TryUnwrapProp) before converting:
+    // the value is already a T, so it needs the converter of T
+    // (TGuidConverter for Prop<TGUID>), not this one
+    InnerConverter := TTypeConverterRegistry.Instance.GetConverter(AValue.TypeInfo);
+    if (InnerConverter <> nil) and (InnerConverter <> ITypeConverter(Self)) then
+      Result := InnerConverter.ToDatabase(AValue, ADialect)
+    else
+      Result := AValue;
+  end;
 end;
 
 function TPropConverter.FromDatabase(const AValue: TValue; ATypeInfo: PTypeInfo): TValue;

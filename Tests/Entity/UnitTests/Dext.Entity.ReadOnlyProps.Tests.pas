@@ -79,6 +79,18 @@ type
     property Note: string read FHiddenNote;
   end;
 
+  // Prop<TGUID> as the primary key, queried while still tracked.
+  [Table('guid_key_items')]
+  TGuidKeyItem = class
+  private
+    FId: Prop<TGUID>;
+    FName: StringType;
+  public
+    [PK]
+    property Id: Prop<TGUID> read FId write FId;
+    property Name: StringType read FName write FName;
+  end;
+
   // A read-only property and no opt-in: loading keeps failing.
   [Table('bare_items')]
   TBareItem = class
@@ -99,6 +111,7 @@ type
   public
     function Fluent: IDbSet<TFluentItem>;
     function Bare: IDbSet<TBareItem>;
+    function GuidKeys: IDbSet<TGuidKeyItem>;
     property Items: IDbSet<TReadOnlyItem> read GetItems;
   end;
 
@@ -148,6 +161,14 @@ type
     [Test]
     [Description('Without [Field] or UseField a read-only property still fails, with a hint')]
     procedure ReadOnly_Without_OptIn_Fails_With_Hint;
+
+    [Test]
+    [Description('A query returns the tracked instance for a Prop<TGUID> key')]
+    procedure PropGuid_Key_Query_Returns_The_Tracked_Instance;
+
+    [Test]
+    [Description('Two tracked entities with Prop<TGUID> keys stay distinct')]
+    procedure PropGuid_Keys_Stay_Distinct_While_Tracked;
   end;
 
 implementation
@@ -197,6 +218,11 @@ begin
   Result := Entities<TBareItem>;
 end;
 
+function TReadOnlyDb.GuidKeys: IDbSet<TGuidKeyItem>;
+begin
+  Result := Entities<TGuidKeyItem>;
+end;
+
 procedure TReadOnlyDb.OnModelCreating(Builder: TModelBuilder);
 begin
   Builder.Entity<TFluentItem>
@@ -207,6 +233,7 @@ begin
     .Prop('Note').HasFieldName('FHiddenNote');
   // Registered so EnsureCreated builds the table; no field opt-in.
   Builder.Entity<TBareItem>.Table('bare_items');
+  Builder.Entity<TGuidKeyItem>.Table('guid_key_items');
 end;
 
 { TReadOnlyPropsTests }
@@ -297,6 +324,43 @@ begin
   Loaded := FDb.Fluent.ToList[0];
   Should(Loaded.Name).Be('Fluent 3');
   Should(Loaded.Note).Be('hidden note');
+end;
+
+procedure TReadOnlyPropsTests.PropGuid_Key_Query_Returns_The_Tracked_Instance;
+begin
+  var Item := TGuidKeyItem.Create;
+  Item.Id := StringToGUID('{AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE}');
+  Item.Name := 'Tracked';
+  FDb.GuidKeys.Add(Item);
+  FDb.SaveChanges;
+
+  // No Clear: the row read back must resolve to the tracked instance.
+  var Spec: ISpecification<TGuidKeyItem> := TSpecification<TGuidKeyItem>.Create;
+  var Rows := FDb.GuidKeys.Where(Spec).ToList;
+  Should(Rows.Count).Be(1);
+  Should(TObject(Rows[0]) = TObject(Item))
+    .Because('the identity map must find the tracked entity by its key')
+    .BeTrue;
+end;
+
+procedure TReadOnlyPropsTests.PropGuid_Keys_Stay_Distinct_While_Tracked;
+begin
+  var First := TGuidKeyItem.Create;
+  First.Id := StringToGUID('{11111111-1111-1111-1111-111111111111}');
+  First.Name := 'First';
+  var Second := TGuidKeyItem.Create;
+  Second.Id := StringToGUID('{22222222-2222-2222-2222-222222222222}');
+  Second.Name := 'Second';
+  FDb.GuidKeys.Add(First);
+  FDb.GuidKeys.Add(Second);
+  FDb.SaveChanges;
+
+  var Spec: ISpecification<TGuidKeyItem> := TSpecification<TGuidKeyItem>.Create;
+  var Rows := FDb.GuidKeys.Where(Spec).ToList;
+  Should(Rows.Count).Be(2);
+  Should(string(Rows[0].Name) <> string(Rows[1].Name))
+    .Because('each key must map to its own entity')
+    .BeTrue;
 end;
 
 procedure TReadOnlyPropsTests.ReadOnly_Without_OptIn_Fails_With_Hint;
