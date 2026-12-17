@@ -870,25 +870,28 @@ var
   Field: TRttiField;
   ValPropType: PTypeInfo;
   UnwrappedValue: TValue;
+  InnerConverter: ITypeConverter;
 begin
   TValue.Make(nil, ATypeInfo, Result); // Initialize Prop<T> result
   // Zero-init record memory to avoid garbage in managed interface/string fields
   FillChar(Result.GetReferenceToRawData^, ATypeInfo.TypeData.RecSize, 0);
-  
+
   Typ := TReflection.Context.GetType(ATypeInfo);
   Field := Typ.GetField('FValue');
 
   if Field <> nil then
   begin
     ValPropType := Field.FieldType.Handle;
-    
-    try
-      // Try standard properties conversion
+
+    // Same recursion as ToDatabase: Prop<TGUID> must use TGuidConverter so
+    // brace-less SQLite/FireDAC strings hydrate. Swallowing Convert failures
+    // and stuffing the raw DB value into FValue caused EInvalidCast /
+    // "Invalid class typecast".
+    InnerConverter := TTypeConverterRegistry.Instance.GetConverter(ValPropType);
+    if InnerConverter <> nil then
+      UnwrappedValue := InnerConverter.FromDatabase(AValue, ValPropType)
+    else
       UnwrappedValue := TValueConverter.Convert(AValue, ValPropType);
-    except
-      on E: Exception do
-        UnwrappedValue := AValue;
-    end;
 
     // Align PTypeInfo for records across DCU boundaries to avoid EInvalidCast in native RTTI SetValue
     if (UnwrappedValue.TypeInfo <> ValPropType) and (UnwrappedValue.TypeInfo <> nil) and (ValPropType <> nil) and
@@ -897,7 +900,7 @@ begin
     begin
       TValue.Make(UnwrappedValue.GetReferenceToRawData, ValPropType, UnwrappedValue);
     end;
-      
+
     Field.SetValue(Result.GetReferenceToRawData, UnwrappedValue);
   end;
 end;

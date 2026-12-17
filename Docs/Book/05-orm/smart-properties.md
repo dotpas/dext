@@ -49,6 +49,11 @@ type
   StatusType = Prop<TOrderStatus>;
 ```
 
+`Prop<TGUID>` and `Prop<TUUID>` hydrate through the same path as bare `TGUID` /
+`TUUID`: the property converter unwraps to the inner type and applies
+`TGuidConverter` / `TUuidConverter`. SQLite (and other drivers) may store
+GUIDs as brace-less strings; that form is accepted on load.
+
 ## Querying with Smart Properties
 
 ### Pattern 1: `Props` class function (Recommended)

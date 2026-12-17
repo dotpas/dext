@@ -791,8 +791,12 @@ end;
 { TVariantToGuidConverter }
 
 function TVariantToGuidConverter.Convert(const AValue: TValue; ATargetType: PTypeInfo): TValue;
+var
+  S: string;
 begin
-  Result := TValue.From<TGUID>(StringToGUID(VarToStr(AValue.AsVariant)));
+  // TUUID.FromString accepts braced and brace-less forms (SQLite stores the latter).
+  S := VarToStr(AValue.AsVariant);
+  Result := TValue.From<TGUID>(TUUID.FromString(S).ToGUID);
 end;
 
 { TVariantToClassConverter }
@@ -866,7 +870,8 @@ end;
 
 function TStringToGuidConverter.Convert(const AValue: TValue; ATargetType: PTypeInfo): TValue;
 begin
-  Result := TValue.From<TGUID>(StringToGUID(AValue.AsString));
+  // Prefer TUUID: StringToGUID requires braces; DB drivers often omit them.
+  Result := TValue.From<TGUID>(TUUID.FromString(AValue.AsString).ToGUID);
 end;
 
 { TClassToClassConverter }

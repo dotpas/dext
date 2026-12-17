@@ -49,6 +49,11 @@ type
   StatusType = Prop<TOrderStatus>;
 ```
 
+`Prop<TGUID>` e `Prop<TUUID>` hidratam pelo mesmo caminho de `TGUID` /
+`TUUID` simples: o conversor da propriedade desembrulha o tipo interno e
+aplica `TGuidConverter` / `TUuidConverter`. O SQLite (e outros drivers) pode
+gravar GUIDs sem chaves `{}`; essa forma é aceita na leitura.
+
 ## Consultando com Smart Properties
 
 ### Padrão 1: `class function Props` na entidade (Recomendado)
