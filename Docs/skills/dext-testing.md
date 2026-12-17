@@ -78,6 +78,8 @@ type
   end;
 ```
 
+`[Fixture]` is a synonym of `[TestFixture]`, exported by `Dext.Testing` (one `uses` is enough).
+
 `[MaxTime(ms)]` warns and still passes. Its clock includes `[Setup]`. `[Timeout]` fails the test. A run that executes no tests fails unless the host calls `AllowEmptyRun` before `Run`. `dext test` exits with code 1 when the suite fails or coverage is below `CoverageThreshold`.
 
 ## Mocking with `Mock<T>`
@@ -168,6 +170,8 @@ Arg.Any<Integer>          // Any integer value
 Arg.Is<string>('alice')   // Exact match
 Arg.IsNot<string>('')     // Not equal
 ```
+
+`Arg` matchers are recorded per thread: a `Setup` or `Received` with matchers is safe in parallel fixtures, as long as the matchers and the call they belong to run on the same thread (write them in the same statement).
 
 ### Mock Verification
 
@@ -444,7 +448,10 @@ dext test                              # Run all tests
 dext test --verbose                    # Verbose output
 dext test --coverage                   # With code coverage
 dext test --html --output report.html  # HTML report
+dext test --coverage --threshold 80    # Fail below 80% line coverage
 ```
+
+`dext test` builds the test project (Debug, Win32) into `TestOutput`, reads `dext.json` from the current folder (including its `exclude` list) and exits with 1 when the build or a test fails. The coverage threshold belongs to the project or the CI pipeline. With a threshold, a missing coverage report or a measurement with no lines also fails, and the value is shown as `n/a` (never as 100%).
 
 Or via Delphi IDE: Run the test console project directly. The docked runner is the **Dext Test Explorer**.
 
@@ -540,38 +547,23 @@ Notes:
 
 ## Snapshot Testing
 
-Compare complex objects against a saved JSON baseline instead of writing dozens of `Should.Be` assertions:
+Compare a large result against an approved file instead of writing dozens of `Should.Be` assertions:
 
 ```pascal
 [Test]
-procedure TestComplexReport;
+procedure Report_Matches_The_Approved_Snapshot;
 var
-  Report: TReport;
+  Json: string;
 begin
-  Report := Service.GenerateReport(123);
-
-  // First run: creates __snapshots__/MyTests.TestComplexReport.json
-  // Subsequent runs: compares against the saved file
-  Report.MatchSnapshot;
+  Json := Service.GenerateReportJson(123);
+  Should(Json).MatchSnapshot('report-123');
 end;
 ```
 
-Ignore fields that change per-run (timestamps, random IDs):
-
-```pascal
-Result.MatchSnapshot(procedure(Options: TSnapshotOptions)
-  begin
-    Options.IgnorePaths(['$.GenerationDate', '$.UniqueIdentifier']);
-  end);
-```
-
-Update snapshots after intentional logic changes:
-
-```bash
-dext test --update-snapshots
-```
-
-Snapshot files are saved in `__snapshots__/` next to the test unit.
+- `MatchSnapshot` works on strings, objects and interfaces; objects and interfaces are serialized to JSON first. JSON is compared ignoring formatting and property order; plain text must match exactly.
+- Approved files live in `{ExeDir}\Snapshots\<name>.json`. Commit them, and make the build copy the folder next to the `.exe` on CI.
+- Nothing is approved silently (as in Verify and Jest on CI): a missing approved file or a different content fails the test and saves `<name>.received.json` for review. A match removes an old `.received.json`.
+- To approve: review the `.received.json` and rename it to `<name>.json`, or run once with the environment variable `SNAPSHOT_UPDATE=1`, which writes every compared snapshot. Turn it off afterwards.
 
 ## Mock Verification Reference
 
@@ -662,4 +654,7 @@ Assert.Multiple(procedure
 | `.RegisterFixtures([...])` without `.Verbose` | Always include `.Verbose` |
 | Not freeing child entities in tests | `Item.Free` after `Order.Free` |
 | `Should(Obj).Equal(...)` | `Should(Obj).Be(...)` |
+| Expecting the first `MatchSnapshot` run to pass | It fails and saves `<name>.received.json`; approve it by renaming or with `SNAPSHOT_UPDATE=1` |
+| `Should(...).Throw<Exception>` | Name the exception the code defines: `Throw<EInvariantViolation>` |
+| A coverage gate that passes with no report | `--threshold` fails when there is no data (`n/a`) |
 

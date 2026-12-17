@@ -409,6 +409,27 @@ begin
 end;
 ```
 
+### 9.1. Read-only properties (backing fields)
+
+An entity can keep its state behind read-only properties and change it only through its methods. A property without a setter is loaded only when the mapping asks for its field; otherwise loading fails with `Property ... is read-only` and a hint.
+
+```pascal
+// Attributes on the entity
+[PK, Field]
+property Id: Prop<TGUID> read FId;
+[Field]
+property Balance: CurrencyType read FBalance;
+
+// Or fluent, keeping the domain free of ORM attributes
+Builder.Entity<TInvoice>
+  .HasKey('Id')
+  .Prop('Id').UseField
+  .Prop('Balance').UseField
+  .Prop('Note').HasFieldName('FInternalNote');
+```
+
+`[Field]` without a name and `UseField` use the field `F` + property name. If `[Field]` is rejected in a unit, write `[FieldAttribute]`. `Prop<TGUID>` and `Prop<TUUID>` work as primary keys, with tracked entities and batch inserts. Computed properties need `.Prop('X').Ignore` (or `[NotMapped]`).
+
 ## 10. Memory Management
 
 - **Context Scope**: Entities returned by `Find` or `ToList` are tracked by the context. They are freed when the context is destroyed.

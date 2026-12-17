@@ -120,6 +120,8 @@ type
   end;
 ```
 
+A class is resolved only through a constructor whose parameters the container can satisfy. The inherited `TObject.Create` is never used as a fallback when the class declares its own constructors: a missing registration raises `No satisfiable constructor found`, instead of creating an instance with `nil` dependencies.
+
 ## Resolving Services
 
 ### In Minimal APIs — Generic Parameters (Recommended)
