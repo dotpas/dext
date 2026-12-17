@@ -558,7 +558,13 @@ type
     /// <summary>Configures the application to run under a base path prefix.</summary>
     function UsePathBase(const APathBase: string): IWebApplication;
     function UseStartup(Startup: IStartup): IWebApplication; // ? Non-generic
-    function MapControllers: IWebApplication;
+    function MapControllers: IWebApplication; overload;
+    /// <summary>
+    ///   Registers the routes of the listed controllers only. A controller
+    ///   linked into the program but not listed gets no route (its paths
+    ///   answer 404). An empty list registers no controller.
+    /// </summary>
+    function MapControllers(const AControllers: array of TClass): IWebApplication; overload;
     function GetApplicationBuilder: IApplicationBuilder;
     function GetConfiguration: IConfiguration;
     function GetServiceProvider: IServiceProvider;
