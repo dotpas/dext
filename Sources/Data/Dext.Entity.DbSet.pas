@@ -1179,6 +1179,11 @@ begin
     begin
       FieldName := TReflection.NormalizeFieldName(Handler.GetName());
       Field := Meta.RttiType.GetField(FieldName);
+      // A read-only property (the entity changes its state only through
+      // its methods) is loaded through the backing field, by convention
+      // F + property name, as EF Core does.
+      if (Field = nil) and (not TRttiProperty(Handler.GetMember()).IsWritable) then
+        Field := Meta.RttiType.GetField('F' + Handler.GetName());
       if Field <> nil then
         FFields.Add(ColName.ToLower, Field);
     end;

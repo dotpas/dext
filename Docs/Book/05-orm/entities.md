@@ -167,6 +167,22 @@ Builder.Prop('Name').UseField; // Uses convention
 Builder.Prop('Email').HasFieldName('FInternalEmail');
 ```
 
+4.  **Read-only properties**: a property without a setter is loaded through its `F` + `PropertyName` backing field, with no attribute or fluent call. An entity can keep its state behind read-only properties and change it only through its methods, as in EF Core:
+
+```pascal
+type
+  TInvoice = class
+  private
+    FId: Integer;
+    FBalance: CurrencyType;
+  public
+    procedure Pay(const Amount: Currency); // the only way to change the balance
+    [PK]
+    property Id: Integer read FId;
+    property Balance: CurrencyType read FBalance; // loaded through FBalance
+  end;
+```
+
 ## Soft Delete
 
 Soft Delete marks entities as deleted in the database without physically removing the record.

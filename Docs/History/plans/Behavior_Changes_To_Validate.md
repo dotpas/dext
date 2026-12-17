@@ -12,6 +12,7 @@ benchmarks) and review the applications that use these features.
 | `3df40f49` | `Arg` matchers are kept per thread. | Code that registered matchers on one thread and consumed them on another (not a supported pattern). |
 | `e033bffb` | A missing snapshot fails and saves `.received.json`; only `SNAPSHOT_UPDATE=1` or a rename approves. | Suites whose snapshots were never committed, or CI jobs that relied on the first run writing them. |
 | `ea892a43` | With a coverage threshold, a missing report or an empty measurement fails, shown as `n/a`. | Pipelines with a threshold whose coverage step produced no data and passed anyway. |
+| (read-only hydration) | A property without a setter is loaded through its `F` + name backing field; before, loading the entity raised `Property is read-only`. | Only entities that failed to load before; a class that has a read-only property and a field `F<Name>` holding something else would now receive the column value in that field. |
 | `50110287` | DI never falls back to the inherited `TObject.Create`; an unsatisfiable class raises `No satisfiable constructor found`. | Applications that resolved a class with missing registrations and received an instance with `nil` dependencies (also cached for later containers). |
 
 Rule for future changes of this kind: a fix that changes observable behavior of
