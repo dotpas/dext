@@ -20,6 +20,7 @@ uses
   System.Classes,
   System.SyncObjs,
   System.JSON,
+  System.Rtti,
   Winapi.Windows,
   Dext.Testing,
   Dext.Testing.Fluent,
@@ -39,6 +40,31 @@ type
     [Category('lenta')]
     procedure Liquidar_Lote;
   end;
+
+type
+  // [Fixture] with only Dext.Testing in the uses: the facade exports the alias
+  [Fixture]
+  [Category('alias-fixture')]
+  TAliasFixtureTests = class
+  public
+    [Test]
+    procedure Fixture_Alias_Is_Discovered;
+  end;
+
+procedure TAliasFixtureTests.Fixture_Alias_Is_Discovered;
+begin
+end;
+
+function HasFixtureAttribute(AClass: TClass): Boolean;
+var
+  Ctx: TRttiContext;
+  Attr: TCustomAttribute;
+begin
+  Result := False;
+  for Attr in Ctx.GetType(AClass).GetAttributes do
+    if Attr is TestFixtureAttribute then
+      Exit(True);
+end;
 
 type
   [TestFixture('Tabela fiscal')]
@@ -1347,6 +1373,11 @@ begin
     '[Timeout] stops a test that runs too long and fails it',
     Format('total=%d passed=%d failed=%d elapsed=%dms', [TTestRunner.Summary.TotalTests,
       TTestRunner.Summary.Passed, TTestRunner.Summary.Failed, Watch.ElapsedMilliseconds]));
+
+  // [Fixture] with only Dext.Testing in the uses resolves to TestFixtureAttribute
+  // (before the facade exported it, the compiler dropped it with W1074)
+  Check(HasFixtureAttribute(TAliasFixtureTests),
+    '[Fixture] from the Dext.Testing facade marks the class as a fixture', 'attribute missing');
 
   CheckGenerated;
   CheckConstructors;

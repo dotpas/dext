@@ -138,6 +138,7 @@ type
 
   // Dext.Testing.Attributes
   TestFixtureAttribute = Dext.Testing.Attributes.TestFixtureAttribute;
+  FixtureAttribute = Dext.Testing.Attributes.FixtureAttribute;
   TestClassAttribute = Dext.Testing.Attributes.TestClassAttribute;
   TestAttribute = Dext.Testing.Attributes.TestAttribute;
   FactAttribute = Dext.Testing.Attributes.FactAttribute;
