@@ -146,6 +146,22 @@ begin
   Result := TValue.From<IInterface>(AIntf);
 end;
 
+// True for the parameterless TObject.Create inherited by a class that has
+// constructors of its own (declared by it or by an ancestor below TObject).
+// Such a class says what it needs to be built; falling back to TObject.Create
+// would hand out an instance with its dependencies nil and no error.
+function IsInheritedObjectCreate(AMethod: TRttiMethod; AType: TRttiType): Boolean;
+var
+  M: TRttiMethod;
+begin
+  Result := False;
+  if (AMethod.Parent = nil) or (AMethod.Parent.Handle <> TypeInfo(TObject)) then
+    Exit;
+  for M in AType.GetMethods do
+    if M.IsConstructor and (M.Parent <> nil) and (M.Parent.Handle <> TypeInfo(TObject)) then
+      Exit(True);
+end;
+
 { TActivator }
 
 class constructor TActivator.Create;
@@ -691,7 +707,7 @@ begin
     // Second pass: Greedy strategy (no [ServiceConstructor] found or it failed)
     for Method in TypeObj.GetMethods do
     begin
-      if Method.IsConstructor then
+      if Method.IsConstructor and not IsInheritedObjectCreate(Method, TypeObj) then
       begin
         Params := Method.GetParameters;
         SetLength(Args, Length(Params));

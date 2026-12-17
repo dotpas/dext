@@ -23,7 +23,9 @@ uses
   Dext.Mocks,
   Dext.Mocks.Matching,
   Dext.Mocks.Auto,
-  Dext.Testing.DI;
+  Dext.Testing.DI,
+  Dext.DI.Interfaces,
+  Dext.DI.Extensions;
 
 type
   {$M+}
@@ -301,6 +303,80 @@ begin
     begin
       Check(Saldo.Instance.Total = 42, 'Integer setup returns as Int64');
     end, 'Int64 method with an Integer setup does not raise');
+end;
+
+type
+  IDependenciaA = interface
+    ['{0E7A3C51-6B2D-4F81-9A3E-5C1D7B2F4A10}']
+  end;
+
+  IDependenciaB = interface
+    ['{0E7A3C51-6B2D-4F81-9A3E-5C1D7B2F4A11}']
+  end;
+
+  TDependenciaA = class(TInterfacedObject, IDependenciaA);
+  TDependenciaB = class(TInterfacedObject, IDependenciaB);
+
+  TPrecisaDeDuas = class
+  public
+    A: IDependenciaA;
+    B: IDependenciaB;
+    constructor Create(const DepA: IDependenciaA; const DepB: IDependenciaB);
+  end;
+
+  TSemConstrutor = class
+  end;
+
+constructor TPrecisaDeDuas.Create(const DepA: IDependenciaA; const DepB: IDependenciaB);
+begin
+  inherited Create;
+  A := DepA;
+  B := DepB;
+end;
+
+procedure TestContainerRefusesMissingDependency;
+var
+  Services: TDextServices;
+  Provider: IServiceProvider;
+  Obj: TPrecisaDeDuas;
+  Livre: TSemConstrutor;
+  Msg: string;
+begin
+  // Only IDependenciaA is registered: the constructor cannot be satisfied
+  Services := TDextServices.New;
+  Services.AddSingleton<IDependenciaA, TDependenciaA>;
+  Services.AddTransient<TPrecisaDeDuas>;
+  Services.AddTransient<TSemConstrutor>;
+  Provider := Services.BuildServiceProvider;
+  Msg := '';
+  Obj := nil;
+  try
+    Obj := TDextServices.GetRequiredServiceObject<TPrecisaDeDuas>(Provider);
+  except
+    on E: Exception do
+      Msg := E.Message;
+  end;
+  Check(Obj = nil, 'a missing dependency does not build an object with nil fields');
+  Check(Pos('No satisfiable constructor', Msg) > 0, 'the container says the constructor cannot be satisfied', Msg);
+  Obj.Free;
+
+  // A class without constructors of its own is still built
+  Livre := TDextServices.GetRequiredServiceObject<TSemConstrutor>(Provider);
+  Check(Livre <> nil, 'a class without its own constructor is still created');
+  Livre.Free;
+
+  // With both registered, both are injected
+  Services := TDextServices.New;
+  Services.AddSingleton<IDependenciaA, TDependenciaA>;
+  Services.AddSingleton<IDependenciaB, TDependenciaB>;
+  Services.AddTransient<TPrecisaDeDuas>;
+  Provider := Services.BuildServiceProvider;
+  Obj := TDextServices.GetRequiredServiceObject<TPrecisaDeDuas>(Provider);
+  try
+    Check(Assigned(Obj.A) and Assigned(Obj.B), 'both dependencies are injected when registered');
+  finally
+    Obj.Free;
+  end;
 end;
 
 procedure TestServiceProviderInjectsMocks;
@@ -594,6 +670,7 @@ begin
   Run(TestAutoMockerFreesClassDependency, 'TestAutoMockerFreesClassDependency');
   Run(TestSutMayFreeItsMockedDependency, 'TestSutMayFreeItsMockedDependency');
   Run(TestMatchersAreKeptPerThread, 'TestMatchersAreKeptPerThread');
+  Run(TestContainerRefusesMissingDependency, 'TestContainerRefusesMissingDependency');
 
   WriteLn(Format('%d checks, %d failures', [Checks, Failures]));
   if Failures > 0 then

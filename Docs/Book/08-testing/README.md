@@ -183,7 +183,10 @@ Service := TDextServices.GetRequiredServiceObject<TBillingService>(Scope.Service
 ```
 
 The container picks the constructor with the most parameters it can satisfy,
-so the test exercises the graph the application builds. Two scopes check the
+so the test exercises the graph the application builds. When none can be
+satisfied, resolving fails with `No satisfiable constructor found`, so a
+dependency missing from the registration breaks the test instead of arriving
+as `nil`. Two scopes check the
 lifetimes: a `Scoped` service is one instance per scope, a `Singleton` one
 instance for all. `AddMock`, `AddSingleton` and `AddTransient` build a container
 from scratch instead. A mock kept in a fixture field must be cleared in

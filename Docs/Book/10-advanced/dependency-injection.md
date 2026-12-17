@@ -136,6 +136,8 @@ type
   end;
 ```
 
+Without the attribute, the container picks the constructor with the most parameters it can satisfy. If no constructor of the class can be satisfied, resolving raises `EArgumentException` (`No satisfiable constructor found for TUserService`). The container never falls back to the inherited parameterless `TObject.Create`, which would hand out an instance with its dependencies `nil`. A class that declares no constructor at all is still created with `Create`.
+
 ## Registering DbContext
 
 Separate database configuration into a private method:

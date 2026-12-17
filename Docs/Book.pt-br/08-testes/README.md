@@ -189,7 +189,10 @@ Servico := TDextServices.GetRequiredServiceObject<TServicoCobranca>(Escopo.Servi
 ```
 
 O container escolhe o construtor de mais parâmetros que ele consegue
-satisfazer, então o teste exercita o grafo que a aplicação monta. Dois escopos
+satisfazer, então o teste exercita o grafo que a aplicação monta. Quando
+nenhum pode ser satisfeito, a resolução falha com `No satisfiable constructor
+found`; uma dependência que faltou no registro quebra o teste, em vez de chegar
+como `nil`. Dois escopos
 verificam os tempos de vida: um serviço `Scoped` é uma instância por escopo, um
 `Singleton` é uma instância para todos. `AddMock`, `AddSingleton` e
 `AddTransient` montam um container do zero. Um mock guardado num campo da

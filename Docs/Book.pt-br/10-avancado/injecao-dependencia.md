@@ -136,6 +136,8 @@ type
   end;
 ```
 
+Sem o atributo, o container escolhe o construtor de mais parâmetros que ele consegue satisfazer. Se nenhum construtor da classe puder ser satisfeito, a resolução lança `EArgumentException` (`No satisfiable constructor found for TUserService`). O container nunca recorre ao `TObject.Create` herdado, sem parâmetros, que entregaria a instância com as dependências `nil`. Uma classe que não declara nenhum construtor continua sendo criada com `Create`.
+
 ## Registrando DbContext
 
 Separe a configuração do banco em um método privado no Startup:
