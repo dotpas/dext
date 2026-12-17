@@ -117,6 +117,20 @@ begin
 
     Code := RunChild('gate --threshold=40');
     Check(Code = 0, 'coverage above the threshold exits with zero', Format('exit code %d', [Code]));
+
+    // No measured line is no data, not 100%
+    TFile.WriteAllText(TPath.Combine(WorkDir, 'CodeCoverage_Summary.xml'),
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<report><data><linehits></linehits></data></report>');
+    Code := RunChild('gate --threshold=40');
+    Check(Code <> 0, 'an empty measurement fails a configured threshold', Format('exit code %d', [Code]));
+    Code := RunChild('gate --threshold=0');
+    Check(Code = 0, 'an empty measurement without threshold only reports', Format('exit code %d', [Code]));
+
+    // A missing report cannot pass a configured threshold
+    TFile.Delete(TPath.Combine(WorkDir, 'CodeCoverage_Summary.xml'));
+    Code := RunChild('gate --threshold=40');
+    Check(Code <> 0, 'a missing report fails a configured threshold', Format('exit code %d', [Code]));
   finally
     TDirectory.Delete(WorkDir, True);
   end;

@@ -48,6 +48,8 @@ dext test --coverage --threshold 80
 
 Below the threshold, and also when the suite fails, the process exits with code 1.
 
+The threshold belongs to the project or the CI pipeline; without `--threshold` there is no gate. With a threshold, a missing coverage report or a measurement with no lines also fails: no data is reported as `n/a`, never as 100%.
+
 ---
 
 [← Scaffolding](scaffolding.md) | [Next: Dashboard →](dashboard.md)

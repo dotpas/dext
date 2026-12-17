@@ -68,9 +68,12 @@ var
   Pair: string;
   HitsStr: string;
 begin
-  if not FileExists(DccXmlFile) then 
+  if not FileExists(DccXmlFile) then
   begin
     SafeWriteLn('Error: DCC XML file not found: ' + DccXmlFile);
+    // With a threshold configured, a missing report cannot pass the gate
+    if Threshold > 0 then
+      raise Exception.Create('Code coverage report not found: ' + DccXmlFile);
     Exit;
   end;
 
@@ -170,14 +173,20 @@ begin
       SonarOutput.SaveToFile(SonarXmlFile);
       
       // 4. Calculate and Check Threshold
-      if TotalLinesToCover > 0 then
-         Percentage := (CoveredLinesCount / TotalLinesToCover) * 100
-      else
-         Percentage := 100.0;
-         
       SafeWriteLn(Format('Coverage Report generated: %s', [ExtractFileName(SonarXmlFile)]));
+
+      // No measured line means no coverage data, never 100%
+      if TotalLinesToCover = 0 then
+      begin
+        SafeWriteLn('Total Lines: 0 | Covered: 0 | Coverage: n/a (no lines were measured)');
+        if Threshold > 0 then
+          raise Exception.Create('Code coverage has no data: no lines were measured.');
+        Exit;
+      end;
+
+      Percentage := (CoveredLinesCount / TotalLinesToCover) * 100;
       SafeWriteLn(Format('Total Lines: %d | Covered: %d | Coverage: %.2f%%', [TotalLinesToCover, CoveredLinesCount, Percentage]));
-      
+
       if (Threshold > 0) and (Percentage < Threshold) then
       begin
          SafeWriteLn(Format('ERROR: Coverage (%.2f%%) is below the required threshold (%.2f%%).', [Percentage, Threshold]));

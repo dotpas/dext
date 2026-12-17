@@ -48,6 +48,8 @@ dext test --coverage --threshold 80
 
 Abaixo do limiar, e também quando a suíte falha, o processo termina com código de saída 1.
 
+O limiar é configuração do projeto ou do pipeline de CI; sem `--threshold`, não há bloqueio. Com limiar, um relatório de cobertura ausente ou uma medição sem nenhuma linha também falha: a falta de dados aparece como `n/a`, nunca como 100%.
+
 ---
 
 [← Scaffolding](scaffolding.md) | [Próximo: Dashboard →](dashboard.md)
