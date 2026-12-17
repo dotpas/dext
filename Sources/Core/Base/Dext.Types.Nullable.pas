@@ -96,9 +96,20 @@ begin
 end;
 
 function IsNullable(TypeInfo: PTypeInfo): Boolean;
+var
+  TypeName: string;
+  GenericPos: Integer;
 begin
-  Result := Assigned(TypeInfo) and (TypeInfo.Kind = tkRecord)
-    and (System.StrUtils.ContainsText(string(TypeInfo.Name), 'Nullable<'));
+  Result := False;
+  if not Assigned(TypeInfo) or (TypeInfo.Kind <> tkRecord) then
+    Exit;
+  // Only the outer generic type counts: Prop<Nullable<T>> is a smart property that wraps a
+  // Nullable, not a Nullable itself, and reading it as one finds no value.
+  TypeName := string(TypeInfo.Name);
+  GenericPos := Pos('<', TypeName);
+  if GenericPos = 0 then
+    Exit;
+  Result := System.StrUtils.EndsText('Nullable', Copy(TypeName, 1, GenericPos - 1));
 end;
 
 function GetUnderlyingType(TypeInfo: PTypeInfo): PTypeInfo;
