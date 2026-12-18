@@ -442,7 +442,6 @@ type
     procedure SetCoverageProblem(const AMessage: string);
     procedure ClearCoverageProblemStyle;
     procedure EnsureCoverageListColumns;
-    function FormatCoveragePercentBar(APercent: Double): string;
     function FindCoverageHtmlReport: string;
     function CoverageArtifactsPresent: Boolean;
     procedure OpenCoverageHtmlClick(Sender: TObject);
@@ -8617,7 +8616,7 @@ begin
      SameText(FCoverageListView.Columns[2].Caption, 'Not covered') and
      SameText(FCoverageListView.Columns[3].Caption, 'Instrumented') then
   begin
-    FCoverageListView.Columns[0].Width := ScalePx(50);
+    FCoverageListView.Columns[0].Width := ScalePx(64);
     Exit;
   end;
 
@@ -8625,7 +8624,7 @@ begin
   try
     FCoverageListView.Columns.Clear;
     FCoverageListView.Columns.Add.Caption := '%';
-    FCoverageListView.Columns[0].Width := ScalePx(50);
+    FCoverageListView.Columns[0].Width := ScalePx(64);
     FCoverageListView.Columns.Add.Caption := 'Covered';
     FCoverageListView.Columns[1].Width := ScalePx(70);
     FCoverageListView.Columns.Add.Caption := 'Not covered';
@@ -8637,25 +8636,6 @@ begin
   finally
     FCoverageListView.Columns.EndUpdate;
   end;
-end;
-
-function TFormDextTestRunner.FormatCoveragePercentBar(APercent: Double): string;
-var
-  Filled, i: Integer;
-  Bar: string;
-begin
-  // Compact block bar for demos (E1.9a); avoids ambiguous ASCII #+- mixes.
-  Filled := Round(APercent / 10.0);
-  if Filled < 0 then
-    Filled := 0;
-  if Filled > 10 then
-    Filled := 10;
-  Bar := '';
-  for i := 1 to Filled do
-    Bar := Bar + #$2588; // █
-  for i := Filled + 1 to 10 do
-    Bar := Bar + #$2591; // ░
-  Result := Format('%s %.0f%%', [Bar, APercent]);
 end;
 
 function TFormDextTestRunner.FindCoverageHtmlReport: string;
@@ -8824,7 +8804,7 @@ begin
       if DisplayName = '' then
         DisplayName := Summary.FilePath;
       Item := FCoverageListView.Items.Add;
-      Item.Caption := FormatCoveragePercentBar(Summary.Percent);
+      Item.Caption := FormatCoveragePercent(Summary.Percent, FormatSettings);
       Item.SubItems.Add(IntToStr(Summary.CoveredLines));
       Item.SubItems.Add(IntToStr(Max(0, Summary.TotalLines - Summary.CoveredLines)));
       Item.SubItems.Add(IntToStr(Summary.TotalLines));

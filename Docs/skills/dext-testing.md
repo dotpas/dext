@@ -478,7 +478,7 @@ Install from source. We are still deciding whether to ship a prebuilt DLL: it is
 - Win64x compiler options that reach `bcc64x -cc1`: `-fprofile-instrument=clang -fcoverage-mapping`. Linker: `-lclang_rt.profile-x86_64`. After the run the Explorer reads LCOV from LLVM 20 `llvm-cov`. RAD Studio does not ship `llvm-cov`. Do not use `-fprofile-instr-generate` on the MSBuild `-cc1` line. Set `DEXT_LLVM_BIN` when LLVM 20 is not under `C:\Program Files\LLVM\bin`; major 18 is rejected.
 - A failed fixture constructor or `[BeforeAll]` shows each test of that fixture as an error with the stage message.
 - Parallel (`-parallel:N` in Custom Command Line Parameters, or `MaxParallelism` in the host): results arrive in completion order; debug without it.
-- Console tab filter: All / Errors / Analytics. Coverage % uses a compact block bar.
+- Console tab filter: All / Errors / Analytics. Coverage % column shows the percentage with one decimal (25,2%), as in the summary line.
 - Do not wrap a C++ exe with Delphi Code Coverage. The C++ map has no line table. Do not embed a profiler for classic Win32 or Win64. An integrated profiler is only an idea.
 - This is not an Embarcadero feature. Do not describe the C++ expert as finished support.
 

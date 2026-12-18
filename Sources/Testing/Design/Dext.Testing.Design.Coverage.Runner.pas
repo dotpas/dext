@@ -78,11 +78,25 @@ type
     class function ProbeLlvmMajor(const AExePath: string): Integer;
   end;
 
+/// <summary>
+///   The % column of the Coverage tab: the percentage with one decimal, as in
+///   the summary line above the list. A text bar does not fit the column and
+///   the list cuts it to its first characters.
+/// </summary>
+function FormatCoveragePercent(const APercent: Double;
+  const AFormat: TFormatSettings): string;
+
 implementation
 
 uses
   System.StrUtils,
   System.RegularExpressions;
+
+function FormatCoveragePercent(const APercent: Double;
+  const AFormat: TFormatSettings): string;
+begin
+  Result := Format('%.1f%%', [APercent], AFormat);
+end;
 
 function GetUnitNameFromFile(const FileName: string): string;
 var

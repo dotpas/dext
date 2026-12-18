@@ -7,7 +7,8 @@ uses
   Dext.Utils,
   Dext.Testing,
   Dext.Testing.Design.AST.Tests in 'UnitTests\Dext.Testing.Design.AST.Tests.pas',
-  Dext.Testing.Design.LlvmResolve.Tests in 'UnitTests\Dext.Testing.Design.LlvmResolve.Tests.pas';
+  Dext.Testing.Design.LlvmResolve.Tests in 'UnitTests\Dext.Testing.Design.LlvmResolve.Tests.pas',
+  Dext.Testing.Design.CoverageFormat.Tests in 'UnitTests\Dext.Testing.Design.CoverageFormat.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -21,7 +22,8 @@ begin
       .Verbose
       .RegisterFixtures([
         TDextTestingDesignASTTests,
-        TDextLlvmResolveTests
+        TDextLlvmResolveTests,
+        TCoverageFormatTests
       ]));
   except
     on E: Exception do
