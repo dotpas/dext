@@ -71,6 +71,17 @@ type
     class function Capture(FramesToSkip: Integer = 2): string; static;
     /// <summary>Resolves a memory address to a human-readable symbol (Unit.Procedure + Offset).</summary>
     class function ResolveAddress(Address: Pointer): string; static;
+    /// <summary>
+    ///   True when a MAP line of SourceFile can name the location of a frame
+    ///   in SymbolName: the file's unit is the symbol's unit prefix
+    ///   ("Unit.Type.Method"), the declaring unit in braces
+    ///   ("Unit.{Declaring}Type&lt;T&gt;.Method"), or DeclaringUnit, the unit
+    ///   that declares the symbol's type when the MAP knows it. A generic
+    ///   instantiated in another unit also carries lines inlined from a third
+    ///   unit; those do not belong to the frame.
+    /// </summary>
+    class function SourceBelongsToSymbol(const SourceFile,
+      SymbolName: string; const DeclaringUnit: string = ''): Boolean; static;
   end;
 
 {$IFDEF MSWINDOWS}
@@ -101,6 +112,8 @@ type
     RVA: NativeUInt;
     Line: Integer;
     SourceFile: string;
+    // The unit compiled in this MAP section: "Line numbers for Unit(File)".
+    SectionUnit: string;
   end;
 
 var
@@ -170,7 +183,7 @@ var
   BufLen: Integer;
   Pos, LineStart, I: Integer;
   InPublics, InLines: Boolean;
-  CurrentSource: string;
+  CurrentSource, CurrentUnit: string;
   {$IFDEF MSWINDOWS}
   ImageBase: NativeUInt;
   {$ENDIF}
@@ -251,7 +264,7 @@ var
     Inc(MapSymbolCount);
   end;
 
-  procedure ParseLineNumbers(const S: string; const Source: string);
+  procedure ParseLineNumbers(const S: string; const Source, SectionUnit: string);
   var
     P, PLen, NumStart, LN: Integer;
     Off: Int64;
@@ -286,6 +299,7 @@ var
         MapLines[MapLineCount].RVA := NativeUInt(Off);
         MapLines[MapLineCount].Line := LN;
         MapLines[MapLineCount].SourceFile := Source;
+        MapLines[MapLineCount].SectionUnit := SectionUnit;
         Inc(MapLineCount);
       end;
       P := P + 13;
@@ -355,8 +369,10 @@ begin
       InLines := True;
       // Extract source filename from "Line numbers for Unit(File.pas) segment .text"
       I := System.Pos('(', S);
+      CurrentUnit := '';
       if I > 0 then
       begin
+        CurrentUnit := Trim(Copy(S, 18, I - 18));
         CurrentSource := Copy(S, I + 1, Length(S));
         I := System.Pos(')', CurrentSource);
         if I > 0 then CurrentSource := Copy(CurrentSource, 1, I - 1);
@@ -381,7 +397,7 @@ begin
     if InPublics then
       ParsePublicLine(TrimLeft(S))
     else if InLines and (Length(S) > 5) and (S[1] <= ' ') then
-      ParseLineNumbers(S, CurrentSource);
+      ParseLineNumbers(S, CurrentSource, CurrentUnit);
   end;
 
     // Free raw buffer
@@ -457,13 +473,57 @@ begin
   end;
 end;
 
-function FindNearestLine(RVA, SymRVA, NextSymRVA: NativeUInt; out SourceFile: string; out LineNum: Integer): Boolean;
+function TypeDeclaredInUnit(const UnitName, TypeName: string): Boolean;
+var
+  I: Integer;
+  Prefix, Name: string;
+begin
+  // True when the MAP has a public symbol "UnitName.TypeName." or
+  // "UnitName.TypeName<": that unit declares the type.
+  Result := False;
+  if (UnitName = '') or (TypeName = '') then Exit;
+  Prefix := UnitName + '.' + TypeName;
+  for I := 0 to MapSymbolCount - 1 do
+  begin
+    Name := MapSymbols[I].Name;
+    if (Length(Name) > Length(Prefix)) and
+       Name.StartsWith(Prefix, True) and
+       CharInSet(Name[Length(Prefix) + 1], ['.', '<']) then
+      Exit(True);
+  end;
+end;
+
+function DeclaringUnitOf(const SymName, SectionUnit, SourceFile: string): string;
+var
+  Rest, TypeName, SourceUnit: string;
+  I: Integer;
+begin
+  // "Testes.Fatura.ShouldAction.Throw<T>" compiled in Testes.Fatura: the
+  // type is ShouldAction. The line's file names the candidate unit.
+  Result := '';
+  if (SectionUnit = '') or not SymName.StartsWith(SectionUnit + '.', True) then
+    Exit;
+  Rest := Copy(SymName, Length(SectionUnit) + 2, MaxInt);
+  I := 1;
+  while (I <= Length(Rest)) and not CharInSet(Rest[I], ['.', '<']) do
+    Inc(I);
+  TypeName := Copy(Rest, 1, I - 1);
+  SourceUnit := ChangeFileExt(ExtractFileName(SourceFile), '');
+  if TypeDeclaredInUnit(SourceUnit, TypeName) then
+    Result := SourceUnit;
+end;
+
+function FindNearestLine(RVA, SymRVA, NextSymRVA: NativeUInt;
+  const SymName: string; out SourceFile: string; out LineNum: Integer): Boolean;
 var
   Lo, Hi, Mid: Integer;
 begin
   // Nearest line with LineRVA <= address is NOT enough: units without line
   // numbers inherit the previous unit's last line (often System.Generics.*).
-  // Only accept a line that falls inside the current public symbol's RVA span.
+  // Only accept a line that falls inside the current public symbol's RVA span
+  // and whose file belongs to the symbol: a generic instantiated in another
+  // unit carries lines inlined from a third unit (Dext.Collections.Comparers
+  // inside ShouldAction.Throw<T>), and those would name the wrong file.
   Result := False;
   if MapLineCount = 0 then Exit;
   Lo := 0;
@@ -474,11 +534,18 @@ begin
     if MapLines[Mid].RVA <= RVA then Lo := Mid + 1
     else Hi := Mid - 1;
   end;
-  if (Hi >= 0) and (MapLines[Hi].RVA >= SymRVA) and (MapLines[Hi].RVA < NextSymRVA) then
+  while (Hi >= 0) and (MapLines[Hi].RVA >= SymRVA) do
   begin
-    SourceFile := MapLines[Hi].SourceFile;
-    LineNum := MapLines[Hi].Line;
-    Result := True;
+    if (MapLines[Hi].RVA < NextSymRVA) and
+       TStackTrace.SourceBelongsToSymbol(MapLines[Hi].SourceFile, SymName,
+         DeclaringUnitOf(SymName, MapLines[Hi].SectionUnit,
+           MapLines[Hi].SourceFile)) then
+    begin
+      SourceFile := MapLines[Hi].SourceFile;
+      LineNum := MapLines[Hi].Line;
+      Exit(True);
+    end;
+    Dec(Hi);
   end;
 end;
 
@@ -550,7 +617,7 @@ begin
 
       // Line lookup is clamped to [SymRVA, NextSymRVA) so we never attribute
       // this frame to a previous unit's last line (e.g. Generics.Defaults).
-      if FindNearestLine(Offset, SymRVA, NextSymRVA, SourceFile, LineNum) then
+      if FindNearestLine(Offset, SymRVA, NextSymRVA, SymName, SourceFile, LineNum) then
         Result := Result + Format(' (%s:%d)', [SourceFile, LineNum]);
       Exit;
     end;
@@ -923,6 +990,19 @@ end;
 class function TStackTrace.ResolveAddress(Address: Pointer): string;
 begin
   Result := ResolveAddr(Address);
+end;
+
+class function TStackTrace.SourceBelongsToSymbol(const SourceFile,
+  SymbolName: string; const DeclaringUnit: string): Boolean;
+var
+  UnitName: string;
+begin
+  UnitName := ChangeFileExt(ExtractFileName(SourceFile), '');
+  if UnitName = '' then
+    Exit(False);
+  Result := SymbolName.StartsWith(UnitName + '.', True) or
+    (System.Pos('{' + LowerCase(UnitName) + '}', LowerCase(SymbolName)) > 0) or
+    SameText(UnitName, DeclaringUnit);
 end;
 
 class function TStackTrace.Capture(FramesToSkip: Integer): string;

@@ -163,7 +163,7 @@
         <DCCReference Include="Dext.Json.CaseStyle.Tests.pas"/>
         <DCCReference Include="Dext.Json.NotMapped.Tests.pas"/>
         <DCCReference Include="Dext.Json.Bytes.Tests.pas"/>
-         <DCCReference Include="Dext.Json.CollectionGuard.Tests.pas"/>
+        <DCCReference Include="Dext.Json.CollectionGuard.Tests.pas"/>
         <DCCReference Include="Dext.Json.FormatAttributes.Tests.pas"/>
         <DCCReference Include="Dext.Json.RecordFieldNames.Tests.pas"/>
         <DCCReference Include="Dext.MM.Tests.pas"/>
@@ -191,6 +191,7 @@
         <DCCReference Include="..\..\..\Sources\Core\Dext.Collections.Pool.pas"/>
         <DCCReference Include="Dext.Collections.Pool.Tests.pas"/>
         <DCCReference Include="Dext.Bcd.Tests.pas"/>
+        <DCCReference Include="Dext.Testing.CategoryFilter.Tests.pas"/>
         <DCCReference Include="..\Dext.FeatureFlags.Tests.pas"/>
         <DCCReference Include="Dext.Configuration.CommandLine.Tests.pas"/>
         <DCCReference Include="Dext.Configuration.UserSecrets.Tests.pas"/>
@@ -200,6 +201,7 @@
         <DCCReference Include="Dext.Core.SmartTypes.Prototype.Tests.pas"/>
         <DCCReference Include="Dext.Testing.SmartDates.Tests.pas"/>
         <DCCReference Include="Dext.Testing.Enums.Tests.pas"/>
+        <DCCReference Include="Dext.Core.Debug.SourceMatch.Tests.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
