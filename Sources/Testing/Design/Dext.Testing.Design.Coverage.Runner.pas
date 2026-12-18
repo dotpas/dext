@@ -86,11 +86,29 @@ type
 function FormatCoveragePercent(const APercent: Double;
   const AFormat: TFormatSettings): string;
 
+const
+  /// <summary>
+  ///   -ignore-filename-regex of llvm-cov export for C++ coverage: the Google
+  ///   Test and Google Mock library folders, the Windows SDK and the MinGW
+  ///   headers. It matches whole folder names, so a project folder such as
+  ///   appendix-b-cpp-gtest keeps its sources in the report.
+  /// </summary>
+  LlvmCovIgnoreFilenameRegex =
+    '[\\/](googletest|googlemock|gtest|gmock)[\\/]|windows\\sdk|x86_64-w64';
+
+/// <summary>LlvmCovIgnoreFilenameRegex with each | escaped as ^| for cmd.exe.</summary>
+function LlvmCovIgnoreArgForCmd: string;
+
 implementation
 
 uses
   System.StrUtils,
   System.RegularExpressions;
+
+function LlvmCovIgnoreArgForCmd: string;
+begin
+  Result := StringReplace(LlvmCovIgnoreFilenameRegex, '|', '^|', [rfReplaceAll]);
+end;
 
 function FormatCoveragePercent(const APercent: Double;
   const AFormat: TFormatSettings): string;
@@ -660,7 +678,8 @@ begin
 
   ExportCmd := 'cmd.exe /S /C "' + QuoteArg(CovExe) + ' export ' + QuoteArg(TestExe) +
     ' -instr-profile=' + QuoteArg(ProfData) +
-    ' -format=lcov -ignore-filename-regex=gtest^|windows\\sdk^|x86_64-w64 > ' + QuoteArg(Lcov) + '"';
+    ' -format=lcov -ignore-filename-regex=' + LlvmCovIgnoreArgForCmd +
+    ' > ' + QuoteArg(Lcov) + '"';
   if not RunHidden(ExportCmd, ExeDir, ExitCode) or not FileExists(Lcov) then
   begin
     if Assigned(ALog) then

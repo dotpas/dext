@@ -8,7 +8,8 @@ uses
   Dext.Testing,
   Dext.Testing.Design.AST.Tests in 'UnitTests\Dext.Testing.Design.AST.Tests.pas',
   Dext.Testing.Design.LlvmResolve.Tests in 'UnitTests\Dext.Testing.Design.LlvmResolve.Tests.pas',
-  Dext.Testing.Design.CoverageFormat.Tests in 'UnitTests\Dext.Testing.Design.CoverageFormat.Tests.pas';
+  Dext.Testing.Design.CoverageFormat.Tests in 'UnitTests\Dext.Testing.Design.CoverageFormat.Tests.pas',
+  Dext.Testing.Design.LlvmCovFilter.Tests in 'UnitTests\Dext.Testing.Design.LlvmCovFilter.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -23,7 +24,8 @@ begin
       .RegisterFixtures([
         TDextTestingDesignASTTests,
         TDextLlvmResolveTests,
-        TCoverageFormatTests
+        TCoverageFormatTests,
+        TLlvmCovFilterTests
       ]));
   except
     on E: Exception do

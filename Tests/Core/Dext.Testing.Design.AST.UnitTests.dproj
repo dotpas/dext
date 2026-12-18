@@ -35,6 +35,8 @@
         </DelphiCompile>
         <DCCReference Include="UnitTests\Dext.Testing.Design.AST.Tests.pas"/>
         <DCCReference Include="UnitTests\Dext.Testing.Design.LlvmResolve.Tests.pas"/>
+        <DCCReference Include="UnitTests\Dext.Testing.Design.CoverageFormat.Tests.pas"/>
+        <DCCReference Include="UnitTests\Dext.Testing.Design.LlvmCovFilter.Tests.pas"/>
         <DCCReference Include="..\..\Sources\Testing\Design\Dext.Testing.Design.AST.pas"/>
         <DCCReference Include="..\..\Sources\Testing\Design\Dext.Testing.Design.Coverage.Runner.pas"/>
     </ItemGroup>
