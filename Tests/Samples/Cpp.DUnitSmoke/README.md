@@ -48,3 +48,5 @@ Win32\Debug\DextTestExplorerTests.exe --port 8102 --discover
 ```
 
 Exit code ≠ 0 on a normal run because of `TestIntentionalFail`.
+
+`Test.RedirectedOutput.ps1` builds this sample, runs it with stdout redirected and checks that the whole report reaches the file (the last failure and its message) and that the exit code is 1.

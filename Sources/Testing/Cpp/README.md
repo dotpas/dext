@@ -44,6 +44,8 @@ Sample: `Tests/Samples/Cpp.GTestSmoke`.
 
 Sample: `Tests/Samples/Cpp.DUnitSmoke`. See `DextDUnitCppAdapter.hpp`.
 
+Without `--port`, `RunDextDUnit` runs DUnit's `TextTestRunner` and then calls `FlushDelphiOutput`. With stdout redirected to a pipe or a file (CI logs), the Delphi RTL buffers `Output`, and a C++ host can exit before the RTL writes it: the end of the report was lost (`OK: 5 t`). Delphi's `Flush` is compiler magic and is not exported to C++, so the adapter calls the text file's `InOutFunc` itself. `Tests/Samples/Cpp.DUnitSmoke/Test.RedirectedOutput.ps1` is the regression check.
+
 ## Protocol
 
 Same as Delphi `Dext.Testing.DUnit.pas` / `Dext.Testing.Design.Server.pas` — not the inventend `--dext-host` flags from early research docs.

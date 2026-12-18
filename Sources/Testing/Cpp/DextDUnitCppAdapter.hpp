@@ -465,6 +465,22 @@ inline void RegisterDunitTestCase(const System::UnicodeString& suiteName)
 }
 
 /**
+ * Writes what the Delphi RTL still holds in the Output buffer.
+ * With stdout redirected to a pipe or a file, the RTL buffers Output and
+ * writes it when the System unit finalizes, which a C++ host may skip at
+ * exit: the last line of the TextTestRunner report was lost ("OK: 5 t").
+ * Delphi's Flush is compiler magic and is not exported to C++, so this does
+ * what it does: call the text file's InOutFunc while the buffer has bytes.
+ */
+inline void FlushDelphiOutput()
+{
+  System::TTextRec& rec = *reinterpret_cast<System::TTextRec*>(&System::Output);
+  const unsigned fmOutput = 0xD7B2;
+  if (rec.Mode == fmOutput && rec.BufPos > 0 && rec.InOutFunc != nullptr)
+    reinterpret_cast<System::TTextIOFunc>(rec.InOutFunc)(rec);
+}
+
+/**
  * --port N [--discover] [-no-wait]  — Explorer
  * Without --port: plain TextTestRunner. -no-wait is ignored.
  */
@@ -475,6 +491,7 @@ inline int RunDextDUnitWithListener(const std::shared_ptr<DextDUnitReporter>& re
   listeners[0] = static_cast<Texttestrunner::TTextTestListener&>(*listenerObj);
   Testframework::TTestResult* r =
     Testframework::RunRegisteredTests(listeners, 0);
+  FlushDelphiOutput();
   if (!r) return 1;
   return (r->WasSuccessful()) ? 0 : 1;
 }
@@ -487,6 +504,7 @@ inline int RunDextDUnit(int argc, char** argv)
   if (!hasPort && !ReportSink::Instance().Enabled()) {
     Testframework::TTestResult* r =
       Texttestrunner::RunRegisteredTests(Texttestrunner::rxbContinue);
+    FlushDelphiOutput();
     if (!r) return 1;
     return (r->WasSuccessful()) ? 0 : 1;
   }
@@ -494,6 +512,7 @@ inline int RunDextDUnit(int argc, char** argv)
   auto rep = std::make_shared<DextDUnitReporter>(hasPort ? launch.Port : 0);
   if (hasPort && !rep->Ok() && !ReportSink::Instance().Enabled()) {
     Texttestrunner::RunRegisteredTests(Texttestrunner::rxbContinue);
+    FlushDelphiOutput();
     return 2;
   }
 
