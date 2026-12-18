@@ -743,7 +743,7 @@ Permite a escrita de testes sem herança de classes base, usando metadados RTTI.
 
 ### 7.3 Fluent Assertions (`Dext.Assertions`)
 API fluente baseada no padrão `Should(Value)`.
-- **Typed Assertions** — Métodos específicos para `ShouldString`, `ShouldInteger`, `ShouldDouble` (aproximação), `ShouldBoolean`, `ShouldDateTime`, `ShouldGuid`, `ShouldUUID`, `ShouldObject`. `Should(TDateTime)`, `Should(TDate)` e `Should(TTime)` entram em `ShouldDateTime`; `Be` compara com precisão de milissegundo.
+- **Typed Assertions** — Métodos específicos para `ShouldString`, `ShouldInteger`, `ShouldDouble` (aproximação), `ShouldBoolean`, `ShouldDateTime`, `ShouldGuid`, `ShouldUUID`, `ShouldObject`. `Should(TDateTime)`, `Should(TDate)` e `Should(TTime)` entram em `ShouldDateTime`; `Be` compara com precisão de milissegundo. `Should(Prop<TGUID>)` e `Should(Prop<TUUID>)` entram em `ShouldGuid` e `ShouldUUID` (antes delas a chamada era ambígua, E2251).
 - **List/Collection Assertions** — `Should(List).HaveCount(5).Contain(X).OnlyContain(Predicate).AllSatisfy(Predicate)`.
 - **Structural Comparison** — `BeEquivalentTo` for deep object and collection comparison (order-independent).
 - **Soft Asserts** — `Assert.Multiple(procedure ... end)` to collect multiple failures in a block before interrupting the test.

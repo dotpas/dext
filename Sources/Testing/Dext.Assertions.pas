@@ -599,6 +599,10 @@ function Should(const Value: DateTimeType): ShouldDateTime; overload;
 function Should(const Value: DateType): ShouldDateTime; overload;
 /// <summary>Compares a time Smart Property with ShouldDateTime.</summary>
 function Should(const Value: TimeType): ShouldDateTime; overload;
+/// <summary>Compares a Prop<TGUID> Smart Property with ShouldGuid.</summary>
+function Should(const Value: Prop<TGUID>): ShouldGuid; overload;
+/// <summary>Compares a Prop<TUUID> Smart Property with ShouldUUID.</summary>
+function Should(const Value: Prop<TUUID>): ShouldUUID; overload;
 
 // Nullable<T> Overloads
 function Should(const Value: Nullable<string>): ShouldString; overload;
@@ -2574,6 +2578,16 @@ end;
 function Should(const Value: TimeType): ShouldDateTime; overload;
 begin
   Result := ShouldDateTime.Create(Value.Value);
+end;
+
+function Should(const Value: Prop<TGUID>): ShouldGuid; overload;
+begin
+  Result := ShouldGuid.Create(Value.Value);
+end;
+
+function Should(const Value: Prop<TUUID>): ShouldUUID; overload;
+begin
+  Result := ShouldUUID.Create(Value.Value);
 end;
 
 { Nullable<T> Implementations }

@@ -63,6 +63,13 @@ Should(RecordGuid).NotBeEmpty;
 Should(DextUuid).Be(ExpectedUuid);
 ```
 
+Uma Smart Property `Prop<TGUID>` ou `Prop<TUUID>` vai direto ao `Should` e devolve o mesmo `ShouldGuid` ou `ShouldUUID`:
+
+```pascal
+Should(Fatura.Id).NotBeEmpty;           // Id: Prop<TGUID>
+Should(Segunda.Id).NotBe(Primeira.Id.Value);
+```
+
 ### Listas e Coleções (TArray e IEnumerable)
 
 ```pascal

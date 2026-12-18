@@ -326,6 +326,10 @@ function Should(const Value: DateTimeType): ShouldDateTime; overload;
 function Should(const Value: DateType): ShouldDateTime; overload;
 /// <summary>Initiates a time assertion for a Smart Property of TTime.</summary>
 function Should(const Value: TimeType): ShouldDateTime; overload;
+/// <summary>Initiates a Guid assertion for a Smart Property of TGUID.</summary>
+function Should(const Value: Prop<TGUID>): ShouldGuid; overload;
+/// <summary>Initiates a UUID assertion for a Smart Property of TUUID.</summary>
+function Should(const Value: Prop<TUUID>): ShouldUUID; overload;
 /// <summary>Initiates a fluent assertion for Nullable&lt;string&gt; (fails when null).</summary>
 function Should(const Value: Nullable<string>): ShouldString; overload;
 /// <summary>Initiates a fluent assertion for Nullable&lt;Integer&gt; (fails when null).</summary>
@@ -389,6 +393,8 @@ function Should(const Value: CurrencyType): ShouldDouble; begin Result := Dext.A
 function Should(const Value: DateTimeType): ShouldDateTime; begin Result := Dext.Assertions.Should(Value); end;
 function Should(const Value: DateType): ShouldDateTime; begin Result := Dext.Assertions.Should(Value); end;
 function Should(const Value: TimeType): ShouldDateTime; begin Result := Dext.Assertions.Should(Value); end;
+function Should(const Value: Prop<TGUID>): ShouldGuid; begin Result := Dext.Assertions.Should(Value); end;
+function Should(const Value: Prop<TUUID>): ShouldUUID; begin Result := Dext.Assertions.Should(Value); end;
 function Should(const Value: Nullable<string>): ShouldString; begin Result := Dext.Assertions.Should(Value); end;
 function Should(const Value: Nullable<Integer>): ShouldInteger; begin Result := Dext.Assertions.Should(Value); end;
 function Should(const Value: Nullable<Int64>): ShouldInt64; begin Result := Dext.Assertions.Should(Value); end;

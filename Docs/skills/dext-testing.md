@@ -230,6 +230,10 @@ Should(User).HaveProperty('Name').WithValue('Alice');
 Should(DueDate).Be(Agreed);
 Should(IssuedAt).BeBefore(DueDate);
 
+// Smart Property ids: Prop<TGUID> and Prop<TUUID> go straight into Should.
+Should(Invoice.Id).NotBeEmpty;
+Should(Second.Id).NotBe(First.Id.Value);
+
 // Exceptions
 Should.Raise<EArgumentException>(procedure begin Svc.BadCall end);
 Should.RaiseAny(procedure begin Svc.BadCall end);

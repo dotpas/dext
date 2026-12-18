@@ -742,7 +742,7 @@ Write tests without base class inheritance using RTTI metadata.
 
 ### 7.3 Fluent Assertions (`Dext.Assertions`)
 Fluent API based on the `Should(Value)` pattern.
-- **Typed Assertions** — Specific methods for `ShouldString`, `ShouldInteger`, `ShouldDouble` (approximation), `ShouldBoolean`, `ShouldDateTime`, `ShouldGuid`, `ShouldUUID`, `ShouldObject`. `Should(TDateTime)`, `Should(TDate)` and `Should(TTime)` return `ShouldDateTime`; `Be` compares to the millisecond.
+- **Typed Assertions** — Specific methods for `ShouldString`, `ShouldInteger`, `ShouldDouble` (approximation), `ShouldBoolean`, `ShouldDateTime`, `ShouldGuid`, `ShouldUUID`, `ShouldObject`. `Should(TDateTime)`, `Should(TDate)` and `Should(TTime)` return `ShouldDateTime`; `Be` compares to the millisecond. `Should(Prop<TGUID>)` and `Should(Prop<TUUID>)` return `ShouldGuid` and `ShouldUUID` (before them the call was ambiguous, E2251).
 - **List/Collection Assertions** — `Should(List).HaveCount(5).Contain(X).OnlyContain(Predicate).AllSatisfy(Predicate)`.
 - **Structural Comparison** — `BeEquivalentTo` for deep object and collection comparison (order-independent).
 - **Soft Asserts** — `Assert.Multiple(procedure ... end)` to collect multiple failures in a block before failing the test.
