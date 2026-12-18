@@ -76,7 +76,8 @@ uses
   Dext.Core.SmartTypes.Prototype.Tests in 'Dext.Core.SmartTypes.Prototype.Tests.pas',
   Dext.Testing.SmartDates.Tests in 'Dext.Testing.SmartDates.Tests.pas',
   Dext.Testing.Enums.Tests in 'Dext.Testing.Enums.Tests.pas',
-  Dext.Core.Debug.SourceMatch.Tests in 'Dext.Core.Debug.SourceMatch.Tests.pas';
+  Dext.Core.Debug.SourceMatch.Tests in 'Dext.Core.Debug.SourceMatch.Tests.pas',
+  Dext.Core.Debug.Segments.Tests in 'Dext.Core.Debug.Segments.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -139,6 +140,7 @@ begin
         TShouldEnumTests,
         TEnumValueTests,
         TStackSourceMatchTests,
+        TStackSegmentTests,
         TBackgroundJobsTests,
         TSmartTypesCombinatorialTests,
         TTypeModelTests,

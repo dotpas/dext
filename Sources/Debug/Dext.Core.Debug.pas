@@ -94,6 +94,8 @@ implementation
 uses
   System.Classes,
   System.IOUtils,
+  System.Generics.Defaults,
+  System.Generics.Collections,
   System.Threading,
   System.SyncObjs,
   Dext.Threading.Async,
@@ -182,8 +184,13 @@ var
   Buf: TBytes;
   BufLen: Integer;
   Pos, LineStart, I: Integer;
-  InPublics, InLines: Boolean;
+  InPublics, InLines, InSegments: Boolean;
   CurrentSource, CurrentUnit: string;
+  // Distance of each code segment from .text (0001), from the segment table
+  // at the top of the map: .itext (0002) holds the program block and the
+  // initialization sections. -1 means "not a code segment we know".
+  SegVA: array[1..9] of Int64;
+  SegDelta: array[1..9] of Int64;
   {$IFDEF MSWINDOWS}
   ImageBase: NativeUInt;
   {$ENDIF}
@@ -241,18 +248,63 @@ var
       SetLength(MapLines, Length(MapLines) * 2);
   end;
 
+  function CodeSegmentDelta(const SegText: string): Int64;
+  var
+    Seg: Integer;
+  begin
+    // "0001" -> 0, "0002" -> distance of .itext from .text, else -1
+    Seg := StrToIntDef(SegText, 0);
+    if (Seg < Low(SegDelta)) or (Seg > High(SegDelta)) then
+      Exit(-1);
+    Result := SegDelta[Seg];
+  end;
+
+  procedure ParseSegmentLine(const S: string);
+  var
+    Seg, P: Integer;
+    VA: Int64;
+    Rest: string;
+  begin
+    // Format: " 0002:006A8000 00002920H .itext                  ICODE"
+    Rest := TrimLeft(S);
+    if (Length(Rest) < 14) or (Rest[5] <> ':') then Exit;
+    Seg := StrToIntDef(Copy(Rest, 1, 4), 0);
+    if (Seg < Low(SegVA)) or (Seg > High(SegVA)) then Exit;
+    P := 6;
+    while (P <= Length(Rest)) and (Rest[P] > ' ') do Inc(P);
+    VA := StrToInt64Def('$' + Copy(Rest, 6, P - 6), -1);
+    if VA < 0 then Exit;
+    Rest := TrimRight(Rest);
+    if Rest.EndsWith(' CODE') or Rest.EndsWith(' ICODE') then
+      SegVA[Seg] := VA;
+  end;
+
+  procedure ResolveSegmentDeltas;
+  var
+    Seg: Integer;
+  begin
+    for Seg := Low(SegDelta) to High(SegDelta) do
+      if (SegVA[1] >= 0) and (SegVA[Seg] >= 0) then
+        SegDelta[Seg] := SegVA[Seg] - SegVA[1]
+      else
+        SegDelta[Seg] := -1;
+    SegDelta[1] := 0;
+  end;
+
   procedure ParsePublicLine(const S: string);
   var
-    Off: Int64;
+    Off, Delta: Int64;
     SymName: string;
   begin
     // Format: " 0001:XXXXXXXX       SymbolName"
     if Length(S) < 14 then Exit;
     if S[5] <> ':' then Exit;
-    if Copy(S, 1, 4) <> '0001' then Exit; // CODE segment only
+    Delta := CodeSegmentDelta(Copy(S, 1, 4)); // code segments only
+    if Delta < 0 then Exit;
 
     Off := StrToInt64Def('$' + Copy(S, 6, 8), -1);
     if Off < 0 then Exit;
+    Off := Off + Delta;
 
     SymName := TrimLeft(Copy(S, 14, Length(S)));
     if (SymName = '') or SymName.StartsWith('..') then Exit;
@@ -267,7 +319,7 @@ var
   procedure ParseLineNumbers(const S: string; const Source, SectionUnit: string);
   var
     P, PLen, NumStart, LN: Integer;
-    Off: Int64;
+    Off, Delta: Int64;
   begin
     P := 1;
     PLen := Length(S);
@@ -284,7 +336,8 @@ var
 
       while (P <= PLen) and (S[P] <= ' ') do Inc(P);
       if P + 12 > PLen + 1 then Break;
-      if Copy(S, P, 4) <> '0001' then
+      Delta := CodeSegmentDelta(Copy(S, P, 4));
+      if Delta < 0 then
       begin
         while (P <= PLen) and (S[P] > ' ') do Inc(P);
         Continue;
@@ -294,6 +347,7 @@ var
       Off := StrToInt64Def('$' + Copy(S, P + 5, 8), -1);
       if Off >= 0 then
       begin
+        Off := Off + Delta;
         GrowLines;
         // Map offsets for 0001: (CODE) are already RVAs
         MapLines[MapLineCount].RVA := NativeUInt(Off);
@@ -308,7 +362,6 @@ var
 
 var
   S: string;
-  L: TStringList;
 begin
   try
     if MapLoadAttempted then Exit;
@@ -348,13 +401,32 @@ begin
   SetLength(MapLines, 32768);
   InPublics := False;
   InLines := False;
+  InSegments := True;
   CurrentSource := '';
+  for I := Low(SegVA) to High(SegVA) do
+  begin
+    SegVA[I] := -1;
+    SegDelta[I] := -1;
+  end;
+  SegDelta[1] := 0;
   Pos := 1;
 
   while GetLine(S) do
   begin
     if MapLoadCancelled then
       Break;
+
+    if InSegments then
+    begin
+      if System.Pos('Detailed map of segments', S) > 0 then
+      begin
+        InSegments := False;
+        ResolveSegmentDeltas;
+      end
+      else
+        ParseSegmentLine(S);
+      Continue;
+    end;
 
     if System.Pos('Publics by Value', S) > 0 then
     begin
@@ -414,17 +486,32 @@ begin
 
     SetLength(MapSymbols, MapSymbolCount);
     SetLength(MapLines, MapLineCount);
+    // The lookups are binary searches by RVA. The .itext sections come
+    // interleaved with .text in the map, so the tables are sorted here.
+    TArray.Sort<TMapSymbol>(MapSymbols, TComparer<TMapSymbol>.Construct(
+      function(const A, B: TMapSymbol): Integer
+      begin
+        if A.RVA < B.RVA then Result := -1
+        else if A.RVA > B.RVA then Result := 1
+        else Result := 0;
+      end));
+    TArray.Sort<TMapLine>(MapLines, TComparer<TMapLine>.Construct(
+      function(const A, B: TMapLine): Integer
+      begin
+        if A.RVA < B.RVA then Result := -1
+        else if A.RVA > B.RVA then Result := 1
+        else Result := 0;
+      end));
     MapLoaded := (MapSymbolCount > 0);
     except
       on E: Exception do
       begin
-        L := TStringList.Create;
-        try
-          L.Add('Dext MAP Error: ' + E.ClassName + ' - ' + E.Message);
-          L.SaveToFile('C:\dev\MapException.txt');
-        finally
-          L.Free;
-        end;
+        // A broken .map must not stop the process: the frames fall back to
+        // module + offset. Tell an attached debugger; never write a file.
+        {$IFDEF MSWINDOWS}
+        OutputDebugString(PChar('Dext MAP error: ' + E.ClassName + ' - ' +
+          E.Message));
+        {$ENDIF}
       end;
     end;
   finally
