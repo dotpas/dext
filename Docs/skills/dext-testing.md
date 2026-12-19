@@ -296,7 +296,7 @@ end;
 [TestCase(0, 0, 0)]
 [TestCase(1, 2, 3)]
 [TestCase(10, -5, 5)]
-procedure Should_Add(A, B, Expected: Integer);
+procedure Should_Add(A, B, Expected: Integer);  // [TestCase] alone also makes a test
 var
   Calc: TCalculator;
 begin
@@ -308,6 +308,8 @@ begin
   end;
 end;
 ```
+
+`[TestCaseSource('Name')]` (or `(TSourceType, 'Name')` for a source on another class) takes a public `class function` without parameters returning `TArray<TArray<TValue>>`. A wrong name, visibility or return type, or a source with no cases, fails the test with a message.
 
 ### Generated cases: `[Values]`, `[Range]`, `[Random]`, `[RandomText]`, `[RandomDate]`
 
@@ -467,9 +469,9 @@ Or via Delphi IDE: Run the test console project directly. The docked runner is t
 Run the suite exe directly with `-no-wait`:
 
 - `-list` prints one `Unit.Class.Test` per line (each case its own line, e.g. `Unit.TFooTests.Sum(1, 10)`) and runs nothing; `-list:file.json` writes a JSON array. Filters apply. Code: `TTest.Configure.ListOnly`, `TTestRunner.ListTests(Filter)`.
-- `-test:Unit.Class.Test` runs one test (also `Class.Test` or `Unit.Class`); repeatable. Code: `FilterByTest`.
+- `-test:Unit.Class.Test` runs one test (also `Class.Test` or `Unit.Class`); with the arguments as `-list` prints them (`"Unit.Class.Test(1, 2)"`, quoted) only that case; repeatable. Code: `FilterByTest`.
 - `-events:file.ndjson` streams one JSON object per line: `run_start`, `test_start`, `test` (`full_name`, `result` = passed/failed/skipped/timeout/error, `duration_ms`, `message`, `exception`, `stack`; `expected`/`actual` for a failed `Should(...).Be`; `smallest_case`), `run_complete` (`unstable` lists tests that both passed and failed); `run_error` if the run stops. A failed constructor/`[BeforeAll]`/`[AfterAll]` is a `test` event with `stage`. Code: `ExportToEvents`.
-- Each run writes its failures to `<exe>.failed.txt` (deleted when nothing failed); `-rerun-failed` runs only those. Code: `RerunFailed`, `FailedTestsFileName`.
+- Each run writes its failures to `<exe>.failed.txt` (a failed case with its arguments; deleted when nothing failed); `-rerun-failed` runs only those. Code: `RerunFailed`, `FailedTestsFileName`.
 - `-repeat:N` (code: `RepeatEachTest(N)`) runs every test N times to find flaky ones; the summary and `run_complete.unstable` name them.
 - Exit codes: 0 passed, 1 a test failed, 2 no test ran (unless `-allow-empty`), 3 the run itself could not finish.
 

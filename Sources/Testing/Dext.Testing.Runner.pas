@@ -311,7 +311,15 @@ type
     class function BuildMethodMeta(Method: TRttiMethod;
       const FixtureCategories: TArray<string>): TTestMethodMeta;
     class procedure GetTestCasesAndNames(Method: TRttiMethod;
-      out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
+      out Cases: TArray<TArray<TValue>>; out Names: TArray<string>;
+      out SourceError: string);
+    /// <summary>
+    ///   False when -test: names cases of this method ("Method(1, 2)") and
+    ///   this case is not one of them. A name without parentheses selects
+    ///   every case of the method.
+    /// </summary>
+    class function CaseIsSelected(const AUnitName, AClassName, AMethodName,
+      ACaseSuffix: string): Boolean;
     class procedure GetRunCases(Method: TRttiMethod; Meta: TTestMethodMeta;
       out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
     class function AppendGeneratedCases(Method: TRttiMethod;
@@ -1174,7 +1182,10 @@ begin
       AttrName := Attr.ClassName;
 
       // Test methods
-      if (Attr is TestAttribute) or (AttrName = 'TestAttribute') then
+      // [TestCase] and [TestCaseSource] make a test by themselves, as in
+      // NUnit; without this, a method that forgot [Test] vanished silently
+      if (Attr is TestAttribute) or (AttrName = 'TestAttribute') or
+         (Attr is TestCaseAttribute) or (Attr is TestCaseSourceAttribute) then
       begin
         Fixture.TestMethods.Add(Method);
         Break;
@@ -1466,7 +1477,8 @@ begin
 end;
 
 class procedure TTestRunner.GetTestCasesAndNames(Method: TRttiMethod;
-  out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
+  out Cases: TArray<TArray<TValue>>; out Names: TArray<string>;
+  out SourceError: string);
 var
   Attrs: TArray<TCustomAttribute>;
   Attr: TCustomAttribute;
@@ -1494,6 +1506,7 @@ var
   end;
 
 begin
+  SourceError := '';
   CaseList := TCollections.CreateList<TArray<TValue>>;
   NameList := TCollections.CreateList<string>;
   Attrs := Method.GetAttributes;
@@ -1518,19 +1531,42 @@ begin
         SourceType := TReflection.Context.GetType(TestCaseSourceAttribute(Attr).SourceType)
       else
         SourceType := Method.Parent;
+      // A source that cannot be used fails the test with a message, as in
+      // NUnit; it used to give no cases, and the test vanished silently
       if not (SourceType is TRttiInstanceType) then
+      begin
+        SourceError := Format('[TestCaseSource(''%s'')] of %s: the source type has no RTTI.',
+          [TestCaseSourceAttribute(Attr).SourceMethodName, Method.Name]);
         Continue;
+      end;
 
       SourceMethod := SourceType.GetMethod(TestCaseSourceAttribute(Attr).SourceMethodName);
-      if Assigned(SourceMethod) and SourceMethod.IsClassMethod then
+      if not (Assigned(SourceMethod) and SourceMethod.IsClassMethod and
+        (Length(SourceMethod.GetParameters) = 0)) then
       begin
-        SourceResult := SourceMethod.Invoke(TRttiInstanceType(SourceType).MetaclassType, []);
-        if SourceResult.TryAsType<TArray<TArray<TValue>>>(SourceValues) then
-          for CaseVals in SourceValues do
-          begin
-            CaseList.Add(CaseVals);
-            NameList.Add(NameFromValues(CaseVals));
-          end;
+        SourceError := Format('[TestCaseSource(''%s'')] of %s: %s has no public class function %s without parameters. ' +
+          'Check the name and the visibility.',
+          [TestCaseSourceAttribute(Attr).SourceMethodName, Method.Name, SourceType.Name,
+           TestCaseSourceAttribute(Attr).SourceMethodName]);
+        Continue;
+      end;
+      SourceResult := SourceMethod.Invoke(TRttiInstanceType(SourceType).MetaclassType, []);
+      if not SourceResult.TryAsType<TArray<TArray<TValue>>>(SourceValues) then
+      begin
+        SourceError := Format('[TestCaseSource(''%s'')] of %s: the source must return TArray<TArray<TValue>>.',
+          [TestCaseSourceAttribute(Attr).SourceMethodName, Method.Name]);
+        Continue;
+      end;
+      if Length(SourceValues) = 0 then
+      begin
+        SourceError := Format('[TestCaseSource(''%s'')] of %s: the source returned no cases.',
+          [TestCaseSourceAttribute(Attr).SourceMethodName, Method.Name]);
+        Continue;
+      end;
+      for CaseVals in SourceValues do
+      begin
+        CaseList.Add(CaseVals);
+        NameList.Add(NameFromValues(CaseVals));
       end;
     end;
 
@@ -1538,14 +1574,62 @@ begin
   Names := NameList.ToArray;
 end;
 
+class function TTestRunner.CaseIsSelected(const AUnitName, AClassName,
+  AMethodName, ACaseSuffix: string): Boolean;
+
+  function Compact(const S: string): string;
+  begin
+    Result := S.Replace(' ', '', [rfReplaceAll]);
+  end;
+
+var
+  Selected, Base, Suffix: string;
+  ParenIdx: Integer;
+  NamesCase: Boolean;
+begin
+  if Length(FSelectedTests) = 0 then
+    Exit(True);
+  NamesCase := False;
+  for Selected in FSelectedTests do
+  begin
+    ParenIdx := Selected.IndexOf('(');
+    if ParenIdx <= 0 then
+      Base := Selected
+    else
+      Base := Selected.Substring(0, ParenIdx);
+    if not (SameText(Base, AUnitName + '.' + AClassName + '.' + AMethodName) or
+      SameText(Base, AClassName + '.' + AMethodName) or
+      (Base.EndsWith('.' + AMethodName, True) and Base.Contains(AClassName))) then
+      Continue;
+    // The method is selected as a whole, or this exact case is
+    if ParenIdx <= 0 then
+      Exit(True);
+    NamesCase := True;
+    Suffix := Selected.Substring(ParenIdx);
+    if SameText(Compact(Suffix), Compact(ACaseSuffix)) then
+      Exit(True);
+  end;
+  // Selected by class, or by another entry: only a case list restricts it
+  Result := not NamesCase;
+end;
+
 class procedure TTestRunner.GetRunCases(Method: TRttiMethod; Meta: TTestMethodMeta;
   out Cases: TArray<TArray<TValue>>; out Names: TArray<string>);
+var
+  SourceError: string;
 begin
   if Meta.HasTestCases then
   begin
-    GetTestCasesAndNames(Method, Cases, Names);
+    GetTestCasesAndNames(Method, Cases, Names, SourceError);
     Meta.ExplicitCaseCount := Length(Cases);
-    if Meta.HasGeneratedCases then
+    if SourceError <> '' then
+    begin
+      // One run without arguments; ExecuteTest reports the error
+      Meta.CaseError := SourceError;
+      Cases := Cases + [nil];
+      Names := Names + [''];
+    end
+    else if Meta.HasGeneratedCases then
     begin
       Meta.CaseError := AppendGeneratedCases(Method, Cases, Names);
       if Meta.CaseError <> '' then
@@ -2714,7 +2798,8 @@ begin
     Scope := Log.Logger.BeginScope('Test {Test}', [Info.DisplayName]);
   try
     // Check if test matches filter
-    if not FFilter.Matches(Fixture.FixtureClass.UnitName, Fixture.FixtureClass.ClassName, Fixture.Name, Method.Name, Meta.Categories, Meta.IsExplicit, FSelectedTests) then
+    if not FFilter.Matches(Fixture.FixtureClass.UnitName, Fixture.FixtureClass.ClassName, Fixture.Name, Method.Name, Meta.Categories, Meta.IsExplicit, FSelectedTests) or
+       not CaseIsSelected(Fixture.FixtureClass.UnitName, Fixture.FixtureClass.ClassName, Method.Name, TestCaseDisplayName) then
     begin
       // Skip reporting for speed. The IDE will count these as 'not run' or 'skipped' based on NotifyRunStart(ActiveCount).
       Exit;
@@ -3121,6 +3206,9 @@ begin
       GetRunCases(Method, Meta, Cases, Names);
       for I := 0 to High(Cases) do
       begin
+        if not CaseIsSelected(Fixture.FixtureClass.UnitName, Fixture.FixtureClass.ClassName,
+          Method.Name, Names[I]) then
+          Continue;
         Entry := Default(TTestListEntry);
         Entry.UnitName := Fixture.FixtureClass.UnitName;
         Entry.ClassName := Fixture.FixtureClass.ClassName;

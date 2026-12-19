@@ -74,6 +74,13 @@ type
   end;
 ```
 
+`[TestCase]` e `[TestCaseSource]` já fazem do método um teste; o `[Test]` ao
+lado deles é opcional. `[TestCaseSource('Nome')]` pede uma `class function`
+pública, sem parâmetros, que devolve `TArray<TArray<TValue>>`, na fixture ou na
+classe passada como primeiro argumento (`[TestCaseSource(TFonte, 'Nome')]`). Se o nome, a visibilidade ou o tipo de
+retorno estiverem errados, ou se a fonte não devolver nenhum caso, o teste
+falha com uma mensagem que diz qual; ele nunca fica fora da execução.
+
 ### Casos gerados
 
 Quando a pergunta é uma combinação de valores, e não uma tabela de linhas,
@@ -402,7 +409,7 @@ Uso: `MeuProjetoTestes.exe [parâmetros]`
 | `-parallel:N` | | Executa até N fixtures `[Parallelizable]` ao mesmo tempo |
 | `-list` | | Imprime os testes que a execução rodaria, um `Unidade.Classe.Teste` por linha, e não roda nenhum |
 | `-list:arquivo.json` | | Grava a mesma lista como um array JSON |
-| `-test:Nome` | | Roda só esse teste (`Unidade.Classe.Teste`, `Classe.Teste` ou `Unidade.Classe`); pode repetir |
+| `-test:Nome` | | Roda só esse teste (`Unidade.Classe.Teste`, `Classe.Teste` ou `Unidade.Classe`); com os argumentos, como o `-list` mostra (`"Unidade.Classe.Teste(1, 2)"`), só aquele caso; pode repetir |
 | `-events:arquivo.ndjson` | | Grava um objeto JSON por linha enquanto a execução anda |
 | `-rerun-failed` | | Roda só os testes que falharam na última execução |
 | `-allow-empty` | | Uma execução sem nenhum teste termina com 0 em vez de 2 |
@@ -430,7 +437,7 @@ o próximo teste começar, então outro processo pode acompanhá-lo. No código:
 `TTest.Configure.ExportToEvents(Arquivo)`.
 
 Cada execução anota suas falhas em `<exe>.failed.txt`, ao lado do executável, e
-apaga o arquivo quando nada falhou. `-rerun-failed` roda só esses testes; sem nada
+apaga o arquivo quando nada falhou; um caso que falhou é anotado com os seus argumentos. `-rerun-failed` roda só esses testes (e só os casos que falharam); sem nada
 anotado, não roda nada e termina com 0. Quando um teste falha, o resumo termina com
 o comando para rodar as falhas de novo. O arquivo reflete só a última execução,
 inclusive uma execução parcial feita com `-test:` ou com filtro.

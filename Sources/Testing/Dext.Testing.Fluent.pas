@@ -541,8 +541,10 @@ end;
 
 /// <summary>
 ///   Records the failed tests of the last run for -rerun-failed, or deletes
-///   the file when nothing failed. A fixture stage that failed (no test
-///   method behind it) is recorded as Unit.Class: the whole fixture reruns.
+///   the file when nothing failed. A test is recorded as Unit.Class.DisplayName,
+///   so a failed case ("Metodo(1, 2)") reruns alone. A fixture stage that
+///   failed (no test method behind it) is recorded as Unit.Class: the whole
+///   fixture reruns.
 /// </summary>
 procedure SaveFailedTests;
 var
@@ -559,7 +561,7 @@ begin
           if Info.CodeAddress = nil then
             Name := Info.UnitName + '.' + Info.ClassName
           else
-            Name := Info.UnitName + '.' + Info.ClassName + '.' + Info.TestName;
+            Name := Info.UnitName + '.' + Info.ClassName + '.' + Info.DisplayName;
           if Lines.IndexOf(Name) < 0 then
             Lines.Add(Name);
         end;

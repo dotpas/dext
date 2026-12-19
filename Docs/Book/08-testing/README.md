@@ -74,6 +74,13 @@ type
   end;
 ```
 
+`[TestCase]` and `[TestCaseSource]` make a test by themselves; `[Test]` next to
+them is optional. `[TestCaseSource('Name')]` takes a public `class function`
+without parameters that returns `TArray<TArray<TValue>>`, on the fixture or on
+the class given as the first argument (`[TestCaseSource(TSource, 'Name')]`). If the name, the visibility or the return
+type is wrong, or the source returns no cases, the test fails with a message
+that says which; it is never left out of the run.
+
 ### Generated cases
 
 When the question is a combination of values rather than a table of rows, put
@@ -397,7 +404,7 @@ Usage: `MyTestProject.exe [parameters]`
 | `-parallel:N` | | Runs up to N `[Parallelizable]` fixtures at the same time |
 | `-list` | | Prints the tests the run would execute, one `Unit.Class.Test` per line, and runs none |
 | `-list:file.json` | | Writes the same list as a JSON array |
-| `-test:Name` | | Runs only this test (`Unit.Class.Test`, `Class.Test` or `Unit.Class`); repeatable |
+| `-test:Name` | | Runs only this test (`Unit.Class.Test`, `Class.Test` or `Unit.Class`); with the arguments, as `-list` prints them (`"Unit.Class.Test(1, 2)"`), only that case; repeatable |
 | `-events:file.ndjson` | | Writes one JSON object per line as the run goes |
 | `-rerun-failed` | | Runs only the tests that failed in the last run |
 | `-allow-empty` | | A run that executes no test ends with 0 instead of 2 |
@@ -425,7 +432,7 @@ next test starts, so another process can follow it. In code:
 `TTest.Configure.ExportToEvents(FileName)`.
 
 Each run records its failures in `<exe>.failed.txt`, next to the executable, and
-deletes the file when nothing failed. `-rerun-failed` runs only those tests; with
+deletes the file when nothing failed; a failed case is recorded with its arguments. `-rerun-failed` runs only those tests (and only the failed cases); with
 nothing recorded it runs nothing and ends with 0. When a test fails, the summary
 ends with the command to rerun the failures. The file reflects the last run only,
 including a partial run made with `-test:` or a filter.

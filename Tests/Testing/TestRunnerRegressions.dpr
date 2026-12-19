@@ -159,6 +159,31 @@ type
     procedure Sem_Valores([Values(1, 2)] A: Integer; B: Integer);
   end;
 
+  [TestFixture('Fontes de caso')]
+  [Category('fontes')]
+  TFontesDeCasoTests = class
+  public
+    class var Executados: string;
+    class function FonteBoa: TArray<TArray<TValue>>;
+    class function FonteTipoErrado: TArray<Integer>;
+    class function FonteVazia: TArray<TArray<TValue>>;
+    // [TestCase] without [Test] is a test, as in NUnit
+    [TestCase(7)]
+    procedure So_TestCase(N: Integer);
+    [Test]
+    [TestCaseSource('FonteBoa')]
+    procedure Fonte_Boa(N: Integer);
+    [Test]
+    [TestCaseSource('FonteInexistente')]
+    procedure Fonte_Inexistente(N: Integer);
+    [Test]
+    [TestCaseSource('FonteTipoErrado')]
+    procedure Fonte_Tipo_Errado(N: Integer);
+    [Test]
+    [TestCaseSource('FonteVazia')]
+    procedure Fonte_Vazia(N: Integer);
+  end;
+
   [TestFixture('Construtor')]
   [Category('construtor')]
   TConstrutorTests = class
@@ -340,6 +365,43 @@ begin
   Nomes := Nomes + Info.DisplayName + ';';
   if Info.Result <> trPassed then
     Erros := Erros + Info.DisplayName + ': ' + Info.ErrorMessage + ';';
+end;
+
+class function TFontesDeCasoTests.FonteBoa: TArray<TArray<TValue>>;
+begin
+  Result := [[TValue.From<Integer>(1)], [TValue.From<Integer>(2)], [TValue.From<Integer>(3)]];
+end;
+
+class function TFontesDeCasoTests.FonteTipoErrado: TArray<Integer>;
+begin
+  Result := [1, 2];
+end;
+
+class function TFontesDeCasoTests.FonteVazia: TArray<TArray<TValue>>;
+begin
+  Result := nil;
+end;
+
+procedure TFontesDeCasoTests.So_TestCase(N: Integer);
+begin
+  Executados := Executados + 'So_TestCase' + IntToStr(N) + ';';
+end;
+
+procedure TFontesDeCasoTests.Fonte_Boa(N: Integer);
+begin
+  Executados := Executados + 'Fonte_Boa' + IntToStr(N) + ';';
+end;
+
+procedure TFontesDeCasoTests.Fonte_Inexistente(N: Integer);
+begin
+end;
+
+procedure TFontesDeCasoTests.Fonte_Tipo_Errado(N: Integer);
+begin
+end;
+
+procedure TFontesDeCasoTests.Fonte_Vazia(N: Integer);
+begin
 end;
 
 procedure TGeradosTests.Soma(A, B: Integer);
@@ -1160,6 +1222,80 @@ begin
   Check(Ok, 'RerunFailed with nothing recorded runs nothing and succeeds', BoolToStr(Ok, True));
 end;
 
+procedure CheckCaseSources;
+var
+  Ok: Boolean;
+  Coletor: TColetorNomes;
+  Falhas: TArray<string>;
+  Arquivo: string;
+begin
+  Coletor := TColetorNomes.Create;
+  try
+    TFontesDeCasoTests.Executados := '';
+    TTestRunner.OnTestComplete := Coletor.Coleta;
+    Ok := TTest.Configure
+      .RegisterFixture(TFontesDeCasoTests)
+      .FilterByCategory('fontes')
+      .Run;
+    TTestRunner.OnTestComplete := nil;
+    Check(TFontesDeCasoTests.Executados.Contains('So_TestCase7;'),
+      '[TestCase] without [Test] runs, as in NUnit', TFontesDeCasoTests.Executados);
+    Check(Coletor.Erros.Contains('Fonte_Inexistente: [TestCaseSource(''FonteInexistente'')]') and
+      Coletor.Erros.Contains('Check the name and the visibility'),
+      'a [TestCaseSource] that names no class function fails the test with a message', Coletor.Erros);
+    Check(Coletor.Erros.Contains('Fonte_Tipo_Errado: [TestCaseSource(''FonteTipoErrado'')]') and
+      Coletor.Erros.Contains('must return TArray<TArray<TValue>>'),
+      'a [TestCaseSource] with the wrong return type fails the test with a message', Coletor.Erros);
+    Check(Coletor.Erros.Contains('Fonte_Vazia: [TestCaseSource(''FonteVazia'')]') and
+      Coletor.Erros.Contains('returned no cases'),
+      'a [TestCaseSource] that returns no cases fails the test', Coletor.Erros);
+    Check(not Ok and (TTestRunner.Summary.TotalTests = 1 + 3 + 1 + 1 + 1) and (TTestRunner.Summary.Failed = 3),
+      'the bad sources are counted as failures, and the good one still runs its cases',
+      Format('total=%d failed=%d', [TTestRunner.Summary.TotalTests, TTestRunner.Summary.Failed]));
+
+    // -test: with the arguments selects that case only
+    TFontesDeCasoTests.Executados := '';
+    Ok := TTest.Configure
+      .FilterByTest('TFontesDeCasoTests.Fonte_Boa(2)')
+      .Run;
+    Check(Ok and (TTestRunner.Summary.TotalTests = 1) and (TFontesDeCasoTests.Executados = 'Fonte_Boa2;'),
+      '-test: with the arguments runs that case alone',
+      Format('total=%d executados=%s', [TTestRunner.Summary.TotalTests, TFontesDeCasoTests.Executados]));
+
+    TFontesDeCasoTests.Executados := '';
+    Ok := TTest.Configure
+      .FilterByTest('TestRunnerRegressions.TFontesDeCasoTests.Fonte_Boa(1)')
+      .FilterByTest('TFontesDeCasoTests.Fonte_Boa(3)')
+      .Run;
+    Check(Ok and (TTestRunner.Summary.TotalTests = 2) and (TFontesDeCasoTests.Executados = 'Fonte_Boa1;Fonte_Boa3;'),
+      'two cases of the same method, one with the unit name, run those two',
+      Format('total=%d executados=%s', [TTestRunner.Summary.TotalTests, TFontesDeCasoTests.Executados]));
+
+    TFontesDeCasoTests.Executados := '';
+    Ok := TTest.Configure
+      .FilterByTest('TFontesDeCasoTests.Fonte_Boa')
+      .Run;
+    Check(Ok and (TTestRunner.Summary.TotalTests = 3),
+      '-test: without arguments still runs every case of the method',
+      Format('total=%d', [TTestRunner.Summary.TotalTests]));
+
+    // A failed case is recorded with its arguments, and reruns alone
+    Arquivo := FailedTestsFileName;
+    TTest.Configure
+      .RegisterFixture(TFontesDeCasoTests)
+      .FilterByCategory('fontes')
+      .Run;
+    Falhas := LerLinhas(Arquivo);
+    Check(string.Join(';', Falhas).Contains('TestRunnerRegressions.TFontesDeCasoTests.Fonte_Inexistente'),
+      'the failures are recorded for -rerun-failed', string.Join(';', Falhas));
+  finally
+    TTestRunner.OnTestComplete := nil;
+    Coletor.Free;
+    if TFile.Exists(FailedTestsFileName) then
+      TFile.Delete(FailedTestsFileName);
+  end;
+end;
+
 var
   Ok: Boolean;
   Watch: TStopwatch;
@@ -1455,6 +1591,7 @@ begin
     '[Fixture] from the Dext.Testing facade marks the class as a fixture', 'attribute missing');
 
   CheckGenerated;
+  CheckCaseSources;
   CheckConstructors;
   CheckParallel;
   CheckAgentOutput;
