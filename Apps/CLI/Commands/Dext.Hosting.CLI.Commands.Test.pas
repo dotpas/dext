@@ -205,6 +205,13 @@ begin
   RSVars := '';
   {$IFDEF MSWINDOWS}
   RSVars := FindRSVars(GlobalConfig, DesiredDelphi);
+  if (RSVars = '') and (DesiredDelphi <> '') then
+  begin
+    SafeWriteLn(Format('Error: Delphi %s not found (registry, ~/.dext/config.yaml or ' +
+      'the default Studio folder). Run "dext env scan" or check the --delphi value.',
+      [DesiredDelphi]));
+    Exit(False);
+  end;
   {$ENDIF}
   
   if RSVars <> '' then
@@ -259,34 +266,15 @@ begin
 end;
 
 function TTestCommand.FindRSVars(GlobalConfig: TDextGlobalConfig; const DesiredVersion: string): string;
-var
-  Paths: TArray<string>;
-  Path: string;
-  Root: string;
 begin
-  Root := GlobalConfig.GetDelphiRoot(DesiredVersion);
-  if Root <> '' then
-  begin
-    Result := TPath.Combine(Root, 'bin\rsvars.bat');
-    if FileExists(Result) then Exit;
-  end;
-
-  if (DesiredVersion = '') and (GetEnvironmentVariable('BDS') <> '') then
-  begin
-     Result := TPath.Combine(GetEnvironmentVariable('BDS'), 'bin\rsvars.bat');
-     if FileExists(Result) then Exit;
-  end;
-
-  Paths := [
-    'C:\Program Files (x86)\Embarcadero\Studio\23.0\bin\rsvars.bat', 
-    'C:\Program Files (x86)\Embarcadero\Studio\22.0\bin\rsvars.bat',
-    'C:\Program Files (x86)\Embarcadero\Studio\21.0\bin\rsvars.bat'
-  ];
-
-  for Path in Paths do
-    if FileExists(Path) then Exit(Path);
-    
-  Result := '';
+  Result := TRSVarsResolver.Resolve(DesiredVersion,
+    GlobalConfig.GetDelphiRoot(DesiredVersion),
+    GetEnvironmentVariable('BDS'),
+    TRSVarsResolver.InstalledDelphis,
+    function(FileName: string): Boolean
+    begin
+      Result := FileExists(FileName);
+    end);
 end;
 
 function TTestCommand.CheckTestResults(const JsonPath: string): Boolean;

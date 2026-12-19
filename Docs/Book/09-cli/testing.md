@@ -28,6 +28,16 @@ dext test --coverage
 dext test --coverage --html --output-dir .\reports
 ```
 
+## Choosing the Delphi Version
+
+`dext test` builds the test project with `msbuild`, after the `rsvars.bat` of one Delphi installation. `--delphi` (or `-d`) picks it:
+
+```bash
+dext test --coverage --delphi=37.0
+```
+
+The version comes from `~/.dext/config.yaml` (`dext env scan` fills it), then from the registry (`Software\Embarcadero\BDS\<version>`), then from the default `Studio\<version>` folder. A requested version is never replaced by another one: if it is not found, the command fails with code 1. Without `--delphi`, the `BDS` environment variable wins, then the newest installed version.
+
 ## Test Filtering
 
 Run only the tests you are currently modifying:

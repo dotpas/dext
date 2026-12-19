@@ -9,6 +9,7 @@ benchmarks) and review the applications that use these features.
 
 | Commit | Change | What can break |
 | --- | --- | --- |
+| (dext test --delphi) | `dext test --delphi=<version>` builds with that version (config, registry or default `Studio` folder) or fails with code 1. It used to fall back to a fixed list (23.0, 22.0, 21.0) and silently build with an older Delphi. Without `--delphi`, the newest installed version is used before that list. `TRSVarsResolver.Resolve` is the rule. | Scripts that passed a version that is not installed and relied on the silent fallback. Machines without `BDS` set that used to build with 23.0 or older and now build with the newest Delphi. |
 | `3df40f49` | `Arg` matchers are kept per thread. | Code that registered matchers on one thread and consumed them on another (not a supported pattern). |
 | `e033bffb` | A missing snapshot fails and saves `.received.json`; only `SNAPSHOT_UPDATE=1` or a rename approves. | Suites whose snapshots were never committed, or CI jobs that relied on the first run writing them. |
 | `ea892a43` | With a coverage threshold, a missing report or an empty measurement fails, shown as `n/a`. | Pipelines with a threshold whose coverage step produced no data and passed anyway. |

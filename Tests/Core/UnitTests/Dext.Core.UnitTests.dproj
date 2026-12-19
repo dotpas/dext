@@ -201,6 +201,7 @@
         <DCCReference Include="Dext.Core.SmartTypes.Prototype.Tests.pas"/>
         <DCCReference Include="Dext.Testing.SmartDates.Tests.pas"/>
         <DCCReference Include="Dext.Testing.SmartGuid.Tests.pas"/>
+        <DCCReference Include="Dext.CLI.RSVars.Tests.pas"/>
         <DCCReference Include="Dext.Testing.Enums.Tests.pas"/>
         <DCCReference Include="Dext.Core.Debug.SourceMatch.Tests.pas"/>
         <DCCReference Include="Dext.Core.Debug.Segments.Tests.pas"/>

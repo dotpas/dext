@@ -32,6 +32,27 @@ type
     Platforms: TArray<string>;
   end;
 
+  // A Delphi installation found in the registry (Software\Embarcadero\BDS).
+  TDelphiInstall = record
+    Version: string;
+    RootDir: string;
+  end;
+
+  // Chooses the rsvars.bat that dext test calls before msbuild.
+  TRSVarsResolver = record
+  public
+    // DesiredVersion: the --delphi option ('' when absent).
+    // ConfigRoot: the root that ~/.dext/config.yaml gives for it.
+    // BdsRoot: the BDS environment variable.
+    // A requested version is never replaced by another one: when it is not
+    // found, the result is empty and the build must fail.
+    class function Resolve(const DesiredVersion, ConfigRoot, BdsRoot: string;
+      const Installed: TArray<TDelphiInstall>;
+      const FileExistsFunc: TFunc<string, Boolean>): string; static;
+    // The installations listed in the registry (HKCU, then HKLM).
+    class function InstalledDelphis: TArray<TDelphiInstall>; static;
+  end;
+
   TDextConfig = class
   private
     FTest: TDextTestConfig;
@@ -75,6 +96,124 @@ type
   end;
 
 implementation
+
+{ TRSVarsResolver }
+
+class function TRSVarsResolver.Resolve(const DesiredVersion, ConfigRoot,
+  BdsRoot: string; const Installed: TArray<TDelphiInstall>;
+  const FileExistsFunc: TFunc<string, Boolean>): string;
+
+  function RSVarsOf(const Root: string): string;
+  begin
+    Result := IncludeTrailingPathDelimiter(Root) + 'bin\rsvars.bat';
+  end;
+
+  function VersionValue(const Version: string): Double;
+  begin
+    if not TryStrToFloat(Version, Result, TFormatSettings.Invariant) then
+      Result := 0;
+  end;
+
+var
+  Install: TDelphiInstall;
+  Candidate: string;
+  Newest: Double;
+  Legacy: TArray<string>;
+begin
+  Result := '';
+  if (ConfigRoot <> '') and FileExistsFunc(RSVarsOf(ConfigRoot)) then
+    Exit(RSVarsOf(ConfigRoot));
+
+  if DesiredVersion <> '' then
+  begin
+    for Install in Installed do
+      if SameText(Install.Version, DesiredVersion) and
+        FileExistsFunc(RSVarsOf(Install.RootDir)) then
+        Exit(RSVarsOf(Install.RootDir));
+    Candidate := RSVarsOf('C:\Program Files (x86)\Embarcadero\Studio\' +
+      DesiredVersion);
+    if FileExistsFunc(Candidate) then
+      Exit(Candidate);
+    Exit('');
+  end;
+
+  if (BdsRoot <> '') and FileExistsFunc(RSVarsOf(BdsRoot)) then
+    Exit(RSVarsOf(BdsRoot));
+
+  Newest := 0;
+  for Install in Installed do
+    if (VersionValue(Install.Version) > Newest) and
+      FileExistsFunc(RSVarsOf(Install.RootDir)) then
+    begin
+      Newest := VersionValue(Install.Version);
+      Result := RSVarsOf(Install.RootDir);
+    end;
+  if Result <> '' then
+    Exit;
+
+  Legacy := ['37.0', '23.0', '22.0', '21.0'];
+  for Candidate in Legacy do
+    if FileExistsFunc(RSVarsOf('C:\Program Files (x86)\Embarcadero\Studio\' +
+      Candidate)) then
+      Exit(RSVarsOf('C:\Program Files (x86)\Embarcadero\Studio\' + Candidate));
+end;
+
+class function TRSVarsResolver.InstalledDelphis: TArray<TDelphiInstall>;
+{$IFDEF MSWINDOWS}
+var
+  Reg: TRegistry;
+  Versions: TStringList;
+  RootKey: HKEY;
+  RootKeys: TArray<HKEY>;
+  Ver: string;
+  Install: TDelphiInstall;
+  Found: System.Generics.Collections.TList<TDelphiInstall>;
+  Known: TStringList;
+begin
+  Found := System.Generics.Collections.TList<TDelphiInstall>.Create;
+  Known := TStringList.Create;
+  Versions := TStringList.Create;
+  Reg := TRegistry.Create(KEY_READ);
+  try
+    RootKeys := [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE];
+    for RootKey in RootKeys do
+    begin
+      Reg.RootKey := RootKey;
+      if not Reg.OpenKeyReadOnly('Software\Embarcadero\BDS') then
+        Continue;
+      Reg.GetKeyNames(Versions);
+      Reg.CloseKey;
+      for Ver in Versions do
+      begin
+        if Known.IndexOf(Ver) >= 0 then
+          Continue;
+        if Reg.OpenKeyReadOnly('Software\Embarcadero\BDS\' + Ver) then
+        try
+          if Reg.ValueExists('RootDir') then
+          begin
+            Install.Version := Ver;
+            Install.RootDir := Reg.ReadString('RootDir');
+            Found.Add(Install);
+            Known.Add(Ver);
+          end;
+        finally
+          Reg.CloseKey;
+        end;
+      end;
+    end;
+    Result := Found.ToArray;
+  finally
+    Reg.Free;
+    Versions.Free;
+    Known.Free;
+    Found.Free;
+  end;
+end;
+{$ELSE}
+begin
+  Result := [];
+end;
+{$ENDIF}
 
 { TDextConfig }
 

@@ -76,6 +76,7 @@ uses
   Dext.Core.SmartTypes.Prototype.Tests in 'Dext.Core.SmartTypes.Prototype.Tests.pas',
   Dext.Testing.SmartDates.Tests in 'Dext.Testing.SmartDates.Tests.pas',
   Dext.Testing.SmartGuid.Tests in 'Dext.Testing.SmartGuid.Tests.pas',
+  Dext.CLI.RSVars.Tests in 'Dext.CLI.RSVars.Tests.pas',
   Dext.Testing.Enums.Tests in 'Dext.Testing.Enums.Tests.pas',
   Dext.Core.Debug.SourceMatch.Tests in 'Dext.Core.Debug.SourceMatch.Tests.pas',
   Dext.Core.Debug.Segments.Tests in 'Dext.Core.Debug.Segments.Tests.pas';
@@ -139,6 +140,7 @@ begin
         TSmartPrototypeTests,
         TSmartDateAssertionTests,
       TSmartGuidAssertionTests,
+      TRSVarsResolverTests,
         TShouldEnumTests,
         TEnumValueTests,
         TStackSourceMatchTests,

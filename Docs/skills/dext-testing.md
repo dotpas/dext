@@ -453,6 +453,7 @@ To run **Dext** test projects (using the Dext framework) and display results ins
 dext test                              # Run all tests
 dext test --verbose                    # Verbose output
 dext test --coverage                   # With code coverage
+dext test --delphi=37.0                # Build with that Delphi; fails if it is not installed
 dext test --html --output report.html  # HTML report
 dext test --coverage --threshold 80    # Fail below 80% line coverage
 ```
