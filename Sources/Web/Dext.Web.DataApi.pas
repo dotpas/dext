@@ -44,10 +44,10 @@ uses
   Dext.Logging.Global;
 
 type
-  TApiMethod = (amGet, amGetList, amPost, amPut, amDelete);
+  TApiMethod = (amGet, amGetList, amPost, amPut, amDelete, amPatch);
   TApiMethods = set of TApiMethod;
 
-  const AllApiMethods = [amGet, amGetList, amPost, amPut, amDelete];
+  const AllApiMethods = [amGet, amGetList, amPost, amPut, amDelete, amPatch];
 
 type
   /// <summary>
@@ -224,6 +224,11 @@ type
     function HandleGet(const Context: IHttpContext): IResult;
     procedure HandlePost(const Context: IHttpContext; var Result: IResult);
     procedure HandlePut(const Context: IHttpContext; var Result: IResult);
+    /// <summary>
+    ///   Applies the JSON fields present in the body to the row named by the
+    ///   URL id. Fields omitted from the body keep their stored values.
+    /// </summary>
+    procedure HandlePatch(const Context: IHttpContext; var Result: IResult);
     function HandleDelete(const Context: IHttpContext): IResult;
 
     class procedure Map(const ABuilder: IApplicationBuilder; const AClass: TClass; const APath: string = ''; ADbContext: TDbContext = nil; AOptions: TDataApiOptions = nil);
@@ -903,6 +908,15 @@ begin
         HandlePut(C, R);
         R.Execute(C);
       end);
+
+  if amPatch in FOptions.AllowedMethods then
+    ABuilder.MapPatch(CleanPath + '/{id}', procedure(C: IHttpContext)
+      var
+        R: IResult;
+      begin
+        HandlePatch(C, R);
+        R.Execute(C);
+      end);
     
   if amDelete in FOptions.AllowedMethods then
   begin
@@ -1119,6 +1133,115 @@ begin
     on E: Exception do
     begin
       Log.Error(E, 'DataApi: Error updating {0}', [FEntityClass.ClassName]);
+      Result := Results.StatusCode(500, E.Message);
+    end;
+  end;
+end;
+
+procedure TDataApiHandler.HandlePatch(const Context: IHttpContext; var Result: IResult);
+var
+  DbCtx: TDbContext;
+  IdStr: string;
+  PKValue: Variant;
+  Existing: TObject;
+  Binder: IModelBinder;
+  Stream: TStream;
+  JsonString: string;
+  Auth: IResult;
+  Node: IDextJsonNode;
+  EntityMap: TEntityMap;
+  KeyIndex: Integer;
+  KeyName: string;
+  PropMap: TPropertyMap;
+  KeyBefore: TArray<TValue>;
+  KeyChanged: Boolean;
+begin
+  Log.Debug('DataApi: Patching {0}', [FEntityClass.ClassName]);
+  try
+    Auth := CheckAuthorization(Context, True);
+    if Auth <> nil then begin Result := Auth; Exit; end;
+
+    if not Context.Request.RouteParams.TryGetValue('id', IdStr) then
+    begin
+      Result := Results.BadRequest('Missing id');
+      Exit;
+    end;
+
+    DbCtx := GetDbContext(Context);
+
+    Stream := Context.Request.Body;
+    if (Stream = nil) or (Stream.Size = 0) then
+    begin
+      Result := Results.BadRequest('Request body is empty');
+      Exit;
+    end;
+
+    JsonString := ReadRequestBodyUtf8(Stream);
+    Node := TDextJson.Provider.Parse(JsonString);
+    if (Node = nil) or (Node.GetNodeType <> jntObject) then
+    begin
+      Result := Results.BadRequest('PATCH body must be a JSON object');
+      Exit;
+    end;
+
+    Binder := TDextServices.GetService<IModelBinder>(Context.Services);
+    EntityMap := DbCtx.GetMapping(FEntityClass.ClassInfo) as TEntityMap;
+    PKValue := TEntityIdResolver.Resolve(EntityMap, IdStr, Binder);
+    Existing := DbCtx.DataSet(FEntityClass.ClassInfo).FindObject(PKValue);
+    if Existing = nil then
+    begin
+      Result := Results.NotFound;
+      Exit;
+    end;
+
+    SetLength(KeyBefore, 0);
+    if (EntityMap <> nil) and (EntityMap.Keys <> nil) then
+    begin
+      SetLength(KeyBefore, EntityMap.Keys.Count);
+      for KeyIndex := 0 to EntityMap.Keys.Count - 1 do
+      begin
+        KeyName := EntityMap.Keys[KeyIndex];
+        if EntityMap.Properties.TryGetValue(KeyName, PropMap) and (PropMap <> nil) and
+           (PropMap.Prop <> nil) then
+          KeyBefore[KeyIndex] := PropMap.Prop.GetValue(Existing)
+        else
+          KeyBefore[KeyIndex] := TValue.Empty;
+      end;
+    end;
+
+    FSerializer.DeserializeObject(Node as IDextJsonObject, FEntityClass.ClassInfo, Existing);
+
+    KeyChanged := False;
+    if (EntityMap <> nil) and (EntityMap.Keys <> nil) then
+    begin
+      for KeyIndex := 0 to EntityMap.Keys.Count - 1 do
+      begin
+        KeyName := EntityMap.Keys[KeyIndex];
+        if EntityMap.Properties.TryGetValue(KeyName, PropMap) and (PropMap <> nil) and
+           (PropMap.Prop <> nil) and (not KeyBefore[KeyIndex].IsEmpty) then
+        begin
+          if PropMap.Prop.GetValue(Existing).ToString <> KeyBefore[KeyIndex].ToString then
+          begin
+            KeyChanged := True;
+            PropMap.Prop.SetValue(Existing, KeyBefore[KeyIndex]);
+          end;
+        end;
+      end;
+    end;
+    if KeyChanged then
+    begin
+      Result := Results.BadRequest('URL id does not match body id');
+      Exit;
+    end;
+
+    DbCtx.DataSet(FEntityClass.ClassInfo).Update(Existing);
+    DbCtx.SaveChanges;
+
+    Result := Results.Json(ValueToJson(TValue.From<TObject>(Existing)));
+  except
+    on E: Exception do
+    begin
+      Log.Error(E, 'DataApi: Error patching {0}', [FEntityClass.ClassName]);
       Result := Results.StatusCode(500, E.Message);
     end;
   end;

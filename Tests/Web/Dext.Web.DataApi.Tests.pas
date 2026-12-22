@@ -85,6 +85,8 @@ type
     procedure Should_Respect_Custom_Path_In_Attribute;
     [Test('Should strip "T" prefix from class name by default')]
     procedure Should_Strip_T_Prefix_From_Class_Name;
+    [Test('Should register PATCH for the entity id route')]
+    procedure Should_Register_Patch_For_Entity_Id;
   end;
 
 implementation
@@ -236,6 +238,28 @@ begin
       Break;
     end;
     
+  Should(Found).BeTrue;
+end;
+
+procedure TDataApiConventionTests.Should_Register_Patch_For_Entity_Id;
+var
+  App: IApplicationBuilder;
+  Routes: TArray<TEndpointMetadata>;
+  Found: Boolean;
+  Route: TEndpointMetadata;
+begin
+  App := TApplicationBuilder.Create(nil);
+  TDataApi.MapAll(App);
+
+  Routes := App.GetRoutes;
+  Found := False;
+  for Route in Routes do
+    if SameText(Route.Method, 'PATCH') and Route.Path.Equals('/api/conventiontest/{id}') then
+    begin
+      Found := True;
+      Break;
+    end;
+
   Should(Found).BeTrue;
 end;
 

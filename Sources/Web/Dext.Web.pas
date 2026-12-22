@@ -658,6 +658,7 @@ const
   amGetList = Dext.Web.DataApi.amGetList;
   amPost = Dext.Web.DataApi.amPost;
   amPut = Dext.Web.DataApi.amPut;
+  amPatch = Dext.Web.DataApi.amPatch;
   amDelete = Dext.Web.DataApi.amDelete;
   {$ENDIF}
   // Dext.Web.ModelBinding

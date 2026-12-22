@@ -1,6 +1,6 @@
 ---
 name: dext-database-as-api
-description: Expose full REST CRUD endpoints automatically from Dext ORM entities with zero boilerplate using MapDataApi. Use when you need instant GET/POST/PUT/DELETE for an entity without writing controllers or services.
+description: Expose full REST CRUD endpoints automatically from Dext ORM entities with zero boilerplate using MapDataApi. Use when you need instant GET/POST/PUT/PATCH/DELETE for an entity without writing controllers or services.
 ---
 
 # Dext Database as API (Zero-Code CRUD)
@@ -32,7 +32,7 @@ type
     property Stock: Integer;
   end;
 
-// In Startup Configure — maps all 5 CRUD endpoints
+// In Startup Configure — maps GET, POST, PUT, PATCH, and DELETE
 App.Builder.MapDataApi<TProduct>('/api/products', 
   DataApiOptions
     .DbContext<TAppDbContext>
@@ -49,7 +49,10 @@ App.Builder.MapDataApi<TProduct>('/api/products',
 | `GET` | `/api/products/{id}` | Find by ID |
 | `POST` | `/api/products` | Create new record |
 | `PUT` | `/api/products/{id}` | Update existing record |
+| `PATCH` | `/api/products/{id}` | Update only the fields present in the JSON body |
 | `DELETE` | `/api/products/{id}` | Delete record |
+
+PATCH loads the row from the URL id and applies the JSON properties that are present. An omitted property keeps its stored value. A body id that differs from the URL returns 400.
 
 ## Query Parameters (Auto-Supported)
 
@@ -113,7 +116,7 @@ begin
 end);
 ```
 
-Available operations (`TApiMethod`): `amGet`, `amGetList`, `amPost`, `amPut`, `amDelete`.
+Available operations (`TApiMethod`): `amGet`, `amGetList`, `amPost`, `amPut`, `amPatch`, `amDelete`. `Allow` without `amPatch` leaves PATCH unmapped.
 
 ## Multiple Entities
 

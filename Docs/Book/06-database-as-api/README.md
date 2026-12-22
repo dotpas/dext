@@ -56,7 +56,10 @@ The Data API follows modern conventions to minimize configuration:
 | GET | `/api/products/{id}` | Get by ID |
 | POST | `/api/products` | Create new |
 | PUT | `/api/products/{id}` | Update |
+| PATCH | `/api/products/{id}` | Update only the fields present in the JSON body |
 | DELETE | `/api/products/{id}` | Delete |
+
+PATCH loads the row named by the URL and writes the properties that the JSON object contains. A property omitted from the body keeps the value already stored. PUT still expects the full record. If the body includes the id and it differs from the URL, PATCH returns 400 and leaves the row unchanged.
 
 ## Features
 

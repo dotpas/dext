@@ -15,6 +15,7 @@ Status | Task | Spec | Description
 ✅ | **Dynamic Port Binding** | [S08](Specs/S08-Dynamic-Ports.md) | Support for Port 0 (OS chooses free port) for Demos and CI.
 ✅ | **DataAPI Conventions** | [S04](Specs/S04-DataApi-Conventions.md) | Auto-discovery, 'T' prefix stripping, and Smart Attributes.
 ✅ | **DataAPI Observability** | - | CRUD diagnostic logs and mapping tracking.
+✅ | **DataAPI PATCH** | [S04](Specs/S04-DataApi-Conventions.md) | PATCH `/{id}` updates only the JSON fields present in the body.
 🟡 | **Examples Roadmap** | [Ref](roadmap/EXAMPLES_ROADMAP.md) | Create high-fidelity examples for existing features.
 🟡 | **Agent Guidelines** | [AI](CONTRIBUTING_AI.md) | Finalize `CONTRIBUTING_AI.md` and related Workflows.
 
@@ -138,6 +139,7 @@ Status | Tarefa | Spec | Descrição
 ✅ | **Portas Dinâmicas** | [S08](Specs/S08-Dynamic-Ports.md) | Suporte a Porta 0 (SO escolhe porta livre) para Demos e CI.
 ✅ | **Convenções DataAPI** | [S04](Specs/S04-DataApi-Conventions.md) | Auto-discovery, remover prefixo 'T' e Smart Attributes.
 ✅ | **Observabilidade DataAPI** | - | Logs de diagnóstico CRUD e rastreamento de mapeamento.
+✅ | **PATCH no DataAPI** | [S04](Specs/S04-DataApi-Conventions.md) | PATCH `/{id}` atualiza só os campos JSON presentes no corpo.
 🟡 | **Roadmap de Exemplos** | [Ref](roadmap/EXAMPLES_ROADMAP.md) | Criar exemplos de alta fidelidade para features existentes.
 🟡 | **Agent Guidelines** | [AI](CONTRIBUTING_AI.md) | Finalizar o `CONTRIBUTING_AI.md` e Workflows.
 

@@ -57,6 +57,7 @@ App.MapDataApisFromEntities<TMyContext>;
 ### 3.2. Mapping Logic
 - Ensure that `MapDataApisFromEntities` respects existing manual registrations (Manual takes precedence over Automatic).
 - Support for `[DataApiIgnore]` to explicitly hide an entity from discovery.
+- Generated write routes include PUT (full record) and PATCH (only the JSON fields present in the body).
 
 ## 4. Acceptance Criteria
 - [ ] A developer can expose 10 tables as REST endpoints with a single line of code in `Program.pas`.

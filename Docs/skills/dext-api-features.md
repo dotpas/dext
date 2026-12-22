@@ -404,3 +404,12 @@ GET /api/customers?age_gt=21&_limit=20
 ```
 
 OData keys and legacy filters coexist. `$count=true` wraps `{"@odata.count":N,"value":[…]}`. `contains` / `startswith` / `endswith` map to `LIKE`. CSDL/`$metadata`/batch deferred.
+
+Entity update by id:
+
+```http
+PATCH /api/customers/7
+{"name":"Ada"}
+```
+
+PATCH writes the fields in the body and keeps the others. PUT `/api/customers/7` still replaces the record from the body.
