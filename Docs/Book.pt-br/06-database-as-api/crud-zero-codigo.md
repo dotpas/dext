@@ -21,7 +21,7 @@ type
 // Configurar no pipeline
 App.Configure(procedure(App: IApplicationBuilder)
   begin
-    // Mapeia GET, POST, PUT, DELETE para /api/products
+    // Mapeia GET, POST, PUT, PATCH, DELETE para /api/products
     TDataApiHandler<TProduct>.Map(App, '/api/products');
   end);
 ```
@@ -34,7 +34,10 @@ App.Configure(procedure(App: IApplicationBuilder)
 | GET | `/api/products/{id}` | Buscar por ID único |
 | POST | `/api/products` | Criar novo registro |
 | PUT | `/api/products/{id}` | Atualizar registro existente |
+| PATCH | `/api/products/{id}` | Atualizar só os campos presentes no JSON |
 | DELETE | `/api/products/{id}` | Excluir registro |
+
+O PATCH mantém o campo que o corpo não menciona. O PUT substitui o registro a partir do corpo.
 
 ## Recursos Avançados
 

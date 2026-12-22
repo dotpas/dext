@@ -364,13 +364,14 @@ Uma das features mais poderosas do Dext: **geração automática de APIs REST co
 - **Manual tipado** — `TDataApiHandler<TProduct>.Map(App, '/api/products')`.
 - **Manual Fluente** — `App.Builder.MapDataApi<T>(path, DataApiOptions.AllowRead.RequireAuth)`.
 
-#### 5 Endpoints CRUD Gerados
+#### 6 Endpoints CRUD Gerados
 | Método | Rota | Handler |
 |---|---|---|
 | `GET` | `/api/{entity}` | `HandleGetList` — Lista com paginação, ordenação e filtros |
 | `GET` | `/api/{entity}/{id}` | `HandleGet` — Busca por PK (simples ou composta) |
 | `POST` | `/api/{entity}` | `HandlePost` — Cria novo registro, retorna 201 |
 | `PUT` | `/api/{entity}/{id}` | `HandlePut` — Atualiza registro existente |
+| `PATCH` | `/api/{entity}/{id}` | `HandlePatch` — Atualiza só os campos JSON presentes no corpo |
 | `DELETE` | `/api/{entity}/{id}` | `HandleDelete` — Remove registro |
 
 #### Dynamic Specification Mapping (Filtros via QueryString)

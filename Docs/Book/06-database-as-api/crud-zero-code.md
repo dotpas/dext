@@ -21,7 +21,7 @@ type
 // Configure in the pipeline
 App.Configure(procedure(App: IApplicationBuilder)
   begin
-    // Maps GET, POST, PUT, DELETE to /api/products
+    // Maps GET, POST, PUT, PATCH, DELETE to /api/products
     TDataApiHandler<TProduct>.Map(App, '/api/products');
   end);
 ```
@@ -34,7 +34,10 @@ App.Configure(procedure(App: IApplicationBuilder)
 | GET | `/api/products/{id}` | Find by unique ID |
 | POST | `/api/products` | Create new record |
 | PUT | `/api/products/{id}` | Update existing record |
+| PATCH | `/api/products/{id}` | Update only the fields present in the JSON body |
 | DELETE | `/api/products/{id}` | Delete record |
+
+PATCH keeps a field that the body does not mention. PUT replaces the record from the body.
 
 ## Advanced Features
 
