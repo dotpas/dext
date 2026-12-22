@@ -45,7 +45,7 @@ Establish a top-tier security layer for Dext applications. Provide native suppor
 
 - DataAPI `RequireAuthentication` defaults to True. PUT binds the URL id to the body key. HTTP 500 does not return `E.Message`.
 - JWT header `alg` must match the configured algorithm. HS256 rejects PEM/JWK secrets. HMAC compare is constant-time. RS256, ES256, and PS256 verify PEM and JWK through OpenSSL libcrypto on Windows and Linux, and issue tokens when a PEM private key is configured.
-- IOCP and Epoll use a 30 second header wait and a 240 bytes/sec minimum body rate when the timeout fields are 0. Http.sys keeps 0 as the system default.
+- IOCP and Epoll use a 30 second header wait when `HeaderWaitTimeoutSec` is 0. `MinRequestBodyDataRate` 0 uses a 240 bytes/sec minimum body rate. Http.sys keeps 0 as the system default.
 - HTTP client does not follow redirects by default and does not ignore certificate errors. Gateway Lite copies `Authorization` upstream only with `ForwardAuthorization`.
 - Framework secrets and UUID v7 random bits use `Dext.Security.Csprng`.
 - Native servers enforce body size, strict chunked CRLF, query pair caps, and drop response headers that contain CR/LF.

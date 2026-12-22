@@ -280,7 +280,7 @@ When integrating with identity providers (Google, Azure AD, Keycloak), pin the a
 Services.AddAuthentication(procedure(Options: TAuthenticationOptions)
   begin
     Options.Algorithm := 'RS256';
-    Options.PublicKeyJson := '{"kty":"RSA", "n":"...", "e":"..."}'; // Modulus & Exponent
+    Options.PublicKey := '{"kty":"RSA", "n":"...", "e":"..."}'; // Modulus & Exponent
   end);
 ```
 

@@ -238,7 +238,7 @@ curl --cacert ca.crt https://localhost:8443/ping
 
 IOCP, HttpSys, and Epoll enforce `MaxRequestBodySize` (default 16 MiB) and answer 413 when the body is larger. Epoll waits for the full body, decodes chunked transfer, and uses the same strict `Content-Length` rules as IOCP. A chunked body with a bare LF is 400.
 
-On Http.sys, `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` default to 0, which leaves the system default. On IOCP and Epoll, 0 uses a 30 second header wait and a minimum body rate of 240 bytes per second after 5 seconds. A negative header wait or body rate disables that check. A positive `EntityBodyTimeoutSec` closes a socket request whose body is still incomplete.
+On Http.sys, `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` default to 0, which leaves the system default. On IOCP and Epoll, 0 uses a 30 second header wait. `MinRequestBodyDataRate` 0 uses 240 bytes per second after 5 seconds. A negative header wait or `MinRequestBodyDataRate` disables that check. A positive `EntityBodyTimeoutSec` closes a socket request whose body is still incomplete.
 
 `OnAcceptConnection` can refuse a peer before TLS on IOCP and Epoll. HttpSys applies the hook at dispatch and answers 403. On Epoll HTTPS, IOCP with Schannel, and HttpSys, `IDextTlsInfo` reports the negotiated TLS version, cipher, and group when the provider or the OS reports them.
 

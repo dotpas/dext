@@ -365,9 +365,9 @@ The Native Server Engine is a zero-dependency high-performance HTTP server engin
 - **Kernel-assisted Accept Balancing**: Utilizes listener-level `TCP_DEFER_ACCEPT` to postpone wake-ups until incoming payload arrives, and `TCP_FASTOPEN` (TFO) to allow SYN payloads.
 - **Zero-Copy sendfile()**: Serves static files directly from the file descriptor to the socket descriptor inside the event loop using zero-copy `sendfile` system calls.
 - **Worker-Local Context Pooling**: Features a lock-free, zero-allocation pre-allocated connection context pool (`TDextEpollContext`) to mitigate heap allocations during high request rates.
-- **Graceful Linger & Sweeps**: Implements `SO_LINGER` connection teardown. The Epoll sweep honors `HeaderWaitTimeoutSec`, the body rate, and `KeepAliveTimeoutSec`. A negative header wait keeps a silent client open.
+- **Graceful Linger & Sweeps**: Implements `SO_LINGER` connection teardown. The Epoll sweep honors `HeaderWaitTimeoutSec`, `MinRequestBodyDataRate`, and `KeepAliveTimeoutSec`. A negative header wait keeps a silent client open.
 - **Request limits**: `MaxRequestBodySize` defaults to 16 MiB; oversize bodies get 413. Epoll waits for the full body and decodes chunked transfer. Bare LF in chunked framing is 400.
-- **Timeouts**: on Http.sys, `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` default to 0 and leave the system default. On IOCP and Epoll, 0 uses a 30 second header wait and a 240 bytes/sec minimum body rate after 5 seconds. A negative value disables that socket check. A positive `EntityBodyTimeoutSec` is an absolute body deadline on the socket engines.
+- **Timeouts**: on Http.sys, `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` default to 0 and leave the system default. On IOCP and Epoll, 0 uses a 30 second header wait. `MinRequestBodyDataRate` 0 uses a 240 bytes/sec minimum body rate after 5 seconds. A negative value disables that socket check. A positive `EntityBodyTimeoutSec` is an absolute body deadline on the socket engines.
 - **TLS info**: `IDextTlsInfo` reports version, cipher, and group on Epoll HTTPS, IOCP Schannel, and HttpSys when the provider or Windows reports them.
 - **Accept hook**: `OnAcceptConnection` can refuse a peer before TLS on IOCP and Epoll. HttpSys applies it at dispatch (403).
 

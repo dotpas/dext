@@ -48,7 +48,7 @@ On Epoll HTTPS, IOCP with Schannel, and HttpSys, query `IDextTlsInfo` on the con
 
 ## Timeouts
 
-On Http.sys, `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` stay **0**, which leaves the system default. On IOCP and Epoll, **0** uses the Kestrel defaults: a **30** second header wait, and a minimum body rate of **240** bytes per second after **5** seconds of grace. A positive header wait or body rate raises that limit. A negative header wait or body rate disables that check. A positive `EntityBodyTimeoutSec` is an absolute body deadline on the socket engines. `WithSocketRequestTimeouts` sets the four socket values together. `UseSecurityHeaders` stays opt-in. Static files and `TFileResult` still send `X-Content-Type-Options: nosniff`.
+On Http.sys, `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` stay **0**, which leaves the system default. On IOCP and Epoll, **0** uses the Kestrel defaults: a **30** second header wait, and `MinRequestBodyDataRate` **0** means **240** bytes per second after **5** seconds of grace. A positive header wait or `MinRequestBodyDataRate` raises that limit. A negative header wait or `MinRequestBodyDataRate` disables that check. A positive `EntityBodyTimeoutSec` is an absolute body deadline on the socket engines. `WithSocketRequestTimeouts` sets the four socket values together. `UseSecurityHeaders` stays opt-in. Static files and `TFileResult` still send `X-Content-Type-Options: nosniff`.
 
 ## Listen address
 
