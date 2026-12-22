@@ -338,7 +338,10 @@ O Dext possui um motor nativo de segurança e identidade baseado nos padrões de
 - **Validação de Roles** — Controle de acesso baseado em roles diretamente no fluxo de execução do dispatcher de rotas.
 - **Motor de Políticas** — Registro e avaliação de políticas customizadas em runtime através do `TAuthorizationPolicyRegistry` (ex: política de idade mínima ou escopos de acesso).
 
-### 3.7.4 Provedores de Identidade Externos (OIDC)
+### 3.7.4 Provedor de identidade (`Dext.Identity.Provider`)
+- **TIdentityProvider** — Registro, confirmação de e-mail, login, segundo fator TOTP, lockout, vínculo só com e-mail confirmado, refresh CSPRNG, rotação com lock exclusivo do store, erros de login HTML-encoded e redirect URI exata.
+
+### 3.7.5 Provedores de Identidade Externos (OIDC)
 - **Métodos Plug-and-Play** — Extensões para configuração expressa de provedores externos via OIDC: `UseGoogleAuthentication`, `UseEntraIdAuthentication` (Azure AD) e `UseKeycloakAuthentication`.
 
 ### 3.8 Tempo real, cache e health
