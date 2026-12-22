@@ -149,7 +149,7 @@ Tokens are automatically validated by the `UseAuthentication` middleware:
 - ✅ HS256 rejects a PEM or JWK used as the HMAC secret
 - ✅ HMAC signatures are compared in constant time
 
-RS256 verifies a PEM public key with OpenSSL `libcrypto` on Windows and Linux. JWK RS256 verification stays on Windows CNG. See [Security hardening](security-hardening.md).
+RS256, ES256, and PS256 verify a PEM or JWK public key with OpenSSL `libcrypto` on Windows and Linux. Set `PrivateKey` to a PEM private key to issue those tokens. The header `alg` stays pinned to the configured algorithm. See [Security hardening](security-hardening.md).
 
 ---
 

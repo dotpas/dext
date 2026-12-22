@@ -449,6 +449,11 @@ begin
             Exit(hcrBadRequest);
       Exit(hcrIncomplete);
     end;
+    // A later CRLF must not hide a bare LF or CR inside the chunk-size line
+    // or its extension.
+    for I := Pos to LineEnd - 1 do
+      if (ABuffer[I] = 10) or (ABuffer[I] = 13) then
+        Exit(hcrBadRequest);
 
     // Parse hex chunk-size (ignore chunk-ext after ';')
     ChunkSize := 0;
@@ -496,6 +501,9 @@ begin
                 Exit(hcrBadRequest);
           Exit(hcrIncomplete);
         end;
+        for I := Pos to LineEnd - 1 do
+          if (ABuffer[I] = 10) or (ABuffer[I] = 13) then
+            Exit(hcrBadRequest);
         if LineEnd = Pos then
         begin
           AFramingEnd := Pos + 2;

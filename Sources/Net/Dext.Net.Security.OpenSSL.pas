@@ -139,6 +139,8 @@ const
   SSL_CTRL_OPTIONS = 32;
   SSL_CTRL_SET_MIN_PROTO_VERSION = 123;
   SSL_CTRL_SET_MAX_PROTO_VERSION = 124;
+  // OpenSSL 3 declares SSL_get_negotiated_group as a macro over SSL_ctrl.
+  SSL_CTRL_GET_NEGOTIATED_GROUP = 134;
   SSL_OP_NO_SSLv2 = $01000000;
   SSL_OP_NO_SSLv3 = $02000000;
   SSL_OP_NO_COMPRESSION = $00020000;
@@ -186,7 +188,6 @@ function SSL_select_next_proto(out out_: PByte; out outlen: Byte;
 function SSL_get_version(ssl: PSSL): PAnsiChar; cdecl; external LIBSSL_DLL name 'SSL_get_version';
 function SSL_get_current_cipher(ssl: PSSL): Pointer; cdecl; external LIBSSL_DLL name 'SSL_get_current_cipher';
 function SSL_CIPHER_get_name(cipher: Pointer): PAnsiChar; cdecl; external LIBSSL_DLL name 'SSL_CIPHER_get_name';
-function SSL_get_negotiated_group(ssl: PSSL): Integer; cdecl; external LIBSSL_DLL name 'SSL_get_negotiated_group';
 function SSL_group_to_name(ssl: PSSL; id: Integer): PAnsiChar; cdecl; external LIBSSL_DLL name 'SSL_group_to_name';
 
 function BIO_s_mem: PBIO_METHOD; cdecl; external LIBCRYPTO_DLL name 'BIO_s_mem';
@@ -635,7 +636,7 @@ begin
   Result := '';
   if (FSSL = nil) or (not FHandshakeCompleted) then
     Exit;
-  GroupId := SSL_get_negotiated_group(FSSL);
+  GroupId := Integer(SSL_ctrl(FSSL, SSL_CTRL_GET_NEGOTIATED_GROUP, 0, nil));
   if GroupId = 0 then
     Exit;
   Name := SSL_group_to_name(FSSL, GroupId);

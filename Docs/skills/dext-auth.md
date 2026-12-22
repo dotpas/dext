@@ -271,21 +271,21 @@ Then require it on controllers with a dedicated attribute (Delphi has no named a
 * Controllers: `[AuthorizePolicy('Over18')]`
 * Evaluate in code: `TAuthorizationPolicyRegistry.Evaluate('Over18', Ctx.User)`
 
-### Asymmetric Cryptography (RS256)
+### Asymmetric Cryptography (RS256, ES256, PS256)
 The token header `alg` must match `Options.Algorithm`. HS256 rejects a PEM or JWK used as `SecretKey`. HMAC comparison is constant-time.
 
-When integrating with identity providers (Google, Azure AD, Keycloak), use RS256 signature validation. Prefer a PEM public key (`PublicKey`) so verification works through OpenSSL `libcrypto` on Windows and Linux. JWK (`PublicKeyJson`) verification remains Windows CNG:
+When integrating with identity providers (Google, Azure AD, Keycloak), pin the algorithm the provider uses. RS256, ES256, and PS256 verify a PEM or JWK public key through OpenSSL `libcrypto` on Windows and Linux. Issue a token with the same algorithm only when `PrivateKey` holds the PEM private key.
 
 ```pascal
 Services.AddAuthentication(procedure(Options: TAuthenticationOptions)
   begin
     Options.Algorithm := 'RS256';
-    Options.PublicKeyJson := '{"kty":"RSA", "n":"...", "e":"..."}'; // Modulus & Exponent
+    Options.PublicKey := '{"kty":"RSA", "n":"...", "e":"..."}'; // Modulus & Exponent
   end);
 ```
 
 ### Identity provider (`Dext.Identity.Provider`)
-Use `TIdentityProvider` when the application itself issues the login. Password alone cannot skip TOTP: `Login` returns `NeedsTwoFactor` and a pending ticket. Wrong passwords and wrong codes count toward lockout. `LinkExternal` requires `ConfirmEmail`. `RotateRefresh` consumes the presented token; share `StoreDirectory` across instances. `RedirectUriAllowed` is an exact match. Render login errors with `LoginPageHtml`, which HTML-encodes the text.
+Use `TIdentityProvider` when the application itself issues the login. Password alone cannot skip TOTP: `Login` returns `NeedsTwoFactor` and a pending ticket. A correct password does not clear the failure counter until TOTP succeeds. A used TOTP code is rejected on the next login. Wrong passwords and wrong codes count toward lockout. Reject emails that contain `|` or JSON-breaking characters. `LinkExternal` requires `ConfirmEmail`. `RotateRefresh` consumes the presented token; share `StoreDirectory` across instances and pass the same client id that received the token. A busy store lock waits and does not raise. POSIX store files are mode 0600. `RedirectUriAllowed` is an exact match. Render login errors with `LoginPageHtml`, which HTML-encodes the text.
 
 `TIdentityOAuthServer` maps `GET /.well-known/openid-configuration`, `GET /authorize`, `POST /token`, and `GET`/`POST /idp/login`. Require `response_type=code` and PKCE `S256`. Reject a redirect URI that is not an exact registered match, and do not redirect in that case. Exchange the code only with the matching `code_verifier`. Refresh uses `RotateRefresh`. The login page posts to `/idp/login`; keep the authorize fields on that post.
 

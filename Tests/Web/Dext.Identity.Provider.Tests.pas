@@ -54,12 +54,26 @@ type
     procedure LoginHtml_EncodesError;
     [Test]
     procedure Secrets_FromTwoLogins_Differ;
+    [Test]
+    procedure TwoFactor_CorrectPassword_DoesNotResetFailures;
+    [Test]
+    procedure TwoFactor_ReusedCode_IsRejected;
+    [Test]
+    procedure Register_RejectsPipeAndJsonEmail;
+    [Test]
+    procedure Refresh_BoundToClient_RejectsOtherClient;
+    [Test]
+    procedure Refresh_TwoThreads_OnlyOneWins;
+    [Test]
+    procedure Refresh_BusyLock_WaitsWithoutRaising;
   end;
 
 implementation
 
 uses
   System.SysUtils,
+  System.Classes,
+  System.SyncObjs,
   System.IOUtils,
   Dext.Assertions,
   Dext.Identity.Provider;
@@ -228,6 +242,186 @@ begin
     Should(Second.RefreshToken).NotBe(First.RefreshToken);
   finally
     Idp.Free;
+  end;
+end;
+
+procedure TIdentityProviderTests.TwoFactor_CorrectPassword_DoesNotResetFailures;
+var
+  Idp: TIdentityProvider;
+  Login: TIdentityLoginResult;
+  Attempt: TIdentityLoginResult;
+  i: Integer;
+begin
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!');
+  try
+    Idp.RegisterUser('keep@example.com', 'password-1');
+    Idp.EnableTwoFactor('keep@example.com');
+    Login := Idp.Login('keep@example.com', 'password-1');
+    Attempt := Idp.CompleteTwoFactor(Login.PendingTicket, '000000');
+    Should(Attempt.Locked).BeFalse;
+    Login := Idp.Login('keep@example.com', 'password-1');
+    Should(Login.NeedsTwoFactor).BeTrue;
+    for i := 1 to 4 do
+      Attempt := Idp.CompleteTwoFactor(Login.PendingTicket, '000000');
+    Should(Attempt.Locked).BeTrue;
+  finally
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityProviderTests.TwoFactor_ReusedCode_IsRejected;
+var
+  Idp: TIdentityProvider;
+  Secret: string;
+  Code: string;
+  Login: TIdentityLoginResult;
+  Done: TIdentityLoginResult;
+begin
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!');
+  try
+    Idp.RegisterUser('once@example.com', 'password-1');
+    Secret := Idp.EnableTwoFactor('once@example.com');
+    Code := Idp.TotpCode(Secret);
+    Login := Idp.Login('once@example.com', 'password-1');
+    Done := Idp.CompleteTwoFactor(Login.PendingTicket, Code);
+    Should(Done.Ok).BeTrue;
+    Login := Idp.Login('once@example.com', 'password-1');
+    Done := Idp.CompleteTwoFactor(Login.PendingTicket, Code);
+    Should(Done.Ok).BeFalse;
+    Should(Done.AccessToken).Be('');
+  finally
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityProviderTests.Register_RejectsPipeAndJsonEmail;
+var
+  Idp: TIdentityProvider;
+begin
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!');
+  try
+    Should(Idp.RegisterUser('bad|pipe@example.com', 'password-1')).BeFalse;
+    Should(Idp.RegisterUser('bad"quote@example.com', 'password-1')).BeFalse;
+    Should(Idp.RegisterUser('ok@example.com', 'password-1')).BeTrue;
+  finally
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityProviderTests.Refresh_BoundToClient_RejectsOtherClient;
+var
+  Idp: TIdentityProvider;
+  Login: TIdentityLoginResult;
+  Wrong: TIdentityLoginResult;
+  Rotated: TIdentityLoginResult;
+begin
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!');
+  try
+    Idp.RegisterUser('bind@example.com', 'password-1');
+    Login := Idp.Login('bind@example.com', 'password-1', 'web');
+    Should(Login.Ok).BeTrue;
+    Wrong := Idp.RotateRefresh(Login.RefreshToken, 'other');
+    Should(Wrong.Ok).BeFalse;
+    Rotated := Idp.RotateRefresh(Login.RefreshToken, 'web');
+    Should(Rotated.Ok).BeTrue;
+    Wrong := Idp.RotateRefresh(Rotated.RefreshToken, 'other');
+    Should(Wrong.Ok).BeFalse;
+  finally
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityProviderTests.Refresh_TwoThreads_OnlyOneWins;
+var
+  Dir: string;
+  First: TIdentityProvider;
+  Second: TIdentityProvider;
+  Login: TIdentityLoginResult;
+  Token: string;
+  Wins: Integer;
+  T1: TThread;
+  T2: TThread;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-thr-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  First := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Second := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Wins := 0;
+  try
+    First.RegisterUser('threads@example.com', 'password-1');
+    Login := First.Login('threads@example.com', 'password-1');
+    Token := Login.RefreshToken;
+    T1 := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        if First.RotateRefresh(Token).Ok then
+          TInterlocked.Increment(Wins);
+      end);
+    T2 := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        if Second.RotateRefresh(Token).Ok then
+          TInterlocked.Increment(Wins);
+      end);
+    T1.FreeOnTerminate := False;
+    T2.FreeOnTerminate := False;
+    T1.Start;
+    T2.Start;
+    T1.WaitFor;
+    T2.WaitFor;
+    T1.Free;
+    T2.Free;
+    Should(Wins).Be(1);
+  finally
+    First.Free;
+    Second.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.Refresh_BusyLock_WaitsWithoutRaising;
+var
+  Dir: string;
+  Idp: TIdentityProvider;
+  Login: TIdentityLoginResult;
+  Holder: TFileStream;
+  LockPath: string;
+  Rotated: TIdentityLoginResult;
+  Raised: Boolean;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-lock-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Holder := nil;
+  Raised := False;
+  try
+    Idp.RegisterUser('busy@example.com', 'password-1');
+    Login := Idp.Login('busy@example.com', 'password-1');
+    LockPath := TPath.Combine(Dir, 'idp.lock');
+    if not TFile.Exists(LockPath) then
+      TFile.WriteAllText(LockPath, 'lock');
+    Holder := TFileStream.Create(LockPath, fmOpenReadWrite or fmShareExclusive);
+    TThread.CreateAnonymousThread(
+      procedure
+      begin
+        TThread.Sleep(200);
+        Holder.Free;
+        Holder := nil;
+      end).Start;
+    try
+      Rotated := Idp.RotateRefresh(Login.RefreshToken);
+    except
+      Raised := True;
+      Rotated.Ok := False;
+    end;
+    Should(Raised).BeFalse;
+    Should(Rotated.Ok).BeTrue;
+  finally
+    Holder.Free;
+    Idp.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
   end;
 end;
 

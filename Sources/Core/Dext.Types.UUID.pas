@@ -144,7 +144,7 @@ var
   RandomBits: TBytes;
 begin
   // 1. Get Unix timestamp in milliseconds (UTC)
-  UnixTimeMs := DateTimeToUnix(TTimeZone.Local.ToUniversalTime(Now), False) * 1000 + MillisecondOf(Now);
+  UnixTimeMs := DateTimeToUnix(Now, False) * 1000 + MillisecondOf(Now);
 
   // 2. Generate random bytes for the rest from the OS CSPRNG
   SetLength(RandomBits, 10);

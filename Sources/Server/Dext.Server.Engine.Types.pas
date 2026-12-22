@@ -103,15 +103,28 @@ type
     /// </summary>
     MaxBandwidth: Integer;
     /// <summary>
-    ///   Http.sys EntityBody timeout in seconds. 0 leaves the system default
-    ///   so existing applications keep the previous wait behavior.
+    ///   Entity body timeout in seconds. On Http.sys, 0 leaves the system
+    ///   default. On IOCP and Epoll, 0 means no absolute body deadline and a
+    ///   positive value closes a request whose body is still incomplete.
     /// </summary>
     EntityBodyTimeoutSec: Integer;
     /// <summary>
-    ///   Http.sys HeaderWait timeout in seconds. 0 leaves the system default
-    ///   so existing applications keep the previous wait behavior.
+    ///   Header wait in seconds. On Http.sys, 0 leaves the system default.
+    ///   On IOCP and Epoll, 0 uses the Kestrel default of 30 seconds, a
+    ///   positive value is the wait, and a negative value disables the wait.
     /// </summary>
     HeaderWaitTimeoutSec: Integer;
+    /// <summary>
+    ///   IOCP and Epoll minimum request-body rate in bytes per second.
+    ///   0 uses the Kestrel default of 240. A positive value is the rate.
+    ///   A negative value disables the rate check. Http.sys ignores this field.
+    /// </summary>
+    MinRequestBodyDataRate: Integer;
+    /// <summary>
+    ///   Seconds of grace before the IOCP and Epoll body rate is measured.
+    ///   0 uses the Kestrel default of 5 seconds.
+    /// </summary>
+    MinRequestBodyDataRateGraceSec: Integer;
     /// <summary>
     ///   Http.sys RequestQueue timeout in seconds. 0 leaves the system default.
     /// </summary>
@@ -213,6 +226,12 @@ type
       AHeaderWaitSec: Integer = 0; ARequestQueueSec: Integer = 0;
       ADrainEntityBodySec: Integer = 0;
       AMinSendRate: Integer = 0): TServerEngineOptions;
+    /// <summary>
+    ///   Configures IOCP and Epoll request timeouts. 0 selects the Kestrel
+    ///   default. A negative header wait or body rate disables that check.
+    /// </summary>
+    function WithSocketRequestTimeouts(AHeaderWaitSec, AEntityBodySec,
+      AMinBodyDataRate, AGraceSec: Integer): TServerEngineOptions;
     /// <summary>Configures native request header and body size limits.</summary>
     function WithRequestSizeLimits(AHeaderBytes: Integer;
       ABodyBytes: Int64): TServerEngineOptions;
@@ -267,6 +286,8 @@ begin
   Result.MaxBandwidth := 0;
   Result.EntityBodyTimeoutSec := 0;
   Result.HeaderWaitTimeoutSec := 0;
+  Result.MinRequestBodyDataRate := 0;
+  Result.MinRequestBodyDataRateGraceSec := 0;
   Result.RequestQueueTimeoutSec := 0;
   Result.DrainEntityBodyTimeoutSec := 0;
   Result.MinSendRate := 0;
@@ -413,6 +434,17 @@ begin
   Self.RequestQueueTimeoutSec := ARequestQueueSec;
   Self.DrainEntityBodyTimeoutSec := ADrainEntityBodySec;
   Self.MinSendRate := AMinSendRate;
+  Result := Self;
+end;
+
+function TServerEngineOptionsHelper.WithSocketRequestTimeouts(
+  AHeaderWaitSec, AEntityBodySec, AMinBodyDataRate,
+  AGraceSec: Integer): TServerEngineOptions;
+begin
+  Self.HeaderWaitTimeoutSec := AHeaderWaitSec;
+  Self.EntityBodyTimeoutSec := AEntityBodySec;
+  Self.MinRequestBodyDataRate := AMinBodyDataRate;
+  Self.MinRequestBodyDataRateGraceSec := AGraceSec;
   Result := Self;
 end;
 

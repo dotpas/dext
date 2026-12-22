@@ -20,6 +20,7 @@ begin
       .RegisterFixtures([
         TDextIocpParserTests,
         TDextIocpEngineTests,
+        TDextIocpTimeoutTests,
         TDextHttpSimdTests
       ]));
   except

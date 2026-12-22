@@ -138,6 +138,24 @@ type
     procedure ManyPipelinedRequests_LargerThanTheFirstBuffer;
   end;
 
+  [TestFixture('Dext.Server IOCP request timeouts')]
+  TDextIocpTimeoutTests = class
+  private
+    FEngine: IDextServerEngine;
+    function Connect: TSocket;
+    procedure SendText(ASocket: TSocket; const AText: string);
+    function PeerClosed(ASocket: TSocket): Boolean;
+  public
+    [BeforeAll]
+    procedure StartEngine;
+    [AfterAll]
+    procedure StopEngine;
+    [Test]
+    procedure SlowHeaders_CloseTheConnection;
+    [Test]
+    procedure SlowBody_CloseTheConnection;
+  end;
+
 implementation
 
 const
@@ -762,6 +780,101 @@ begin
     for I := 1 to COUNT do
       Should(ReadResponse(S)).StartWith('HTTP/1.1 200').&And.EndWith(
         'X-Probe=' + IntToStr(I));
+  finally
+    closesocket(S);
+  end;
+end;
+
+{ TDextIocpTimeoutTests }
+
+procedure TDextIocpTimeoutTests.StartEngine;
+var
+  Options: TServerEngineOptions;
+begin
+  Options := TServerEngineOptions.Default.WithSocketRequestTimeouts(1, 1, -1, 1);
+  Options.IoThreadCount := 1;
+  FEngine := TDextIocpEngine.Create(Options);
+  FEngine.SetOnRequest(
+    procedure(const AConnection: IDextServerConnection; const ARequest: IDextRawRequest;
+      const AResponse: IDextRawResponse)
+    var
+      Body: TBytes;
+    begin
+      Body := TEncoding.ASCII.GetBytes('ok');
+      AResponse.SetStatus(200);
+      AResponse.Write(Body, 0, Length(Body));
+    end);
+  FEngine.Bind('127.0.0.1', 28792);
+  FEngine.Start;
+end;
+
+procedure TDextIocpTimeoutTests.StopEngine;
+begin
+  if FEngine <> nil then
+    FEngine.Stop;
+  FEngine := nil;
+end;
+
+function TDextIocpTimeoutTests.Connect: TSocket;
+var
+  Addr: TSockAddrIn;
+  Timeout: DWORD;
+begin
+  Result := socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+  Timeout := 4000;
+  setsockopt(Result, SOL_SOCKET, SO_RCVTIMEO, PAnsiChar(@Timeout), SizeOf(Timeout));
+  FillChar(Addr, SizeOf(Addr), 0);
+  Addr.sin_family := AF_INET;
+  Addr.sin_port := htons(28792);
+  Addr.sin_addr.S_addr := inet_addr('127.0.0.1');
+  if Winapi.WinSock2.connect(Result, PSockAddr(@Addr)^, SizeOf(Addr)) <> 0 then
+    raise Exception.Create('connect failed: ' + IntToStr(WSAGetLastError));
+end;
+
+procedure TDextIocpTimeoutTests.SendText(ASocket: TSocket; const AText: string);
+var
+  Bytes: TBytes;
+begin
+  Bytes := TEncoding.ASCII.GetBytes(AText);
+  if send(ASocket, Bytes[0], Length(Bytes), 0) <> Length(Bytes) then
+    raise Exception.Create('send failed');
+end;
+
+function TDextIocpTimeoutTests.PeerClosed(ASocket: TSocket): Boolean;
+var
+  Ch: AnsiChar;
+  R: Integer;
+begin
+  // 0 is an orderly close. 10054 is a reset after the server closes a
+  // connection that still has unread request bytes.
+  R := recv(ASocket, Ch, 1, 0);
+  Result := (R = 0) or ((R < 0) and (WSAGetLastError = WSAECONNRESET));
+end;
+
+procedure TDextIocpTimeoutTests.SlowHeaders_CloseTheConnection;
+var
+  S: TSocket;
+begin
+  S := Connect;
+  try
+    SendText(S, 'GET / HTTP/1.1' + CRLF + 'Host: x' + CRLF);
+    Sleep(2500);
+    Should(PeerClosed(S)).BeTrue;
+  finally
+    closesocket(S);
+  end;
+end;
+
+procedure TDextIocpTimeoutTests.SlowBody_CloseTheConnection;
+var
+  S: TSocket;
+begin
+  S := Connect;
+  try
+    SendText(S, 'POST / HTTP/1.1' + CRLF + 'Host: x' + CRLF +
+      'Content-Length: 20' + CRLF + CRLF + 'a');
+    Sleep(2500);
+    Should(PeerClosed(S)).BeTrue;
   finally
     closesocket(S);
   end;

@@ -80,13 +80,15 @@ type
     procedure SaveUser(const AEmail, ARecord: string);
     function Field(const ARecord, AName: string): string;
     function SetField(const ARecord, AName, AValue: string): string;
-    function IssueTokens(const AEmail: string): TIdentityLoginResult;
+    function IssueTokens(const AEmail, AClientId: string): TIdentityLoginResult;
     function CurrentTotp(const ASecret: string; AUnixStep: Int64): string;
-    function TotpMatches(const ASecret, ACode: string): Boolean;
+    function TotpMatches(const ASecret, ACode: string; out AStep: Int64): Boolean;
     function AcquireStoreLock: TObject;
     procedure ReleaseStoreLock(ALock: TObject);
     procedure RegisterFailure(var ARecord: string);
     function IsLocked(const ARecord: string): Boolean;
+    function EmailAllowed(const AEmail: string): Boolean;
+    procedure WriteStoreText(const APath, AText: string);
   public
     /// <summary>
     ///   Creates a provider. AStoreDirectory empty keeps state in memory.
@@ -111,7 +113,7 @@ type
     ///   Checks email and password. When two-factor is enabled, Ok stays False
     ///   and PendingTicket must be completed with CompleteTwoFactor.
     /// </summary>
-    function Login(const AEmail, APassword: string): TIdentityLoginResult;
+    function Login(const AEmail, APassword: string; const AClientId: string = ''): TIdentityLoginResult;
     /// <summary>Completes login with a TOTP code. Wrong codes count toward lockout.</summary>
     function CompleteTwoFactor(const APendingTicket, ACode: string): TIdentityLoginResult;
 
@@ -133,7 +135,7 @@ type
     ///   use of the same token fails, including across instances that share
     ///   StoreDirectory.
     /// </summary>
-    function RotateRefresh(const ARefreshToken: string): TIdentityLoginResult;
+    function RotateRefresh(const ARefreshToken: string; const AClientId: string = ''): TIdentityLoginResult;
 
     /// <summary>HTML login page. AError is HTML-encoded before it is written.</summary>
     function LoginPageHtml(const AError: string): string;
@@ -144,12 +146,38 @@ implementation
 uses
   System.Classes,
   System.DateUtils,
+  System.Generics.Collections,
   System.Hash,
   System.IOUtils,
   System.SyncObjs,
+{$IFDEF POSIX}
+  Posix.SysStat,
+  Posix.SysTypes,
+{$ENDIF}
   Dext.Auth.JWT,
   Dext.Http.Safety,
   Dext.Security.Csprng;
+
+var
+  StoreGates: TDictionary<string, TCriticalSection>;
+  StoreGatesGuard: TCriticalSection;
+
+function GateForStore(const ADirectory: string): TCriticalSection;
+var
+  Key: string;
+begin
+  Key := LowerCase(ExcludeTrailingPathDelimiter(ADirectory));
+  StoreGatesGuard.Enter;
+  try
+    if not StoreGates.TryGetValue(Key, Result) then
+    begin
+      Result := TCriticalSection.Create;
+      StoreGates.Add(Key, Result);
+    end;
+  finally
+    StoreGatesGuard.Leave;
+  end;
+end;
 
 type
   TStoreLock = class
@@ -373,25 +401,84 @@ end;
 procedure TIdentityProvider.SaveUser(const AEmail, ARecord: string);
 begin
   if FStoreDirectory <> '' then
-    TFile.WriteAllText(UserPath(AEmail), ARecord, TEncoding.UTF8)
+    WriteStoreText(UserPath(AEmail), ARecord)
   else
     FUsers.AddOrSetValue(LowerCase(AEmail), ARecord);
+end;
+
+function TIdentityProvider.EmailAllowed(const AEmail: string): Boolean;
+var
+  i: Integer;
+  Ch: Char;
+begin
+  Result := False;
+  if AEmail = '' then
+    Exit;
+  for i := 1 to Length(AEmail) do
+  begin
+    Ch := AEmail[i];
+    if (Ch < #32) or (Ch = '|') or (Ch = '"') or (Ch = '\') or
+      (Ch = '{') or (Ch = '}') or (Ch = '[') or (Ch = ']') then
+      Exit;
+  end;
+  Result := True;
+end;
+
+procedure TIdentityProvider.WriteStoreText(const APath, AText: string);
+{$IFDEF POSIX}
+var
+  Utf8: UTF8String;
+{$ENDIF}
+begin
+  TFile.WriteAllText(APath, AText, TEncoding.UTF8);
+{$IFDEF POSIX}
+  Utf8 := UTF8String(APath);
+  chmod(PAnsiChar(Utf8), S_IRUSR or S_IWUSR);
+{$ENDIF}
 end;
 
 function TIdentityProvider.AcquireStoreLock: TObject;
 var
   StoreLock: TStoreLock;
   Path: string;
+  Attempt: Integer;
+  Opened: Boolean;
 begin
   StoreLock := TStoreLock.Create;
-  StoreLock.Gate := TCriticalSection(FLock);
-  StoreLock.Gate.Enter;
   if FStoreDirectory <> '' then
-  begin
-    Path := LockPath;
-    if not TFile.Exists(Path) then
-      TFile.WriteAllText(Path, 'lock', TEncoding.UTF8);
-    StoreLock.Stream := TFileStream.Create(Path, fmOpenReadWrite or fmShareExclusive);
+    StoreLock.Gate := GateForStore(FStoreDirectory)
+  else
+    StoreLock.Gate := TCriticalSection(FLock);
+  StoreLock.Gate.Enter;
+  try
+    if FStoreDirectory <> '' then
+    begin
+      Path := LockPath;
+      if not TFile.Exists(Path) then
+        WriteStoreText(Path, 'lock');
+      Opened := False;
+      for Attempt := 1 to 500 do
+      begin
+        try
+          StoreLock.Stream := TFileStream.Create(Path, fmOpenReadWrite or fmShareExclusive);
+          Opened := True;
+          Break;
+        except
+          on E: EFOpenError do
+            TThread.Sleep(10);
+        end;
+      end;
+      if not Opened then
+      begin
+        StoreLock.Gate.Leave;
+        StoreLock.Free;
+        Exit(nil);
+      end;
+    end;
+  except
+    StoreLock.Gate.Leave;
+    StoreLock.Free;
+    raise;
   end;
   Result := StoreLock;
 end;
@@ -437,7 +524,7 @@ var
   Existing: string;
 begin
   Result := False;
-  if (AEmail = '') or (APassword = '') then
+  if (AEmail = '') or (APassword = '') or not EmailAllowed(AEmail) then
     Exit;
   if LoadUser(AEmail, Existing) then
     Exit;
@@ -510,19 +597,23 @@ begin
   Result := CurrentTotp(ASecret, DateTimeToUnix(Now, False) div 30);
 end;
 
-function TIdentityProvider.TotpMatches(const ASecret, ACode: string): Boolean;
+function TIdentityProvider.TotpMatches(const ASecret, ACode: string; out AStep: Int64): Boolean;
 var
   Step: Int64;
   i: Integer;
 begin
   Result := False;
+  AStep := -1;
   Step := DateTimeToUnix(Now, False) div 30;
   for i := -1 to 1 do
     if ConstantEqual(CurrentTotp(ASecret, Step + i), ACode) then
+    begin
+      AStep := Step + i;
       Exit(True);
+    end;
 end;
 
-function TIdentityProvider.IssueTokens(const AEmail: string): TIdentityLoginResult;
+function TIdentityProvider.IssueTokens(const AEmail, AClientId: string): TIdentityLoginResult;
 var
   Handler: IJwtTokenHandler;
   Refresh: string;
@@ -543,12 +634,12 @@ begin
   Result.RefreshToken := Refresh;
   Hash := HashToken(Refresh);
   if FStoreDirectory <> '' then
-    TFile.WriteAllText(TokenPath(Hash), LowerCase(AEmail) + '|0', TEncoding.UTF8)
+    WriteStoreText(TokenPath(Hash), LowerCase(AEmail) + '|0|' + AClientId)
   else
-    FPending.AddOrSetValue('rt:' + Hash, LowerCase(AEmail) + '|0');
+    FPending.AddOrSetValue('rt:' + Hash, LowerCase(AEmail) + '|0|' + AClientId);
 end;
 
-function TIdentityProvider.Login(const AEmail, APassword: string): TIdentityLoginResult;
+function TIdentityProvider.Login(const AEmail, APassword, AClientId: string): TIdentityLoginResult;
 var
   RecordText: string;
   Salt: string;
@@ -562,6 +653,8 @@ begin
   Result.RefreshToken := '';
   Result.ErrorCode := 'invalid_credentials';
   Result.ErrorMessage := 'Invalid email or password';
+  if not EmailAllowed(AEmail) then
+    Exit;
   TCriticalSection(FLock).Enter;
   try
     if not LoadUser(AEmail, RecordText) then
@@ -586,22 +679,22 @@ begin
       end;
       Exit;
     end;
-    RecordText := SetField(RecordText, 'fail', '0');
-    SaveUser(AEmail, RecordText);
     if Field(RecordText, 'totp') <> '' then
     begin
       Ticket := RandomString(24);
-      FPending.AddOrSetValue(Ticket, LowerCase(AEmail));
+      FPending.AddOrSetValue(Ticket, LowerCase(AEmail) + '|' + AClientId);
       if FStoreDirectory <> '' then
-        TFile.WriteAllText(TPath.Combine(FStoreDirectory, 'pending-' + Ticket + '.txt'),
-          LowerCase(AEmail), TEncoding.UTF8);
+        WriteStoreText(TPath.Combine(FStoreDirectory, 'pending-' + Ticket + '.txt'),
+          LowerCase(AEmail) + '|' + AClientId);
       Result.NeedsTwoFactor := True;
       Result.PendingTicket := Ticket;
       Result.ErrorCode := '';
       Result.ErrorMessage := '';
       Exit;
     end;
-    Result := IssueTokens(AEmail);
+    RecordText := SetField(RecordText, 'fail', '0');
+    SaveUser(AEmail, RecordText);
+    Result := IssueTokens(AEmail, AClientId);
   finally
     TCriticalSection(FLock).Leave;
   end;
@@ -609,9 +702,14 @@ end;
 
 function TIdentityProvider.CompleteTwoFactor(const APendingTicket, ACode: string): TIdentityLoginResult;
 var
+  Pending: string;
   Email: string;
+  ClientId: string;
   RecordText: string;
   Path: string;
+  Step: Int64;
+  LastStep: Int64;
+  Parts: TArray<string>;
 begin
   Result.Ok := False;
   Result.NeedsTwoFactor := False;
@@ -623,16 +721,23 @@ begin
   Result.ErrorMessage := 'Invalid authentication code';
   TCriticalSection(FLock).Enter;
   try
-    Email := '';
-    if not FPending.TryGetValue(APendingTicket, Email) then
+    Pending := '';
+    if not FPending.TryGetValue(APendingTicket, Pending) then
     begin
       if FStoreDirectory <> '' then
       begin
         Path := TPath.Combine(FStoreDirectory, 'pending-' + APendingTicket + '.txt');
         if TFile.Exists(Path) then
-          Email := TFile.ReadAllText(Path, TEncoding.UTF8);
+          Pending := TFile.ReadAllText(Path, TEncoding.UTF8);
       end;
     end;
+    if Pending = '' then
+      Exit;
+    Parts := Pending.Split(['|']);
+    Email := Parts[0];
+    ClientId := '';
+    if Length(Parts) > 1 then
+      ClientId := Parts[1];
     if Email = '' then
       Exit;
     if not LoadUser(Email, RecordText) then
@@ -644,7 +749,20 @@ begin
       Result.ErrorMessage := 'Account locked';
       Exit;
     end;
-    if not TotpMatches(Field(RecordText, 'totp'), ACode) then
+    if not TotpMatches(Field(RecordText, 'totp'), ACode, Step) then
+    begin
+      RegisterFailure(RecordText);
+      SaveUser(Email, RecordText);
+      if IsLocked(RecordText) then
+      begin
+        Result.Locked := True;
+        Result.ErrorCode := 'locked';
+        Result.ErrorMessage := 'Account locked';
+      end;
+      Exit;
+    end;
+    LastStep := StrToInt64Def(Field(RecordText, 'totpstep'), -1);
+    if Step <= LastStep then
     begin
       RegisterFailure(RecordText);
       SaveUser(Email, RecordText);
@@ -664,8 +782,9 @@ begin
         TFile.Delete(Path);
     end;
     RecordText := SetField(RecordText, 'fail', '0');
+    RecordText := SetField(RecordText, 'totpstep', IntToStr(Step));
     SaveUser(Email, RecordText);
-    Result := IssueTokens(Email);
+    Result := IssueTokens(Email, ClientId);
   finally
     TCriticalSection(FLock).Leave;
   end;
@@ -694,8 +813,8 @@ procedure TIdentityProvider.RegisterClient(const AClientId, ARedirectUris: strin
 begin
   FClients.AddOrSetValue(AClientId, ARedirectUris);
   if FStoreDirectory <> '' then
-    TFile.WriteAllText(TPath.Combine(FStoreDirectory, 'client-' + AClientId + '.txt'),
-      ARedirectUris, TEncoding.UTF8);
+    WriteStoreText(TPath.Combine(FStoreDirectory, 'client-' + AClientId + '.txt'),
+      ARedirectUris);
 end;
 
 function TIdentityProvider.ClientRegistered(const AClientId: string): Boolean;
@@ -737,7 +856,7 @@ begin
       Exit(True);
 end;
 
-function TIdentityProvider.RotateRefresh(const ARefreshToken: string): TIdentityLoginResult;
+function TIdentityProvider.RotateRefresh(const ARefreshToken, AClientId: string): TIdentityLoginResult;
 var
   StoreLock: TObject;
   Hash: string;
@@ -745,6 +864,8 @@ var
   Payload: string;
   Email: string;
   Used: string;
+  BoundClient: string;
+  Parts: TArray<string>;
 begin
   Result.Ok := False;
   Result.NeedsTwoFactor := False;
@@ -755,8 +876,11 @@ begin
   Result.ErrorCode := 'invalid_refresh';
   Result.ErrorMessage := 'Invalid refresh token';
   Hash := HashToken(ARefreshToken);
-  StoreLock := AcquireStoreLock;
+  StoreLock := nil;
   try
+    StoreLock := AcquireStoreLock;
+    if StoreLock = nil then
+      Exit;
     Payload := '';
     if FStoreDirectory <> '' then
     begin
@@ -768,19 +892,26 @@ begin
       FPending.TryGetValue('rt:' + Hash, Payload);
     if Payload = '' then
       Exit;
-    Email := Payload.Split(['|'])[0];
+    Parts := Payload.Split(['|']);
+    Email := Parts[0];
     Used := '';
-    if Payload.IndexOf('|') >= 0 then
-      Used := Payload.Split(['|'])[1];
+    BoundClient := '';
+    if Length(Parts) > 1 then
+      Used := Parts[1];
+    if Length(Parts) > 2 then
+      BoundClient := Parts[2];
     if Used = '1' then
       Exit;
+    if (BoundClient <> '') and (BoundClient <> AClientId) then
+      Exit;
     if FStoreDirectory <> '' then
-      TFile.WriteAllText(TokenPath(Hash), Email + '|1', TEncoding.UTF8)
+      WriteStoreText(TokenPath(Hash), Email + '|1|' + BoundClient)
     else
-      FPending.AddOrSetValue('rt:' + Hash, Email + '|1');
-    Result := IssueTokens(Email);
+      FPending.AddOrSetValue('rt:' + Hash, Email + '|1|' + BoundClient);
+    Result := IssueTokens(Email, BoundClient);
   finally
-    ReleaseStoreLock(StoreLock);
+    if StoreLock <> nil then
+      ReleaseStoreLock(StoreLock);
   end;
 end;
 
@@ -796,5 +927,13 @@ begin
     '<input name="password" type="password">' +
     '<button type="submit">Sign in</button></form></body></html>';
 end;
+
+initialization
+  StoreGates := TDictionary<string, TCriticalSection>.Create;
+  StoreGatesGuard := TCriticalSection.Create;
+
+finalization
+  StoreGates.Free;
+  StoreGatesGuard.Free;
 
 end.

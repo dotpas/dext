@@ -108,6 +108,7 @@
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Redis.pas"/>
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Security.pas"/>
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas"/>
+        <DCCReference Include="..\..\Sources\Net\Dext.Net.Security.Schannel.pas"/>
         <DCCReference Include="..\..\Sources\Net\Dext.Net.Download.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Attributes.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Core.pas"/>
