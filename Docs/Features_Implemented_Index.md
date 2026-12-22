@@ -340,6 +340,7 @@ Dext features a native, high-performance security and identity engine based on i
 
 ### 3.7.4 Identity provider (`Dext.Identity.Provider`)
 - **TIdentityProvider** — Register, confirm email, login, TOTP second factor, lockout, confirmed-email account linking, CSPRNG refresh tokens, refresh rotation under an exclusive store lock, HTML-encoded login errors, and exact redirect URI match.
+- **TIdentityOAuthServer** — Discovery at `/.well-known/openid-configuration`, `/authorize`, `/token`, PKCE S256, single-use codes, exact redirect URI, refresh rotation, and `/idp/login` for the login form.
 
 ### 3.7.5 External Identity Providers (OIDC)
 - **Plug-and-Play Methods** — Middleware extensions for out-of-the-box configuration of third-party identity providers via OIDC: `UseGoogleAuthentication`, `UseEntraIdAuthentication` (Azure AD), and `UseKeycloakAuthentication`.

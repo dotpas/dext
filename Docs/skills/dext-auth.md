@@ -287,6 +287,8 @@ Services.AddAuthentication(procedure(Options: TAuthenticationOptions)
 ### Identity provider (`Dext.Identity.Provider`)
 Use `TIdentityProvider` when the application itself issues the login. Password alone cannot skip TOTP: `Login` returns `NeedsTwoFactor` and a pending ticket. Wrong passwords and wrong codes count toward lockout. `LinkExternal` requires `ConfirmEmail`. `RotateRefresh` consumes the presented token; share `StoreDirectory` across instances. `RedirectUriAllowed` is an exact match. Render login errors with `LoginPageHtml`, which HTML-encodes the text.
 
+`TIdentityOAuthServer` maps `GET /.well-known/openid-configuration`, `GET /authorize`, `POST /token`, and `GET`/`POST /idp/login`. Require `response_type=code` and PKCE `S256`. Reject a redirect URI that is not an exact registered match, and do not redirect in that case. Exchange the code only with the matching `code_verifier`. Refresh uses `RotateRefresh`. The login page posts to `/idp/login`; keep the authorize fields on that post.
+
 ### External Identity Providers (OIDC / OAuth2)
 Use plug-and-play middleware helpers:
 

@@ -123,6 +123,8 @@ type
 
     /// <summary>Registers an OAuth client and its exact redirect URIs, separated by spaces.</summary>
     procedure RegisterClient(const AClientId, ARedirectUris: string);
+    /// <summary>True when RegisterClient stored this client id.</summary>
+    function ClientRegistered(const AClientId: string): Boolean;
     /// <summary>True only when ARedirectUri matches a registered URI exactly.</summary>
     function RedirectUriAllowed(const AClientId, ARedirectUri: string): Boolean;
 
@@ -694,6 +696,22 @@ begin
   if FStoreDirectory <> '' then
     TFile.WriteAllText(TPath.Combine(FStoreDirectory, 'client-' + AClientId + '.txt'),
       ARedirectUris, TEncoding.UTF8);
+end;
+
+function TIdentityProvider.ClientRegistered(const AClientId: string): Boolean;
+var
+  Uris: string;
+  Path: string;
+begin
+  Result := False;
+  if AClientId = '' then
+    Exit;
+  if FClients.TryGetValue(AClientId, Uris) then
+    Exit(True);
+  if FStoreDirectory = '' then
+    Exit;
+  Path := TPath.Combine(FStoreDirectory, 'client-' + AClientId + '.txt');
+  Result := TFile.Exists(Path);
 end;
 
 function TIdentityProvider.RedirectUriAllowed(const AClientId, ARedirectUri: string): Boolean;
