@@ -72,10 +72,16 @@ type
     function ScopeHasOpenId(const AScope: string): Boolean;
     function PkceVerifierValid(const AVerifier: string): Boolean;
     function SameSecret(const ALeft, ARight: string): Boolean;
+    function ClientCredentials(const AContext: IHttpContext; out AClientId, ASecret: string): Boolean;
+    function ClientAuthenticated(const AContext: IHttpContext; ARequireSecret: Boolean;
+      out AClientId: string): Boolean;
+    function AccessTokenActive(const AToken: string; out ASubject, AClientId: string;
+      out AExpires: Int64): Boolean;
     procedure HandleDiscovery(const AContext: IHttpContext);
     procedure HandleAuthorize(const AContext: IHttpContext);
     procedure HandleLogin(const AContext: IHttpContext);
     procedure HandleToken(const AContext: IHttpContext);
+    procedure HandleIntrospect(const AContext: IHttpContext);
   public
     /// <summary>
     ///   AIssuer is the discovery issuer and is stored without a trailing slash.
@@ -83,7 +89,7 @@ type
     /// </summary>
     constructor Create(AProvider: TIdentityProvider; const AIssuer, ASecretKey: string);
     destructor Destroy; override;
-    /// <summary>Maps discovery, authorize, token, and the login form.</summary>
+    /// <summary>Maps discovery, authorize, token, introspection, and the login form.</summary>
     procedure Map(const ABuilder: IApplicationBuilder);
   end;
 
@@ -401,8 +407,9 @@ function TIdentityOAuthServer.TokenResponse(const AAccess, ARefresh, AClientId,
   AScope, ASubject: string): string;
 begin
   Result := '{"access_token":"' + JsonEscape(AAccess) +
-    '","token_type":"Bearer","expires_in":900,"refresh_token":"' +
-    JsonEscape(ARefresh) + '"';
+    '","token_type":"Bearer","expires_in":900';
+  if ARefresh <> '' then
+    Result := Result + ',"refresh_token":"' + JsonEscape(ARefresh) + '"';
   if AScope <> '' then
     Result := Result + ',"scope":"' + JsonEscape(AScope) + '"';
   if ScopeHasOpenId(AScope) and (ASubject <> '') and (AClientId <> '') then
@@ -457,9 +464,10 @@ begin
     ',"token_endpoint":"' + JsonEscape(FIssuer) + '/token"' +
     ',"response_types_supported":["code"]' +
     ',"response_modes_supported":["query"]' +
-    ',"grant_types_supported":["authorization_code","refresh_token"]' +
+    ',"introspection_endpoint":"' + JsonEscape(FIssuer) + '/introspect"' +
+    ',"grant_types_supported":["authorization_code","refresh_token","client_credentials"]' +
     ',"code_challenge_methods_supported":["S256"]' +
-    ',"token_endpoint_auth_methods_supported":["none"]' +
+    ',"token_endpoint_auth_methods_supported":["none","client_secret_post","client_secret_basic"]' +
     ',"subject_types_supported":["public"]' +
     ',"id_token_signing_alg_values_supported":["HS256"]' +
     ',"scopes_supported":["openid","profile","email"]}';
@@ -496,7 +504,8 @@ begin
   if Pending <> '' then
     Login := FProvider.CompleteTwoFactor(Pending, Param(AContext, 'totp'))
   else
-    Login := FProvider.Login(Param(AContext, 'email'), Param(AContext, 'password'));
+    Login := FProvider.Login(Param(AContext, 'email'), Param(AContext, 'password'),
+      Param(AContext, 'client_id'));
 
   if Login.NeedsTwoFactor then
   begin
@@ -542,24 +551,117 @@ begin
   Results.Redirect(RedirectWith(Redirect, Query), False, False).Execute(AContext);
 end;
 
+function TIdentityOAuthServer.ClientCredentials(const AContext: IHttpContext;
+  out AClientId, ASecret: string): Boolean;
+var
+  Header, Decoded: string;
+  Colon: Integer;
+begin
+  AClientId := Param(AContext, 'client_id');
+  ASecret := Param(AContext, 'client_secret');
+  Header := AContext.Request.GetHeader('Authorization');
+  if (ASecret = '') and Header.StartsWith('Basic ', True) then
+  begin
+    try
+      Decoded := TEncoding.UTF8.GetString(
+        TNetEncoding.Base64.DecodeStringToBytes(Trim(Copy(Header, 7, MaxInt))));
+    except
+      Decoded := '';
+    end;
+    Colon := Pos(':', Decoded);
+    if Colon > 0 then
+    begin
+      if AClientId = '' then
+        AClientId := UrlDecode(Copy(Decoded, 1, Colon - 1));
+      ASecret := UrlDecode(Copy(Decoded, Colon + 1, MaxInt));
+    end;
+  end;
+  Result := AClientId <> '';
+end;
+
+function TIdentityOAuthServer.ClientAuthenticated(const AContext: IHttpContext;
+  ARequireSecret: Boolean; out AClientId: string): Boolean;
+var
+  Secret: string;
+begin
+  Result := False;
+  if not ClientCredentials(AContext, AClientId, Secret) then
+    Exit;
+  if not FProvider.ClientRegistered(AClientId) then
+    Exit;
+  if FProvider.ClientHasSecret(AClientId) or ARequireSecret then
+    Result := FProvider.ClientSecretMatches(AClientId, Secret)
+  else
+    Result := True;
+end;
+
+function TIdentityOAuthServer.AccessTokenActive(const AToken: string;
+  out ASubject, AClientId: string; out AExpires: Int64): Boolean;
+var
+  Handler: IJwtTokenHandler;
+  Validation: TJwtValidationResult;
+  Parts: TArray<string>;
+  Json: string;
+  Marker: string;
+  StartAt, EndAt: Integer;
+begin
+  Result := False;
+  ASubject := '';
+  AClientId := '';
+  AExpires := 0;
+  Handler := TJwtTokenHandler.Create(FSecretKey, 'dext-idp', 'dext', 15);
+  Validation := Handler.ValidateToken(AToken);
+  if not Validation.IsValid then
+    Exit;
+  ASubject := SubjectFromAccessToken(AToken);
+  Parts := AToken.Split(['.']);
+  if Length(Parts) >= 2 then
+  begin
+    try
+      Json := TEncoding.UTF8.GetString(Base64UrlDecode(Parts[1]));
+    except
+      Json := '';
+    end;
+    AClientId := JsonStringField(Json, 'client_id');
+    Marker := '"exp":';
+    StartAt := Pos(Marker, Json);
+    if StartAt > 0 then
+    begin
+      StartAt := StartAt + Length(Marker);
+      EndAt := StartAt;
+      while (EndAt <= Length(Json)) and CharInSet(Json[EndAt], ['0'..'9']) do
+        Inc(EndAt);
+      AExpires := StrToInt64Def(Copy(Json, StartAt, EndAt - StartAt), 0);
+    end;
+  end;
+  Result := ASubject <> '';
+end;
+
 procedure TIdentityOAuthServer.HandleToken(const AContext: IHttpContext);
 var
-  Grant, ClientId, Code, Redirect, Verifier, Payload, Refresh, Scope, Subject: string;
+  Grant, ClientId, Code, Redirect, Verifier, Payload, Refresh, Scope, Subject, Access: string;
   Parts: TArray<string>;
   Login: TIdentityLoginResult;
 begin
   Grant := Param(AContext, 'grant_type');
-  ClientId := Param(AContext, 'client_id');
-  if not FProvider.ClientRegistered(ClientId) then
+  if not ClientAuthenticated(AContext, Grant = 'client_credentials', ClientId) then
   begin
     Results.Json(TokenError('invalid_client', 'Unknown client'), 401).Execute(AContext);
+    Exit;
+  end;
+
+  if Grant = 'client_credentials' then
+  begin
+    Access := FProvider.IssueClientAccess(ClientId);
+    Scope := Param(AContext, 'scope');
+    Results.Json(TokenResponse(Access, '', ClientId, Scope, ''), 200).Execute(AContext);
     Exit;
   end;
 
   if Grant = 'refresh_token' then
   begin
     Refresh := Param(AContext, 'refresh_token');
-    Login := FProvider.RotateRefresh(Refresh);
+    Login := FProvider.RotateRefresh(Refresh, ClientId);
     if not Login.Ok then
     begin
       Results.Json(TokenError('invalid_grant', 'Invalid refresh token'), 400).Execute(AContext);
@@ -577,7 +679,7 @@ begin
   if Grant <> 'authorization_code' then
   begin
     Results.Json(TokenError('unsupported_grant_type',
-      'Use authorization_code or refresh_token'), 400).Execute(AContext);
+      'Use authorization_code, refresh_token, or client_credentials'), 400).Execute(AContext);
     Exit;
   end;
 
@@ -621,6 +723,39 @@ begin
     .Execute(AContext);
 end;
 
+procedure TIdentityOAuthServer.HandleIntrospect(const AContext: IHttpContext);
+var
+  ClientId, Token, Subject, TokenClient, Email, Json: string;
+  Expires: Int64;
+begin
+  if not ClientAuthenticated(AContext, True, ClientId) then
+  begin
+    Results.Json(TokenError('invalid_client', 'Unknown client'), 401).Execute(AContext);
+    Exit;
+  end;
+  Token := Param(AContext, 'token');
+  if AccessTokenActive(Token, Subject, TokenClient, Expires) then
+  begin
+    if TokenClient = '' then
+      TokenClient := ClientId;
+    Json := '{"active":true,"token_type":"Bearer","sub":"' + JsonEscape(Subject) +
+      '","client_id":"' + JsonEscape(TokenClient) + '"';
+    if Expires > 0 then
+      Json := Json + ',"exp":' + IntToStr(Expires);
+    Json := Json + '}';
+    Results.Json(Json, 200).Execute(AContext);
+    Exit;
+  end;
+  if FProvider.InspectRefresh(Token, ClientId, Email) then
+  begin
+    Json := '{"active":true,"token_type":"refresh_token","sub":"' + JsonEscape(Email) +
+      '","client_id":"' + JsonEscape(ClientId) + '"}';
+    Results.Json(Json, 200).Execute(AContext);
+    Exit;
+  end;
+  Results.Json('{"active":false}', 200).Execute(AContext);
+end;
+
 procedure TIdentityOAuthServer.Map(const ABuilder: IApplicationBuilder);
 begin
   ABuilder.MapGet('/.well-known/openid-configuration',
@@ -637,6 +772,11 @@ begin
     procedure(C: IHttpContext)
     begin
       HandleToken(C);
+    end);
+  ABuilder.MapPost('/introspect',
+    procedure(C: IHttpContext)
+    begin
+      HandleIntrospect(C);
     end);
   ABuilder.MapGet('/idp/login',
     procedure(C: IHttpContext)

@@ -68,6 +68,7 @@ type
     FUsers: IDictionary<string, string>;
     FPending: IDictionary<string, string>;
     FClients: IDictionary<string, string>;
+    FClientSecrets: IDictionary<string, string>;
     FMaxFailures: Integer;
     FLockoutMinutes: Integer;
     function UserPath(const AEmail: string): string;
@@ -129,6 +130,19 @@ type
     function ClientRegistered(const AClientId: string): Boolean;
     /// <summary>True only when ARedirectUri matches a registered URI exactly.</summary>
     function RedirectUriAllowed(const AClientId, ARedirectUri: string): Boolean;
+    /// <summary>Stores the client secret used by client credentials and introspection.</summary>
+    procedure RegisterClientSecret(const AClientId, ASecret: string);
+    /// <summary>True when this client has a stored secret.</summary>
+    function ClientHasSecret(const AClientId: string): Boolean;
+    /// <summary>Constant-time check of the stored client secret.</summary>
+    function ClientSecretMatches(const AClientId, ASecret: string): Boolean;
+    /// <summary>
+    ///   True when the refresh token is unused and, if bound, belongs to AClientId.
+    ///   Does not consume the token.
+    /// </summary>
+    function InspectRefresh(const ARefreshToken, AClientId: string; out AEmail: string): Boolean;
+    /// <summary>HS256 access token whose subject is the client id.</summary>
+    function IssueClientAccess(const AClientId: string): string;
 
     /// <summary>
     ///   Rotates a refresh token. The presented token is consumed. A second
@@ -276,6 +290,7 @@ begin
   FUsers := TCollections.CreateDictionary<string, string>;
   FPending := TCollections.CreateDictionary<string, string>;
   FClients := TCollections.CreateDictionary<string, string>;
+  FClientSecrets := TCollections.CreateDictionary<string, string>;
   FMaxFailures := 5;
   FLockoutMinutes := 15;
   if FStoreDirectory <> '' then
@@ -854,6 +869,108 @@ begin
   for i := 0 to High(Parts) do
     if Parts[i] = ARedirectUri then
       Exit(True);
+end;
+
+procedure TIdentityProvider.RegisterClientSecret(const AClientId, ASecret: string);
+begin
+  if (AClientId = '') or (ASecret = '') then
+    Exit;
+  FClientSecrets.AddOrSetValue(AClientId, ASecret);
+  if FStoreDirectory <> '' then
+    WriteStoreText(TPath.Combine(FStoreDirectory, 'client-secret-' + AClientId + '.txt'),
+      ASecret);
+end;
+
+function TIdentityProvider.ClientHasSecret(const AClientId: string): Boolean;
+var
+  Secret: string;
+  Path: string;
+begin
+  Result := False;
+  if AClientId = '' then
+    Exit;
+  if FClientSecrets.TryGetValue(AClientId, Secret) then
+    Exit(Secret <> '');
+  if FStoreDirectory = '' then
+    Exit;
+  Path := TPath.Combine(FStoreDirectory, 'client-secret-' + AClientId + '.txt');
+  Result := TFile.Exists(Path) and (TFile.ReadAllText(Path, TEncoding.UTF8) <> '');
+end;
+
+function TIdentityProvider.ClientSecretMatches(const AClientId, ASecret: string): Boolean;
+var
+  Stored: string;
+  Path: string;
+begin
+  Result := False;
+  if not FClientSecrets.TryGetValue(AClientId, Stored) then
+  begin
+    if FStoreDirectory = '' then
+      Exit;
+    Path := TPath.Combine(FStoreDirectory, 'client-secret-' + AClientId + '.txt');
+    if not TFile.Exists(Path) then
+      Exit;
+    Stored := TFile.ReadAllText(Path, TEncoding.UTF8);
+  end;
+  Result := (Stored <> '') and ConstantEqual(Stored, ASecret);
+end;
+
+function TIdentityProvider.InspectRefresh(const ARefreshToken, AClientId: string;
+  out AEmail: string): Boolean;
+var
+  Hash: string;
+  Path: string;
+  Payload: string;
+  Parts: TArray<string>;
+  Used: string;
+  BoundClient: string;
+begin
+  Result := False;
+  AEmail := '';
+  if ARefreshToken = '' then
+    Exit;
+  Hash := HashToken(ARefreshToken);
+  Payload := '';
+  if FStoreDirectory <> '' then
+  begin
+    Path := TokenPath(Hash);
+    if TFile.Exists(Path) then
+      Payload := TFile.ReadAllText(Path, TEncoding.UTF8);
+  end
+  else
+    FPending.TryGetValue('rt:' + Hash, Payload);
+  if Payload = '' then
+    Exit;
+  Parts := Payload.Split(['|']);
+  AEmail := Parts[0];
+  Used := '';
+  BoundClient := '';
+  if Length(Parts) > 1 then
+    Used := Parts[1];
+  if Length(Parts) > 2 then
+    BoundClient := Parts[2];
+  if (Used = '1') or (AEmail = '') then
+  begin
+    AEmail := '';
+    Exit;
+  end;
+  if (BoundClient <> '') and (BoundClient <> AClientId) then
+  begin
+    AEmail := '';
+    Exit;
+  end;
+  Result := True;
+end;
+
+function TIdentityProvider.IssueClientAccess(const AClientId: string): string;
+var
+  Handler: IJwtTokenHandler;
+begin
+  Handler := TJwtTokenHandler.Create(FSecretKey, 'dext-idp', 'dext', 15);
+  Result := Handler.GenerateToken([
+    TClaim.Create('sub', AClientId),
+    TClaim.Create('client_id', AClientId)
+  ]);
 end;
 
 function TIdentityProvider.RotateRefresh(const ARefreshToken, AClientId: string): TIdentityLoginResult;

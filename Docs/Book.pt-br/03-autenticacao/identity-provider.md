@@ -49,7 +49,7 @@ Refresh tokens e tickets pendentes vêm de `Dext.Security.Csprng`.
 
 ## Código de autorização
 
-`TIdentityOAuthServer` mapeia os endpoints de authorization code para um provedor. Os caminhos seguem o formato OpenID Connect usado por servidores como Duende e OpenIddict: discovery, authorize, token, PKCE e refresh. O provedor continua dono de usuários, TOTP, lockout e rotação de refresh.
+`TIdentityOAuthServer` mapeia os endpoints de authorization code para um provedor. Os caminhos seguem o formato OpenID Connect usado por servidores como Duende e OpenIddict: discovery, authorize, token, PKCE, refresh, client credentials e introspection. O provedor continua dono de usuários, TOTP, lockout e rotação de refresh.
 
 ```pascal
 uses
@@ -67,13 +67,17 @@ begin
 end;
 ```
 
-`GET /.well-known/openid-configuration` devolve o issuer, `/authorize`, `/token`, `response_type=code`, os grants `authorization_code` e `refresh_token`, PKCE `S256` e `HS256`. O access token continua sendo o JWT HS256 do provedor, com issuer `dext-idp` e audience `dext`. O ID token sai quando o scope contém `openid`. O issuer dele é o issuer passado ao servidor, e a audience é o client id.
+`GET /.well-known/openid-configuration` devolve o issuer, `/authorize`, `/token`, `/introspect`, `response_type=code`, os grants `authorization_code`, `refresh_token` e `client_credentials`, PKCE `S256` e `HS256`. O access token continua sendo o JWT HS256 do provedor, com issuer `dext-idp` e audience `dext`. O ID token sai quando o scope contém `openid`. O issuer dele é o issuer passado ao servidor, e a audience é o client id.
 
 `GET /authorize` exige `response_type=code`, um `client_id` registrado, `redirect_uri` exata e `code_challenge_method=S256`. Cliente ausente ou redirect URI que não confere devolve 400 e não redireciona. Os outros erros de authorize redirecionam para essa URI com `error` e o `state` original.
 
 Um authorize válido devolve a página de login. Campos ocultos levam os parâmetros do authorize. `POST /idp/login` confere a senha e, quando o segundo fator está ligado, o código TOTP. O sucesso redireciona para a URI registrada com um `code` de uso único e o `state`. O código vale cinco minutos e fica preso ao client, à redirect URI e ao challenge PKCE.
 
-`POST /token` lê o corpo do formulário. `grant_type=authorization_code` exige o code, a mesma `redirect_uri`, o `client_id` e um `code_verifier` cujo hash S256 confere com o challenge. Verifier errado, code reutilizado ou redirect URI diferente devolve `invalid_grant`. `grant_type=refresh_token` chama `RotateRefresh`. O refresh apresentado é consumido.
+`POST /token` lê o corpo do formulário. `grant_type=authorization_code` exige o code, a mesma `redirect_uri`, o `client_id` e um `code_verifier` cujo hash S256 confere com o challenge. Verifier errado, code reutilizado ou redirect URI diferente devolve `invalid_grant`. O refresh emitido nesse login fica ligado ao client. `grant_type=refresh_token` chama `RotateRefresh` com esse `client_id`. O refresh apresentado é consumido, e outro client não consegue rotacioná-lo.
+
+`grant_type=client_credentials` exige um client registrado e o segredo dele, enviado em `client_secret` ou em HTTP Basic. A resposta traz um access token e não traz refresh token. Segredo ausente ou errado devolve `invalid_client`.
+
+`POST /introspect` exige a mesma autenticação de client. Access token válido ou refresh ainda não usado devolve `active` verdadeiro, com `sub` e `client_id`. Qualquer outro token devolve `active` falso. A introspection não consome o refresh token.
 
 Um post em `/idp/login` sem parâmetros de authorize ainda autentica o usuário e devolve o JSON de tokens. Assim a página de login continua utilizável sozinha.
 
