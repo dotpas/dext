@@ -315,7 +315,7 @@ Endpoints em classes no estilo MVC, descobertos via RTTI — o par das Minimal A
 - **Transmissão Zero-Copy via sendfile**: Transmissão direta de arquivos em sockets não-bloqueantes usando a chamada de sistema do kernel `sendfile`, eliminando buffers e cópias em espaço do usuário.
 - **Pool de Contexto Zero-Allocation**: Reutilização de descritores de conexões (`TDextEpollContext`) por meio de pools locais de cada thread de trabalho, evitando fragmentação do heap sob alta concorrência.
 - **Varredura Ativa de Keep-Alive**: Monitoramento ativo de inatividade de descritores fechando conexões ociosas (>15s) e configuração refinada de keep-alive a nível de kernel com opção de fechamento limpo via `SO_LINGER`.
-- **Enquadramento estrito**: o Epoll usa o parser do IOCP, espera o corpo inteiro, decodifica chunked, rejeita CL+TE e responde 413 quando `MaxRequestBodySize` é excedido. LF sozinho no chunked recebe 400. `IDextTlsInfo` informa versão, cipher e grupo TLS.
+- **Enquadramento estrito**: o Epoll usa o parser do IOCP, espera o corpo inteiro, decodifica chunked, rejeita CL+TE e responde 413 quando `MaxRequestBodySize` é excedido. LF sozinho no chunked recebe 400. `IDextTlsInfo` informa versão, cipher e grupo TLS. IOCP e Epoll usam por padrão espera de cabeçalho de 30 segundos e taxa mínima de corpo de 240 bytes/s.
 
 ### 3.7 Segurança, Identidade & Autorização (S06)
 - **IClaimsPrincipal** — Autenticação JWT, Basic Auth (RFC 7617) e Cookies.
@@ -323,7 +323,7 @@ Endpoints em classes no estilo MVC, descobertos via RTTI — o par das Minimal A
 O Dext possui um motor nativo de segurança e identidade baseado nos padrões de mercado (JWT, OAuth2 e OpenID Connect), garantindo conformidade empresarial com alta performance.
 
 ### 3.7.1 Engine Criptográfica e Validação JWT (`Dext.Auth.JWT`)
-- **TJwtTokenHandler** — Gerenciador completo de JSON Web Tokens (JWT) com suporte nativo à assinatura HS256 e validação assimétrica RS256. O `alg` do cabeçalho precisa coincidir com o algoritmo configurado. HS256 rejeita segredo PEM/JWK. A comparação HMAC é em tempo constante. RS256 com PEM usa OpenSSL libcrypto no Windows e no Linux; JWK RS256 permanece no CNG do Windows.
+- **TJwtTokenHandler** — Gerenciador de JSON Web Tokens (JWT) para HS256, RS256, ES256 e PS256. O `alg` do cabeçalho precisa coincidir com o algoritmo configurado. HS256 rejeita segredo PEM/JWK. A comparação HMAC é em tempo constante. RS256, ES256 e PS256 verificam PEM e JWK com OpenSSL libcrypto no Windows e no Linux, e emitem token a partir de chave privada PEM.
 - **CSPRNG (`Dext.Security.Csprng`)** — `RandomBytes` / `RandomString` via BCrypt ou `/dev/urandom`. Os bits aleatórios do UUID v7 usam essa fonte.
 - **Segurança HTTP (`Dext.Http.Safety`)** — Descarta cabeçalhos de resposta com CR/LF/NUL, sanitiza nomes de download, limita query a 64 pares e 4096 caracteres decodificados, codifica HTML/JS.
 - **Integração com Windows CNG** — Validação e assinatura de alto desempenho utilizando as APIs de criptografia nativas do Windows (`bcrypt.dll`) de forma dinâmica, com fallback transparente para `System.Hash` (Delphi XE8+) ou Indy/OpenSSL para máxima compatibilidade.
