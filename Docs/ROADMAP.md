@@ -64,7 +64,7 @@ Status | Task | Spec | Description
 ✅ | **HTTP/2 Framing** | [S41](Specs/S41-Http2-Framing.md) | HTTP/2 HPACK compression, frame codec, and stream multiplexing for gRPC.
 ✅ | **OAuth2 & OIDC** | [S06](Specs/S06-Security-Identity.md) | Native support for JWT, Google, and Microsoft Login.
 ✅ | **HTTP and API hardening** | [S06](Specs/S06-Security-Identity.md) | Body limits and 413 on native engines, strict chunked CRLF, query caps, DataAPI auth default, JWT alg/PEM classification, client redirect and certificate defaults, CSPRNG.
-✅ | **Identity provider** | [S06](Specs/S06-Security-Identity.md) | Login, TOTP that password cannot skip, lockout, confirmed-email linking, refresh rotation with a shared store lock, HTML-encoded errors, exact redirect URI.
+✅ | **Identity provider** | [S06](Specs/S06-Security-Identity.md) | Login, TOTP that password cannot skip, lockout, confirmed-email linking, refresh rotation with a shared store lock, HTML-encoded errors, exact redirect URI, `/authorize`, `/token`, PKCE S256, and discovery.
 ✅ | **Live Tracing (Core)** | [S03](Specs/S03-Live-Observability.md) | Real-time instrumentation infrastructure (TDiagnosticSource).
 🟡 | **Observability Hub (S78)** | [S78](Specs/S78-Observability-Hub.md) | Hub polish shipped (shared assets, Gantt, inspector/copy); Sidecar runtime import of shared JS still open.
 ✅ | **EntityDataSet Providers** | [S51](Specs/S51-EntityDataSet-Remote-Sync.md) | Pluggable providers (REST/gRPC) for EntityDataSet.

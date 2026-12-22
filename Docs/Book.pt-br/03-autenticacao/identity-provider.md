@@ -41,9 +41,39 @@ Refresh tokens e tickets pendentes vêm de `Dext.Security.Csprng`.
 
 ## Redirect URI e página de login
 
-`RegisterClient` guarda as redirect URIs permitidas. `RedirectUriAllowed` exige igualdade exata da string.
+`RegisterClient` guarda as redirect URIs permitidas. `ClientRegistered` fica verdadeiro depois dessa chamada. `RedirectUriAllowed` exige igualdade exata da string.
 
-`LoginPageHtml` escreve o formulário e codifica o texto de erro em HTML.
+`LoginPageHtml` escreve o formulário. O formulário posta em `/idp/login`. A página codifica o texto de erro em HTML.
+
+## Código de autorização
+
+`TIdentityOAuthServer` mapeia os endpoints de authorization code para um provedor. Os caminhos seguem o formato OpenID Connect usado por servidores como Duende e OpenIddict: discovery, authorize, token, PKCE e refresh. O provedor continua dono de usuários, TOTP, lockout e rotação de refresh.
+
+```pascal
+uses
+  Dext.Identity.OAuth,
+  Dext.Identity.Provider;
+
+var
+  Idp: TIdentityProvider;
+  Server: TIdentityOAuthServer;
+begin
+  Idp := TIdentityProvider.Create('troque-por-um-segredo-longo');
+  Idp.RegisterClient('web', 'https://app.example/callback');
+  Server := TIdentityOAuthServer.Create(Idp, 'https://login.example', 'troque-por-um-segredo-longo');
+  Server.Map(App.Builder);
+end;
+```
+
+`GET /.well-known/openid-configuration` devolve o issuer, `/authorize`, `/token`, `response_type=code`, os grants `authorization_code` e `refresh_token`, PKCE `S256` e `HS256`. O access token continua sendo o JWT HS256 do provedor, com issuer `dext-idp` e audience `dext`. O ID token sai quando o scope contém `openid`. O issuer dele é o issuer passado ao servidor, e a audience é o client id.
+
+`GET /authorize` exige `response_type=code`, um `client_id` registrado, `redirect_uri` exata e `code_challenge_method=S256`. Cliente ausente ou redirect URI que não confere devolve 400 e não redireciona. Os outros erros de authorize redirecionam para essa URI com `error` e o `state` original.
+
+Um authorize válido devolve a página de login. Campos ocultos levam os parâmetros do authorize. `POST /idp/login` confere a senha e, quando o segundo fator está ligado, o código TOTP. O sucesso redireciona para a URI registrada com um `code` de uso único e o `state`. O código vale cinco minutos e fica preso ao client, à redirect URI e ao challenge PKCE.
+
+`POST /token` lê o corpo do formulário. `grant_type=authorization_code` exige o code, a mesma `redirect_uri`, o `client_id` e um `code_verifier` cujo hash S256 confere com o challenge. Verifier errado, code reutilizado ou redirect URI diferente devolve `invalid_grant`. `grant_type=refresh_token` chama `RotateRefresh`. O refresh apresentado é consumido.
+
+Um post em `/idp/login` sem parâmetros de authorize ainda autentica o usuário e devolve o JSON de tokens. Assim a página de login continua utilizável sozinha.
 
 ## Tokens de acesso
 

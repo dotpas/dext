@@ -8,7 +8,7 @@ Proteja suas APIs com autenticação JWT e autorização.
 2. [Autenticação JWT](jwt-auth.md) - Autenticação baseada em tokens
 3. [Claims Builder](claims-builder.md) - Claims, roles e políticas de autorização nomeadas (`[AuthorizePolicy]`)
 4. [Endurecimento de segurança](security-hardening.md) - Limites de requisição, classificação JWT, redirects do cliente e autenticação do DataAPI
-5. [Provedor de identidade](identity-provider.md) - Login, TOTP, lockout, vínculo por e-mail confirmado e rotação de refresh
+5. [Provedor de identidade](identity-provider.md) - Login, TOTP, lockout, authorization code, PKCE e rotação de refresh
 
 > 📦 **Exemplo**: [Web.JwtAuthDemo](../../../Examples/Web.JwtAuthDemo/)
 

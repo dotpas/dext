@@ -340,6 +340,7 @@ O Dext possui um motor nativo de segurança e identidade baseado nos padrões de
 
 ### 3.7.4 Provedor de identidade (`Dext.Identity.Provider`)
 - **TIdentityProvider** — Registro, confirmação de e-mail, login, segundo fator TOTP, lockout, vínculo só com e-mail confirmado, refresh CSPRNG, rotação com lock exclusivo do store, erros de login HTML-encoded e redirect URI exata.
+- **TIdentityOAuthServer** — Discovery em `/.well-known/openid-configuration`, `/authorize`, `/token`, PKCE S256, code de uso único, redirect URI exata, rotação de refresh e `/idp/login` para o formulário de login.
 
 ### 3.7.5 Provedores de Identidade Externos (OIDC)
 - **Métodos Plug-and-Play** — Extensões para configuração expressa de provedores externos via OIDC: `UseGoogleAuthentication`, `UseEntraIdAuthentication` (Azure AD) e `UseKeycloakAuthentication`.

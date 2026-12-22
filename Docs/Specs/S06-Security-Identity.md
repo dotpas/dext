@@ -49,6 +49,7 @@ Establish a top-tier security layer for Dext applications. Provide native suppor
 - Framework secrets and UUID v7 random bits use `Dext.Security.Csprng`.
 - Native servers enforce body size, strict chunked CRLF, query pair caps, and drop response headers that contain CR/LF.
 - `TIdentityProvider` issues login with mandatory TOTP when enabled, lockout on wrong passwords and codes, confirmed-email linking, CSPRNG refresh tokens, exclusive-lock refresh rotation, HTML-encoded login errors, and exact redirect URI match.
+- `TIdentityOAuthServer` maps discovery, `/authorize`, `/token`, PKCE S256, refresh, and `/idp/login`. An invalid redirect URI returns 400 and does not redirect.
 
 ## 4. Acceptance Criteria
 - [ ] A developer can secure an API with 3 lines of code: `.AddAuthentication.AddJwtBearer(...)`.
