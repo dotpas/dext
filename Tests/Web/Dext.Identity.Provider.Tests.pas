@@ -66,6 +66,16 @@ type
     procedure Refresh_TwoThreads_OnlyOneWins;
     [Test]
     procedure Refresh_BusyLock_WaitsWithoutRaising;
+    [Test]
+    procedure Refresh_BusyLock_PastFiveSeconds;
+    [Test]
+    procedure Refresh_DotPath_SharesLock;
+    [Test]
+    procedure TwoFactor_SameCode_AcceptedOnceAcrossInstances;
+    [Test]
+    procedure Login_ParallelWrongPasswords_LockAcrossInstances;
+    [Test]
+    procedure DiskClient_SecretName_IsNotAClient;
   end;
 
 implementation
@@ -73,10 +83,23 @@ implementation
 uses
   System.SysUtils,
   System.Classes,
+  System.Diagnostics,
   System.SyncObjs,
+  System.Threading,
   System.IOUtils,
+{$IFDEF POSIX}
+  Posix.Base,
+{$ENDIF}
   Dext.Assertions,
   Dext.Identity.Provider;
+
+{$IFDEF POSIX}
+const
+  LockExclusive = 2;
+
+function posix_flock(fd: Integer; operation: Integer): Integer; cdecl;
+  external libc name 'flock';
+{$ENDIF}
 
 procedure TIdentityProviderTests.TwoFactor_PasswordAlone_DoesNotIssueTokens;
 var
@@ -389,11 +412,14 @@ var
   LockPath: string;
   Rotated: TIdentityLoginResult;
   Raised: Boolean;
+  Releaser: TThread;
+  Watch: TStopwatch;
 begin
   Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-lock-' + FormatDateTime('hhnnsszzz', Now));
   TDirectory.CreateDirectory(Dir);
   Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
   Holder := nil;
+  Releaser := nil;
   Raised := False;
   try
     Idp.RegisterUser('busy@example.com', 'password-1');
@@ -402,24 +428,259 @@ begin
     if not TFile.Exists(LockPath) then
       TFile.WriteAllText(LockPath, 'lock');
     Holder := TFileStream.Create(LockPath, fmOpenReadWrite or fmShareExclusive);
-    TThread.CreateAnonymousThread(
+{$IFDEF POSIX}
+    if posix_flock(Integer(Holder.Handle), LockExclusive) <> 0 then
+      raise Exception.Create('Cannot take the identity store lock');
+{$ENDIF}
+    Releaser := TThread.CreateAnonymousThread(
       procedure
       begin
         TThread.Sleep(200);
         Holder.Free;
-        Holder := nil;
-      end).Start;
+      end);
+    Releaser.FreeOnTerminate := False;
+    Releaser.Start;
+    Watch := TStopwatch.StartNew;
     try
       Rotated := Idp.RotateRefresh(Login.RefreshToken);
     except
       Raised := True;
       Rotated.Ok := False;
     end;
+    Releaser.WaitFor;
+    Holder := nil;
     Should(Raised).BeFalse;
     Should(Rotated.Ok).BeTrue;
+    Should(Watch.ElapsedMilliseconds >= 150).BeTrue;
   finally
+    if Releaser <> nil then
+    begin
+      Releaser.WaitFor;
+      Releaser.Free;
+    end;
     Holder.Free;
     Idp.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.Refresh_BusyLock_PastFiveSeconds;
+var
+  Dir: string;
+  Idp: TIdentityProvider;
+  Login: TIdentityLoginResult;
+  Holder: TFileStream;
+  LockPath: string;
+  Rotated: TIdentityLoginResult;
+  Raised: Boolean;
+  Releaser: TThread;
+  Watch: TStopwatch;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-lock5-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Holder := nil;
+  Releaser := nil;
+  Raised := False;
+  try
+    Idp.RegisterUser('busy5@example.com', 'password-1');
+    Login := Idp.Login('busy5@example.com', 'password-1');
+    LockPath := TPath.Combine(Dir, 'idp.lock');
+    if not TFile.Exists(LockPath) then
+      TFile.WriteAllText(LockPath, 'lock');
+    Holder := TFileStream.Create(LockPath, fmOpenReadWrite or fmShareExclusive);
+{$IFDEF POSIX}
+    if posix_flock(Integer(Holder.Handle), LockExclusive) <> 0 then
+      raise Exception.Create('Cannot take the identity store lock');
+{$ENDIF}
+    Releaser := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        TThread.Sleep(5200);
+        Holder.Free;
+      end);
+    Releaser.FreeOnTerminate := False;
+    Releaser.Start;
+    Watch := TStopwatch.StartNew;
+    try
+      Rotated := Idp.RotateRefresh(Login.RefreshToken);
+    except
+      Raised := True;
+      Rotated.Ok := False;
+    end;
+    Releaser.WaitFor;
+    Holder := nil;
+    Should(Raised).BeFalse;
+    Should(Rotated.Ok).BeTrue;
+    Should(Rotated.ErrorCode).NotBe('invalid_grant');
+    Should(Watch.ElapsedMilliseconds >= 5000).BeTrue;
+  finally
+    if Releaser <> nil then
+    begin
+      Releaser.WaitFor;
+      Releaser.Free;
+    end;
+    Holder.Free;
+    Idp.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.Refresh_DotPath_SharesLock;
+var
+  Dir: string;
+  First: TIdentityProvider;
+  Second: TIdentityProvider;
+  Login: TIdentityLoginResult;
+  Token: string;
+  Wins: Integer;
+  T1: TThread;
+  T2: TThread;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-dot-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  First := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Second := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir + PathDelim + '.');
+  Wins := 0;
+  try
+    First.RegisterUser('dot@example.com', 'password-1');
+    Login := First.Login('dot@example.com', 'password-1');
+    Token := Login.RefreshToken;
+    T1 := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        if First.RotateRefresh(Token).Ok then
+          TInterlocked.Increment(Wins);
+      end);
+    T2 := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        if Second.RotateRefresh(Token).Ok then
+          TInterlocked.Increment(Wins);
+      end);
+    T1.FreeOnTerminate := False;
+    T2.FreeOnTerminate := False;
+    T1.Start;
+    T2.Start;
+    T1.WaitFor;
+    T2.WaitFor;
+    T1.Free;
+    T2.Free;
+    Should(Wins).Be(1);
+  finally
+    First.Free;
+    Second.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.TwoFactor_SameCode_AcceptedOnceAcrossInstances;
+var
+  Dir: string;
+  First: TIdentityProvider;
+  Second: TIdentityProvider;
+  Secret: string;
+  Code: string;
+  Login: TIdentityLoginResult;
+  Ticket: string;
+  Wins: Integer;
+  T1: TThread;
+  T2: TThread;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-totp-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  First := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Second := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Wins := 0;
+  try
+    First.RegisterUser('shared@example.com', 'password-1');
+    Secret := First.EnableTwoFactor('shared@example.com');
+    Login := First.Login('shared@example.com', 'password-1');
+    Ticket := Login.PendingTicket;
+    Code := First.TotpCode(Secret);
+    T1 := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        if First.CompleteTwoFactor(Ticket, Code).Ok then
+          TInterlocked.Increment(Wins);
+      end);
+    T2 := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        if Second.CompleteTwoFactor(Ticket, Code).Ok then
+          TInterlocked.Increment(Wins);
+      end);
+    T1.FreeOnTerminate := False;
+    T2.FreeOnTerminate := False;
+    T1.Start;
+    T2.Start;
+    T1.WaitFor;
+    T2.WaitFor;
+    T1.Free;
+    T2.Free;
+    Should(Wins).Be(1);
+  finally
+    First.Free;
+    Second.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.Login_ParallelWrongPasswords_LockAcrossInstances;
+var
+  Dir: string;
+  Providers: array[0..4] of TIdentityProvider;
+  i: Integer;
+  Login: TIdentityLoginResult;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-fail-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  for i := 0 to 4 do
+    Providers[i] := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  try
+    Providers[0].RegisterUser('many@example.com', 'password-1');
+    TParallel.For(0, 4,
+      procedure(Index: Integer)
+      begin
+        Providers[Index].Login('many@example.com', 'wrong-password');
+      end);
+    Login := Providers[0].Login('many@example.com', 'password-1');
+    Should(Login.Locked).BeTrue;
+    Should(Login.Ok).BeFalse;
+  finally
+    for i := 0 to 4 do
+      Providers[i].Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.DiskClient_SecretName_IsNotAClient;
+var
+  Dir: string;
+  Writer: TIdentityProvider;
+  Reader: TIdentityProvider;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-cli-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  Writer := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  try
+    Writer.RegisterClient('svc', 'https://app.example/callback');
+    Writer.RegisterClientSecret('svc', 'svc-secret');
+  finally
+    Writer.Free;
+  end;
+  Reader := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  try
+    Should(Reader.ClientRegistered('svc')).BeTrue;
+    Should(Reader.ClientRegistered('secret-svc')).BeFalse;
+    Should(Reader.ClientSecretMatches('svc', 'svc-secret')).BeTrue;
+  finally
+    Reader.Free;
     if TDirectory.Exists(Dir) then
       TDirectory.Delete(Dir, True);
   end;

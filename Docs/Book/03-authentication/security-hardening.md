@@ -40,7 +40,7 @@ Gateway Lite does **not** copy the inbound `Authorization` header upstream unles
 
 ## Secrets, TLS info, accept hook
 
-`Dext.Security.Csprng` (`RandomBytes`, `RandomString`, `FillRandomBytes`) uses the OS CSPRNG. UUID v7 random bits come from that source.
+`Dext.Security.Csprng` (`RandomBytes`, `RandomString`, `FillRandomBytes`) uses the OS CSPRNG. UUID v7 random bits come from that source. `TUUID.NewV7` reads the clock once, so the 48-bit UTC timestamp does not step backward across a second boundary.
 
 On Epoll HTTPS, IOCP with Schannel, and HttpSys, query `IDextTlsInfo` on the connection for the negotiated version, cipher, and group. HttpSys fills those fields when Windows reports `HttpRequestInfoTypeSslProtocol` or `HttpQueryRequestProperty` cipher info. A field stays empty when the OS does not report it. Schannel reports the key-exchange strength as the group when Windows does not name the group.
 

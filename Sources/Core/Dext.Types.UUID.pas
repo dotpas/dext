@@ -54,7 +54,10 @@ type
     /// <summary>Generates a new UUID v4 (random).</summary>
     class function NewV4: TUUID; static;
     
-    /// <summary>Generates a new UUID v7 (time-ordered, recommended for databases).</summary>
+    /// <summary>
+    ///   Generates a new UUID v7 (time-ordered, recommended for databases).
+    ///   The 48-bit timestamp is UTC milliseconds from a single clock read.
+    /// </summary>
     class function NewV7: TUUID; static;
     
     /// <summary>Creates UUID from string (with or without braces/hyphens).</summary>
@@ -142,9 +145,12 @@ class function TUUID.NewV7: TUUID;
 var
   UnixTimeMs: Int64;
   RandomBits: TBytes;
+  Stamp: TDateTime;
 begin
-  // 1. Get Unix timestamp in milliseconds (UTC)
-  UnixTimeMs := DateTimeToUnix(Now, False) * 1000 + MillisecondOf(Now);
+  // 1. Get Unix timestamp in milliseconds (UTC). Read the clock once so the
+  // seconds and the millisecond cannot come from opposite sides of a second.
+  Stamp := Now;
+  UnixTimeMs := DateTimeToUnix(Stamp, False) * 1000 + MillisecondOf(Stamp);
 
   // 2. Generate random bytes for the rest from the OS CSPRNG
   SetLength(RandomBits, 10);

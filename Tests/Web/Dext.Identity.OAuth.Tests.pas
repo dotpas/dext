@@ -62,6 +62,10 @@ type
     procedure Introspect_ReportsActiveAndInactiveTokens;
     [Test]
     procedure Token_Refresh_RejectsOtherClient;
+    [Test]
+    procedure Introspect_ReturnsIssuingClient;
+    [Test]
+    procedure Token_QueryClientSecret_IsRejected;
   end;
 
 implementation
@@ -545,6 +549,79 @@ begin
     Resp := Client.Post('/token',
       'grant_type=refresh_token&client_id=web&refresh_token=' + Refresh);
     Should(Resp.StatusCode).Be(200);
+  finally
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Introspect_ReturnsIssuingClient;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Client: IDextTestHttpClient;
+  Resp: IDextTestHttpResponse;
+  Code, Access: string;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterUser('ada@example.com', 'password-1');
+  Idp.RegisterClient('web', RedirectUri);
+  Idp.RegisterClient('svc', '');
+  Idp.RegisterClientSecret('svc', 'svc-secret');
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    Client := Factory.CreateClient;
+    Resp := Client.Post('/idp/login', LoginBody(RedirectUri));
+    Code := QueryValue(Resp.GetHeader('Location'), 'code');
+    Resp := Client.Post('/token',
+      'grant_type=authorization_code&client_id=web&code=' + Code +
+      '&redirect_uri=' + RedirectUri + '&code_verifier=' + Verifier);
+    Access := JsonField(Resp.Body, 'access_token');
+    Should(Access).NotBe('');
+    Resp := Client.Post('/introspect',
+      'token=' + Access + '&client_id=svc&client_secret=svc-secret');
+    Should(Resp.StatusCode).Be(200);
+    Should(Resp.Body).Contain('"active":true');
+    Should(Resp.Body).Contain('"client_id":"web"');
+    Should(Resp.Body.Contains('"client_id":"svc"')).BeFalse;
+  finally
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Token_QueryClientSecret_IsRejected;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Resp: IDextTestHttpResponse;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterClient('svc', '');
+  Idp.RegisterClientSecret('svc', 'svc-secret');
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    Resp := Factory.CreateClient.Post(
+      '/token?client_secret=svc-secret',
+      'grant_type=client_credentials&client_id=svc');
+    Should(Resp.StatusCode).Be(400);
+    Should(Resp.Body).Contain('invalid_request');
   finally
     Factory.Free;
     Idp.Free;

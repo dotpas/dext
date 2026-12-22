@@ -40,7 +40,7 @@ O Gateway Lite **não** copia o `Authorization` de entrada para o upstream, a me
 
 ## Segredos, informação TLS e gancho de accept
 
-`Dext.Security.Csprng` (`RandomBytes`, `RandomString`, `FillRandomBytes`) usa o CSPRNG do sistema. Os bits aleatórios do UUID v7 vêm dessa fonte.
+`Dext.Security.Csprng` (`RandomBytes`, `RandomString`, `FillRandomBytes`) usa o CSPRNG do sistema. Os bits aleatórios do UUID v7 vêm dessa fonte. `TUUID.NewV7` lê o relógio uma vez, então o timestamp UTC de 48 bits não volta atrás na virada do segundo.
 
 No HTTPS do Epoll, no IOCP com Schannel e no HttpSys, consulte `IDextTlsInfo` na conexão para versão, cipher e grupo negociados. O HttpSys preenche esses campos quando o Windows informa `HttpRequestInfoTypeSslProtocol` ou a cipher de `HttpQueryRequestProperty`. Um campo fica vazio quando o sistema não informa o valor. O Schannel informa a força da troca de chaves como grupo quando o Windows não nomeia o grupo.
 

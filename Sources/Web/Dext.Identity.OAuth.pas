@@ -89,7 +89,11 @@ type
     /// </summary>
     constructor Create(AProvider: TIdentityProvider; const AIssuer, ASecretKey: string);
     destructor Destroy; override;
-    /// <summary>Maps discovery, authorize, token, introspection, and the login form.</summary>
+    /// <summary>
+    ///   Maps discovery, authorize, token, introspection, and the login form.
+    ///   client_secret is accepted only in the POST body or HTTP Basic, not in
+    ///   the query string. Introspection returns the client_id stored on the token.
+    /// </summary>
     procedure Map(const ABuilder: IApplicationBuilder);
   end;
 
@@ -554,11 +558,12 @@ end;
 function TIdentityOAuthServer.ClientCredentials(const AContext: IHttpContext;
   out AClientId, ASecret: string): Boolean;
 var
-  Header, Decoded: string;
+  Header, Decoded, Body: string;
   Colon: Integer;
 begin
   AClientId := Param(AContext, 'client_id');
-  ASecret := Param(AContext, 'client_secret');
+  Body := ReadBody(AContext);
+  ASecret := FormValue(Body, 'client_secret');
   Header := AContext.Request.GetHeader('Authorization');
   if (ASecret = '') and Header.StartsWith('Basic ', True) then
   begin
@@ -643,6 +648,12 @@ var
   Parts: TArray<string>;
   Login: TIdentityLoginResult;
 begin
+  if DecodeIfNeeded(AContext.Request.GetQueryParam('client_secret')) <> '' then
+  begin
+    Results.Json(TokenError('invalid_request',
+      'client_secret must not be sent in the query string'), 400).Execute(AContext);
+    Exit;
+  end;
   Grant := Param(AContext, 'grant_type');
   if not ClientAuthenticated(AContext, Grant = 'client_credentials', ClientId) then
   begin
@@ -662,6 +673,12 @@ begin
   begin
     Refresh := Param(AContext, 'refresh_token');
     Login := FProvider.RotateRefresh(Refresh, ClientId);
+    if Login.ErrorCode = 'store_busy' then
+    begin
+      Results.Json(TokenError('temporarily_unavailable', 'Identity store is busy'), 503)
+        .Execute(AContext);
+      Exit;
+    end;
     if not Login.Ok then
     begin
       Results.Json(TokenError('invalid_grant', 'Invalid refresh token'), 400).Execute(AContext);
@@ -725,9 +742,15 @@ end;
 
 procedure TIdentityOAuthServer.HandleIntrospect(const AContext: IHttpContext);
 var
-  ClientId, Token, Subject, TokenClient, Email, Json: string;
+  ClientId, Token, Subject, TokenClient, Email, BoundClient, Json: string;
   Expires: Int64;
 begin
+  if DecodeIfNeeded(AContext.Request.GetQueryParam('client_secret')) <> '' then
+  begin
+    Results.Json(TokenError('invalid_request',
+      'client_secret must not be sent in the query string'), 400).Execute(AContext);
+    Exit;
+  end;
   if not ClientAuthenticated(AContext, True, ClientId) then
   begin
     Results.Json(TokenError('invalid_client', 'Unknown client'), 401).Execute(AContext);
@@ -736,20 +759,21 @@ begin
   Token := Param(AContext, 'token');
   if AccessTokenActive(Token, Subject, TokenClient, Expires) then
   begin
-    if TokenClient = '' then
-      TokenClient := ClientId;
-    Json := '{"active":true,"token_type":"Bearer","sub":"' + JsonEscape(Subject) +
-      '","client_id":"' + JsonEscape(TokenClient) + '"';
+    Json := '{"active":true,"token_type":"Bearer","sub":"' + JsonEscape(Subject) + '"';
+    if TokenClient <> '' then
+      Json := Json + ',"client_id":"' + JsonEscape(TokenClient) + '"';
     if Expires > 0 then
       Json := Json + ',"exp":' + IntToStr(Expires);
     Json := Json + '}';
     Results.Json(Json, 200).Execute(AContext);
     Exit;
   end;
-  if FProvider.InspectRefresh(Token, ClientId, Email) then
+  if FProvider.InspectRefresh(Token, Email, BoundClient) then
   begin
-    Json := '{"active":true,"token_type":"refresh_token","sub":"' + JsonEscape(Email) +
-      '","client_id":"' + JsonEscape(ClientId) + '"}';
+    Json := '{"active":true,"token_type":"refresh_token","sub":"' + JsonEscape(Email) + '"';
+    if BoundClient <> '' then
+      Json := Json + ',"client_id":"' + JsonEscape(BoundClient) + '"';
+    Json := Json + '}';
     Results.Json(Json, 200).Execute(AContext);
     Exit;
   end;

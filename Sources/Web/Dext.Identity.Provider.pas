@@ -73,6 +73,8 @@ type
     FLockoutMinutes: Integer;
     function UserPath(const AEmail: string): string;
     function TokenPath(const ATokenHash: string): string;
+    function ClientPath(const AClientId: string): string;
+    function ClientSecretPath(const AClientId: string): string;
     function LockPath: string;
     function HashSecret(const AValue, ASalt: string): string;
     function HashToken(const AToken: string): string;
@@ -113,9 +115,17 @@ type
     /// <summary>
     ///   Checks email and password. When two-factor is enabled, Ok stays False
     ///   and PendingTicket must be completed with CompleteTwoFactor.
+    ///   Instances that share StoreDirectory take the directory lock, so the
+    ///   failure counter and TOTP reuse check stay consistent across instances.
+    ///   AClientId, when present, is stored on the refresh token and on the
+    ///   access token as client_id.
     /// </summary>
     function Login(const AEmail, APassword: string; const AClientId: string = ''): TIdentityLoginResult;
-    /// <summary>Completes login with a TOTP code. Wrong codes count toward lockout.</summary>
+    /// <summary>
+    ///   Completes login with a TOTP code. Wrong codes count toward lockout.
+    ///   The same code is accepted at most once, including across instances
+    ///   that share StoreDirectory.
+    /// </summary>
     function CompleteTwoFactor(const APendingTicket, ACode: string): TIdentityLoginResult;
 
     /// <summary>
@@ -124,7 +134,11 @@ type
     /// </summary>
     function LinkExternal(const AEmail, AProvider, ASubject: string): Boolean;
 
-    /// <summary>Registers an OAuth client and its exact redirect URIs, separated by spaces.</summary>
+    /// <summary>
+    ///   Registers an OAuth client and its exact redirect URIs, separated by spaces.
+    ///   Disk files are named from a hash of the client id, so a client id cannot
+    ///   collide with another client's secret file.
+    /// </summary>
     procedure RegisterClient(const AClientId, ARedirectUris: string);
     /// <summary>True when RegisterClient stored this client id.</summary>
     function ClientRegistered(const AClientId: string): Boolean;
@@ -137,17 +151,19 @@ type
     /// <summary>Constant-time check of the stored client secret.</summary>
     function ClientSecretMatches(const AClientId, ASecret: string): Boolean;
     /// <summary>
-    ///   True when the refresh token is unused and, if bound, belongs to AClientId.
-    ///   Does not consume the token.
+    ///   True when the refresh token is unused. AEmail is the subject and
+    ///   ABoundClient is the client that received the token, or empty when the
+    ///   login was not issued for a client. Does not consume the token.
     /// </summary>
-    function InspectRefresh(const ARefreshToken, AClientId: string; out AEmail: string): Boolean;
+    function InspectRefresh(const ARefreshToken: string; out AEmail, ABoundClient: string): Boolean;
     /// <summary>HS256 access token whose subject is the client id.</summary>
     function IssueClientAccess(const AClientId: string): string;
 
     /// <summary>
     ///   Rotates a refresh token. The presented token is consumed. A second
     ///   use of the same token fails, including across instances that share
-    ///   StoreDirectory.
+    ///   StoreDirectory. The store path is normalized, so /x and /x/. share
+    ///   one lock. A busy lock waits until the holder releases it.
     /// </summary>
     function RotateRefresh(const ARefreshToken: string; const AClientId: string = ''): TIdentityLoginResult;
 
@@ -160,13 +176,15 @@ implementation
 uses
   System.Classes,
   System.DateUtils,
-  System.Generics.Collections,
   System.Hash,
   System.IOUtils,
   System.SyncObjs,
 {$IFDEF POSIX}
+  Posix.Base,
+  Posix.Fcntl,
   Posix.SysStat,
   Posix.SysTypes,
+  Posix.Unistd,
 {$ENDIF}
   Dext.Auth.JWT,
   Dext.Http.Safety,
@@ -176,11 +194,45 @@ var
   StoreGates: TDictionary<string, TCriticalSection>;
   StoreGatesGuard: TCriticalSection;
 
+function NormalizeStoreDirectory(const ADirectory: string): string;
+begin
+  Result := '';
+  if ADirectory = '' then
+    Exit;
+  Result := ExcludeTrailingPathDelimiter(TPath.GetFullPath(ADirectory));
+end;
+
+{$IFDEF POSIX}
+const
+  LockExclusive = 2;
+  LockUnlock = 8;
+
+function posix_flock(fd: Integer; operation: Integer): Integer; cdecl;
+  external libc name 'flock';
+{$ENDIF}
+
+procedure RestrictStorePath(const APath: string; ADirectory: Boolean);
+{$IFDEF POSIX}
+var
+  Utf8: UTF8String;
+  Mode: Integer;
+{$ENDIF}
+begin
+{$IFDEF POSIX}
+  Utf8 := UTF8String(APath);
+  if ADirectory then
+    Mode := S_IRUSR or S_IWUSR or S_IXUSR
+  else
+    Mode := S_IRUSR or S_IWUSR;
+  chmod(MarshaledAString(Utf8), Mode);
+{$ENDIF}
+end;
+
 function GateForStore(const ADirectory: string): TCriticalSection;
 var
   Key: string;
 begin
-  Key := LowerCase(ExcludeTrailingPathDelimiter(ADirectory));
+  Key := LowerCase(NormalizeStoreDirectory(ADirectory));
   StoreGatesGuard.Enter;
   try
     if not StoreGates.TryGetValue(Key, Result) then
@@ -282,10 +334,14 @@ begin
 end;
 
 constructor TIdentityProvider.Create(const ASecretKey, AStoreDirectory: string);
+{$IFDEF POSIX}
+var
+  Utf8: UTF8String;
+{$ENDIF}
 begin
   inherited Create;
   FSecretKey := ASecretKey;
-  FStoreDirectory := AStoreDirectory;
+  FStoreDirectory := NormalizeStoreDirectory(AStoreDirectory);
   FLock := TCriticalSection.Create;
   FUsers := TCollections.CreateDictionary<string, string>;
   FPending := TCollections.CreateDictionary<string, string>;
@@ -294,7 +350,17 @@ begin
   FMaxFailures := 5;
   FLockoutMinutes := 15;
   if FStoreDirectory <> '' then
+  begin
+{$IFDEF POSIX}
+    if not TDirectory.Exists(FStoreDirectory) then
+    begin
+      Utf8 := UTF8String(FStoreDirectory);
+      __mkdir(MarshaledAString(Utf8), S_IRUSR or S_IWUSR or S_IXUSR);
+    end;
+{$ENDIF}
     TDirectory.CreateDirectory(FStoreDirectory);
+    RestrictStorePath(FStoreDirectory, True);
+  end;
 end;
 
 destructor TIdentityProvider.Destroy;
@@ -311,6 +377,16 @@ end;
 function TIdentityProvider.TokenPath(const ATokenHash: string): string;
 begin
   Result := TPath.Combine(FStoreDirectory, 'rt-' + ATokenHash + '.txt');
+end;
+
+function TIdentityProvider.ClientPath(const AClientId: string): string;
+begin
+  Result := TPath.Combine(FStoreDirectory, 'client-' + HashToken('client:' + AClientId) + '.txt');
+end;
+
+function TIdentityProvider.ClientSecretPath(const AClientId: string): string;
+begin
+  Result := TPath.Combine(FStoreDirectory, 'secret-' + HashToken('secret:' + AClientId) + '.txt');
 end;
 
 function TIdentityProvider.LockPath: string;
@@ -443,12 +519,35 @@ procedure TIdentityProvider.WriteStoreText(const APath, AText: string);
 {$IFDEF POSIX}
 var
   Utf8: UTF8String;
+  Bytes: TBytes;
+  Fd: Integer;
+  Written: Integer;
+  Offset: Integer;
 {$ENDIF}
 begin
-  TFile.WriteAllText(APath, AText, TEncoding.UTF8);
 {$IFDEF POSIX}
   Utf8 := UTF8String(APath);
-  chmod(PAnsiChar(Utf8), S_IRUSR or S_IWUSR);
+  Bytes := TEncoding.UTF8.GetBytes(AText);
+  Fd := open(MarshaledAString(Utf8), O_WRONLY or O_CREAT or O_TRUNC,
+    S_IRUSR or S_IWUSR);
+  if Fd < 0 then
+    raise EFCreateError.CreateFmt('Cannot create identity store file %s', [APath]);
+  try
+    if fchmod(Fd, S_IRUSR or S_IWUSR) <> 0 then
+      raise EFCreateError.CreateFmt('Cannot restrict identity store file %s', [APath]);
+    Offset := 0;
+    while Offset < Length(Bytes) do
+    begin
+      Written := __write(Fd, @Bytes[Offset], Length(Bytes) - Offset);
+      if Written <= 0 then
+        raise EFCreateError.CreateFmt('Cannot write identity store file %s', [APath]);
+      Inc(Offset, Written);
+    end;
+  finally
+    __close(Fd);
+  end;
+{$ELSE}
+  TFile.WriteAllText(APath, AText, TEncoding.UTF8);
 {$ENDIF}
 end;
 
@@ -456,7 +555,6 @@ function TIdentityProvider.AcquireStoreLock: TObject;
 var
   StoreLock: TStoreLock;
   Path: string;
-  Attempt: Integer;
   Opened: Boolean;
 begin
   StoreLock := TStoreLock.Create;
@@ -472,22 +570,24 @@ begin
       if not TFile.Exists(Path) then
         WriteStoreText(Path, 'lock');
       Opened := False;
-      for Attempt := 1 to 500 do
+      while not Opened do
       begin
         try
           StoreLock.Stream := TFileStream.Create(Path, fmOpenReadWrite or fmShareExclusive);
+{$IFDEF POSIX}
+          if posix_flock(Integer(StoreLock.Stream.Handle), LockExclusive) <> 0 then
+          begin
+            StoreLock.Stream.Free;
+            StoreLock.Stream := nil;
+            TThread.Sleep(10);
+            Continue;
+          end;
+{$ENDIF}
           Opened := True;
-          Break;
         except
           on E: EFOpenError do
             TThread.Sleep(10);
         end;
-      end;
-      if not Opened then
-      begin
-        StoreLock.Gate.Leave;
-        StoreLock.Free;
-        Exit(nil);
       end;
     end;
   except
@@ -503,6 +603,10 @@ var
   StoreLock: TStoreLock;
 begin
   StoreLock := TStoreLock(ALock);
+{$IFDEF POSIX}
+  if StoreLock.Stream <> nil then
+    posix_flock(Integer(StoreLock.Stream.Handle), LockUnlock);
+{$ENDIF}
   StoreLock.Stream.Free;
   StoreLock.Stream := nil;
   StoreLock.Gate.Leave;
@@ -641,10 +745,17 @@ begin
   Result.ErrorCode := '';
   Result.ErrorMessage := '';
   Handler := TJwtTokenHandler.Create(FSecretKey, 'dext-idp', 'dext', 15);
-  Result.AccessToken := Handler.GenerateToken([
-    TClaim.Create('sub', LowerCase(AEmail)),
-    TClaim.Create('email', LowerCase(AEmail))
-  ]);
+  if AClientId <> '' then
+    Result.AccessToken := Handler.GenerateToken([
+      TClaim.Create('sub', LowerCase(AEmail)),
+      TClaim.Create('email', LowerCase(AEmail)),
+      TClaim.Create('client_id', AClientId)
+    ])
+  else
+    Result.AccessToken := Handler.GenerateToken([
+      TClaim.Create('sub', LowerCase(AEmail)),
+      TClaim.Create('email', LowerCase(AEmail))
+    ]);
   Refresh := RandomString(32);
   Result.RefreshToken := Refresh;
   Hash := HashToken(Refresh);
@@ -659,7 +770,9 @@ var
   RecordText: string;
   Salt: string;
   Ticket: string;
+  StoreLock: TObject;
 begin
+
   Result.Ok := False;
   Result.NeedsTwoFactor := False;
   Result.Locked := False;
@@ -670,7 +783,13 @@ begin
   Result.ErrorMessage := 'Invalid email or password';
   if not EmailAllowed(AEmail) then
     Exit;
-  TCriticalSection(FLock).Enter;
+  StoreLock := AcquireStoreLock;
+  if StoreLock = nil then
+  begin
+    Result.ErrorCode := 'store_busy';
+    Result.ErrorMessage := 'Identity store is busy';
+    Exit;
+  end;
   try
     if not LoadUser(AEmail, RecordText) then
       Exit;
@@ -711,7 +830,7 @@ begin
     SaveUser(AEmail, RecordText);
     Result := IssueTokens(AEmail, AClientId);
   finally
-    TCriticalSection(FLock).Leave;
+    ReleaseStoreLock(StoreLock);
   end;
 end;
 
@@ -725,6 +844,7 @@ var
   Step: Int64;
   LastStep: Int64;
   Parts: TArray<string>;
+  StoreLock: TObject;
 begin
   Result.Ok := False;
   Result.NeedsTwoFactor := False;
@@ -734,7 +854,13 @@ begin
   Result.RefreshToken := '';
   Result.ErrorCode := 'invalid_code';
   Result.ErrorMessage := 'Invalid authentication code';
-  TCriticalSection(FLock).Enter;
+  StoreLock := AcquireStoreLock;
+  if StoreLock = nil then
+  begin
+    Result.ErrorCode := 'store_busy';
+    Result.ErrorMessage := 'Identity store is busy';
+    Exit;
+  end;
   try
     Pending := '';
     if not FPending.TryGetValue(APendingTicket, Pending) then
@@ -801,7 +927,7 @@ begin
     SaveUser(Email, RecordText);
     Result := IssueTokens(Email, ClientId);
   finally
-    TCriticalSection(FLock).Leave;
+    ReleaseStoreLock(StoreLock);
   end;
 end;
 
@@ -828,14 +954,12 @@ procedure TIdentityProvider.RegisterClient(const AClientId, ARedirectUris: strin
 begin
   FClients.AddOrSetValue(AClientId, ARedirectUris);
   if FStoreDirectory <> '' then
-    WriteStoreText(TPath.Combine(FStoreDirectory, 'client-' + AClientId + '.txt'),
-      ARedirectUris);
+    WriteStoreText(ClientPath(AClientId), ARedirectUris);
 end;
 
 function TIdentityProvider.ClientRegistered(const AClientId: string): Boolean;
 var
   Uris: string;
-  Path: string;
 begin
   Result := False;
   if AClientId = '' then
@@ -844,8 +968,7 @@ begin
     Exit(True);
   if FStoreDirectory = '' then
     Exit;
-  Path := TPath.Combine(FStoreDirectory, 'client-' + AClientId + '.txt');
-  Result := TFile.Exists(Path);
+  Result := TFile.Exists(ClientPath(AClientId));
 end;
 
 function TIdentityProvider.RedirectUriAllowed(const AClientId, ARedirectUri: string): Boolean;
@@ -860,7 +983,7 @@ begin
   begin
     if FStoreDirectory = '' then
       Exit;
-    Path := TPath.Combine(FStoreDirectory, 'client-' + AClientId + '.txt');
+    Path := ClientPath(AClientId);
     if not TFile.Exists(Path) then
       Exit;
     Uris := TFile.ReadAllText(Path, TEncoding.UTF8);
@@ -877,8 +1000,7 @@ begin
     Exit;
   FClientSecrets.AddOrSetValue(AClientId, ASecret);
   if FStoreDirectory <> '' then
-    WriteStoreText(TPath.Combine(FStoreDirectory, 'client-secret-' + AClientId + '.txt'),
-      ASecret);
+    WriteStoreText(ClientSecretPath(AClientId), ASecret);
 end;
 
 function TIdentityProvider.ClientHasSecret(const AClientId: string): Boolean;
@@ -893,7 +1015,7 @@ begin
     Exit(Secret <> '');
   if FStoreDirectory = '' then
     Exit;
-  Path := TPath.Combine(FStoreDirectory, 'client-secret-' + AClientId + '.txt');
+  Path := ClientSecretPath(AClientId);
   Result := TFile.Exists(Path) and (TFile.ReadAllText(Path, TEncoding.UTF8) <> '');
 end;
 
@@ -907,7 +1029,7 @@ begin
   begin
     if FStoreDirectory = '' then
       Exit;
-    Path := TPath.Combine(FStoreDirectory, 'client-secret-' + AClientId + '.txt');
+    Path := ClientSecretPath(AClientId);
     if not TFile.Exists(Path) then
       Exit;
     Stored := TFile.ReadAllText(Path, TEncoding.UTF8);
@@ -915,18 +1037,18 @@ begin
   Result := (Stored <> '') and ConstantEqual(Stored, ASecret);
 end;
 
-function TIdentityProvider.InspectRefresh(const ARefreshToken, AClientId: string;
-  out AEmail: string): Boolean;
+function TIdentityProvider.InspectRefresh(const ARefreshToken: string;
+  out AEmail, ABoundClient: string): Boolean;
 var
   Hash: string;
   Path: string;
   Payload: string;
   Parts: TArray<string>;
   Used: string;
-  BoundClient: string;
 begin
   Result := False;
   AEmail := '';
+  ABoundClient := '';
   if ARefreshToken = '' then
     Exit;
   Hash := HashToken(ARefreshToken);
@@ -944,19 +1066,14 @@ begin
   Parts := Payload.Split(['|']);
   AEmail := Parts[0];
   Used := '';
-  BoundClient := '';
   if Length(Parts) > 1 then
     Used := Parts[1];
   if Length(Parts) > 2 then
-    BoundClient := Parts[2];
+    ABoundClient := Parts[2];
   if (Used = '1') or (AEmail = '') then
   begin
     AEmail := '';
-    Exit;
-  end;
-  if (BoundClient <> '') and (BoundClient <> AClientId) then
-  begin
-    AEmail := '';
+    ABoundClient := '';
     Exit;
   end;
   Result := True;

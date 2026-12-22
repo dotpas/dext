@@ -21,13 +21,13 @@ begin
 end;
 ```
 
-Pass the same store directory to every process that shares users and refresh tokens. An empty directory keeps state in memory. On POSIX the store files are written with mode 0600.
+Pass the same store directory to every process that shares users and refresh tokens. The path is normalized, so `/var/idp` and `/var/idp/.` share one lock. An empty directory keeps state in memory. On POSIX the store directory is mode 0700 and each store file is created as 0600.
 
 ## Login and two-factor
 
 `Login` checks the password. When TOTP is enabled with `EnableTwoFactor`, a correct password returns `NeedsTwoFactor` and a `PendingTicket`. `AccessToken` and `RefreshToken` stay empty until `CompleteTwoFactor` accepts the current code.
 
-Wrong passwords and wrong TOTP codes increment the same failure counter. A correct password does not clear that counter while TOTP is still required. The counter clears only after the second factor succeeds. After five failures the account locks for 15 minutes. A locked account cannot finish login with the password alone or with a later code. A TOTP code that already completed a login cannot be used again.
+Wrong passwords and wrong TOTP codes increment the same failure counter. A correct password does not clear that counter while TOTP is still required. The counter clears only after the second factor succeeds. After five failures the account locks for 15 minutes. A locked account cannot finish login with the password alone or with a later code. A TOTP code that already completed a login cannot be used again. Login and the second factor take the same directory lock as refresh rotation, so two instances cannot accept the same code or lose a failed attempt.
 
 ## Account linking
 
@@ -35,7 +35,7 @@ Wrong passwords and wrong TOTP codes increment the same failure counter. A corre
 
 ## Refresh rotation
 
-`RotateRefresh` consumes the presented refresh token and issues a new pair. A second use of the consumed token fails. Instances that share the store directory take a process-wide lock and an exclusive file lock around that consume-and-issue step, so only one rotation wins. A busy lock waits instead of raising. When login was issued for a client, pass that same client id to `RotateRefresh`. A refresh token bound to one client fails for any other client.
+`RotateRefresh` consumes the presented refresh token and issues a new pair. A second use of the consumed token fails. Instances that share the store directory take a process-wide lock and an exclusive file lock around that consume-and-issue step, so only one rotation wins. A busy lock waits until the holder releases it. The wait is not cut off at five seconds, and a valid refresh is not reported as `invalid_grant` just because the lock was busy. When login was issued for a client, pass that same client id to `RotateRefresh`. A refresh token bound to one client fails for any other client.
 
 `RegisterUser` rejects an email that contains `|`, a quote, a backslash, or another character that would break the store record or JSON.
 
@@ -43,7 +43,7 @@ Refresh tokens and pending tickets come from `Dext.Security.Csprng`.
 
 ## Redirect URI and login page
 
-`RegisterClient` stores the allowed redirect URIs. `ClientRegistered` is true after that call. `RedirectUriAllowed` requires an exact string match.
+`RegisterClient` stores the allowed redirect URIs. `ClientRegistered` is true after that call. Disk files use a hash of the client id, so `secret-svc` is not treated as the client `svc`. `RedirectUriAllowed` requires an exact string match.
 
 `LoginPageHtml` writes the login form. The form posts to `/idp/login`. The page HTML-encodes the error text.
 
@@ -75,9 +75,9 @@ A valid authorize request returns the login page. Hidden fields carry the author
 
 `POST /token` reads the form body. `grant_type=authorization_code` requires the code, the same `redirect_uri`, the `client_id`, and a `code_verifier` whose S256 hash matches the challenge. A wrong verifier, a reused code, or a redirect URI that does not match returns `invalid_grant`. The refresh token issued for that login is bound to the client. `grant_type=refresh_token` calls `RotateRefresh` with that `client_id`. The presented refresh token is consumed, and another client cannot rotate it.
 
-`grant_type=client_credentials` requires a registered client and its secret, sent as `client_secret` or as HTTP Basic. The response contains an access token and no refresh token. A missing or wrong secret returns `invalid_client`.
+`grant_type=client_credentials` requires a registered client and its secret, sent as `client_secret` in the POST body or as HTTP Basic. A `client_secret` in the query string is rejected with `invalid_request`. The response contains an access token and no refresh token. A missing or wrong secret returns `invalid_client`.
 
-`POST /introspect` requires the same client authentication. A valid access token or an unused refresh token returns `active` true, with `sub` and `client_id`. Any other token returns `active` false. Introspection does not consume a refresh token.
+`POST /introspect` requires the same client authentication. A valid access token or an unused refresh token returns `active` true, with `sub` and the `client_id` that received the token. A token issued to `web` still reports `client_id` `web` when `svc` asks. Any other token returns `active` false. Introspection does not consume a refresh token.
 
 A post to `/idp/login` without authorize parameters still signs the user in and returns the token JSON. That keeps the login page usable on its own.
 

@@ -9,7 +9,7 @@ Quick reference for Dext types and ORM mappings.
 | `Prop<T>` | Smart property wrapper | N/A (compile-time) |
 | `Nullable<T>` | Nullable value | `NULL` columns |
 | `ILazy<T>` | Lazy-loaded reference | Foreign keys |
-| `TUUID` | RFC 9562 UUID | `UUID` / `GUID` |
+| `TUUID` | RFC 9562 UUID. `NewV7` reads the clock once, in UTC. | `UUID` / `GUID` |
 
 ## Nullable<T>: Local Variable Initialization
 

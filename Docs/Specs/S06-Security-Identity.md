@@ -47,10 +47,10 @@ Establish a top-tier security layer for Dext applications. Provide native suppor
 - JWT header `alg` must match the configured algorithm. HS256 rejects PEM/JWK secrets. HMAC compare is constant-time. RS256, ES256, and PS256 verify PEM and JWK through OpenSSL libcrypto on Windows and Linux, and issue tokens when a PEM private key is configured.
 - IOCP and Epoll use a 30 second header wait when `HeaderWaitTimeoutSec` is 0. `MinRequestBodyDataRate` 0 uses a 240 bytes/sec minimum body rate. Http.sys keeps 0 as the system default.
 - HTTP client does not follow redirects by default and does not ignore certificate errors. Gateway Lite copies `Authorization` upstream only with `ForwardAuthorization`.
-- Framework secrets and UUID v7 random bits use `Dext.Security.Csprng`.
+- Framework secrets and UUID v7 random bits use `Dext.Security.Csprng`. UUID v7 reads the clock once.
 - Native servers enforce body size, strict chunked CRLF, query pair caps, and drop response headers that contain CR/LF.
-- `TIdentityProvider` issues login with mandatory TOTP when enabled, lockout on wrong passwords and codes, confirmed-email linking, CSPRNG refresh tokens, exclusive-lock refresh rotation, HTML-encoded login errors, and exact redirect URI match.
-- `TIdentityOAuthServer` maps discovery, `/authorize`, `/token`, PKCE S256, refresh, and `/idp/login`. An invalid redirect URI returns 400 and does not redirect.
+- `TIdentityProvider` issues login with mandatory TOTP when enabled, lockout on wrong passwords and codes, confirmed-email linking, CSPRNG refresh tokens, exclusive-lock refresh rotation, HTML-encoded login errors, and exact redirect URI match. Login and TOTP take the same directory lock as refresh. The store path is normalized. POSIX store files are created as 0600 and the directory as 0700. Client files are named from a hash of the client id.
+- `TIdentityOAuthServer` maps discovery, `/authorize`, `/token`, PKCE S256, client credentials, introspection, refresh, and `/idp/login`. An invalid redirect URI returns 400 and does not redirect. `client_secret` is accepted only in the POST body or HTTP Basic. Introspection returns the client id stored on the token.
 
 ## 4. Acceptance Criteria
 - [ ] A developer can secure an API with 3 lines of code: `.AddAuthentication.AddJwtBearer(...)`.

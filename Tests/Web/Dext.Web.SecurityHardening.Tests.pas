@@ -63,6 +63,8 @@ type
     [Test]
     procedure UuidV7_TimestampIsUtc;
     [Test]
+    procedure UuidV7_TimestampsDoNotGoBackward;
+    [Test]
     procedure DataApi_RequireAuthentication_DefaultsToTrue;
     [Test]
     procedure Gateway_DoesNotForwardAuthorizationByDefault;
@@ -264,6 +266,26 @@ begin
   if Delta < 0 then
     Delta := -Delta;
   Should(Delta < 5000).BeTrue;
+end;
+
+procedure TSecurityHardeningTests.UuidV7_TimestampsDoNotGoBackward;
+var
+  Previous, Current: Int64;
+  Id: TUUID;
+  Bytes: TArray<Byte>;
+  i: Integer;
+begin
+  Previous := 0;
+  for i := 1 to 20000 do
+  begin
+    Id := TUUID.NewV7;
+    Bytes := Id.ToBytes;
+    Current := (Int64(Bytes[0]) shl 40) or (Int64(Bytes[1]) shl 32) or
+      (Int64(Bytes[2]) shl 24) or (Int64(Bytes[3]) shl 16) or
+      (Int64(Bytes[4]) shl 8) or Bytes[5];
+    Should(Current >= Previous).BeTrue;
+    Previous := Current;
+  end;
 end;
 
 procedure TSecurityHardeningTests.DataApi_RequireAuthentication_DefaultsToTrue;
