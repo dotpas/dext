@@ -225,7 +225,8 @@ uses
   IdIOHandlerSocket,
   IdSocketHandle,
   Dext.Json.Utf8,
-  Dext.Codecs.Registry;
+  Dext.Codecs.Registry,
+  Dext.Http.Safety;
 
 { TDextIndyHttpRequest }
 
@@ -289,8 +290,10 @@ function TDextIndyHttpRequest.ParseQueryString(const AQuery: string): IStringDic
 var
   P, EndP: PChar;
   Key, Value: string;
+  DecodedKey, DecodedValue: string;
   Len: Integer;
   EqP, AmpP: PChar;
+  PairCount: Integer;
 begin
   Result := TCollections.CreateStringDictionary(True);
   if AQuery = '' then Exit;
@@ -298,6 +301,7 @@ begin
   P := PChar(AQuery);
   Len := Length(AQuery);
   EndP := P + Len;
+  PairCount := 0;
 
   while P < EndP do
   begin
@@ -311,13 +315,24 @@ begin
     begin
       SetString(Key, P, EqP - P);
       SetString(Value, EqP + 1, AmpP - (EqP + 1));
-      Result.SetItem(TIdURI.URLDecode(Key), TIdURI.URLDecode(Value));
+      DecodedKey := TIdURI.URLDecode(Key);
+      DecodedValue := TIdURI.URLDecode(Value);
+      if QueryPairRejected(PairCount, DecodedKey, DecodedValue) then
+        Break;
+      Result.SetItem(DecodedKey, DecodedValue);
+      Inc(PairCount);
     end
     else
     begin
       SetString(Key, P, AmpP - P);
       if Key <> '' then
-        Result.SetItem(TIdURI.URLDecode(Key), '');
+      begin
+        DecodedKey := TIdURI.URLDecode(Key);
+        if QueryPairRejected(PairCount, DecodedKey, '') then
+          Break;
+        Result.SetItem(DecodedKey, '');
+        Inc(PairCount);
+      end;
     end;
 
     P := AmpP + 1;
@@ -697,6 +712,8 @@ end;
 // NEW: Add header to response
 procedure TDextIndyHttpResponse.AddHeader(const AName, AValue: string);
 begin
+  if HeaderHasCtl(AName, AValue) then
+    Exit;
   FResponseInfo.CustomHeaders.AddValue(AName, AValue);
   if FHeaders <> nil then
     FHeaders.AddOrSetValue(AName, AValue);

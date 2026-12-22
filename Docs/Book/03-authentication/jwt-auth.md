@@ -145,6 +145,11 @@ Tokens are automatically validated by the `UseAuthentication` middleware:
 - ✅ Expiration check
 - ✅ Issuer validation (if configured)
 - ✅ Audience validation (if configured)
+- ✅ Header `alg` must match the configured algorithm
+- ✅ HS256 rejects a PEM or JWK used as the HMAC secret
+- ✅ HMAC signatures are compared in constant time
+
+RS256 verifies a PEM public key with OpenSSL `libcrypto` on Windows and Linux. JWK RS256 verification stays on Windows CNG. See [Security hardening](security-hardening.md).
 
 ---
 

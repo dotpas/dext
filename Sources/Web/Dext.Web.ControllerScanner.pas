@@ -321,6 +321,7 @@ var
   ControllerPolicy: string;
   MethodRoles: string;
   MethodPolicy: string;
+  ScanType: TRttiType;
 begin
   Result := 0;
   Controllers := FindControllers;
@@ -414,15 +415,20 @@ begin
       ControllerRoles := '';
       ControllerPolicy := '';
 
-      // Check controller level [Authorize]
-      for Attr in Controller.RttiType.GetAttributes do
-        if (Attr is Dext.Auth.Attributes.AuthorizeAttribute) or (Attr.ClassName = 'AuthorizeAttribute') then
-        begin
-          ControllerRequiresAuth := True;
-          SecuritySchemes.Add(Dext.Auth.Attributes.AuthorizeAttribute(Attr).Scheme);
-          ControllerRoles := Dext.Auth.Attributes.AuthorizeAttribute(Attr).Roles;
-          ControllerPolicy := Dext.Auth.Attributes.AuthorizeAttribute(Attr).Policy;
-        end;
+      // Check controller level [Authorize], including a base controller.
+      ScanType := Controller.RttiType;
+      while ScanType <> nil do
+      begin
+        for Attr in ScanType.GetAttributes do
+          if (Attr is Dext.Auth.Attributes.AuthorizeAttribute) or (Attr.ClassName = 'AuthorizeAttribute') then
+          begin
+            ControllerRequiresAuth := True;
+            SecuritySchemes.Add(Dext.Auth.Attributes.AuthorizeAttribute(Attr).Scheme);
+            ControllerRoles := Dext.Auth.Attributes.AuthorizeAttribute(Attr).Roles;
+            ControllerPolicy := Dext.Auth.Attributes.AuthorizeAttribute(Attr).Policy;
+          end;
+        ScanType := ScanType.BaseType;
+      end;
 
       // Check method level attributes
       MethodRoles := '';

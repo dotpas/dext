@@ -168,7 +168,8 @@ uses
   System.Rtti,
   System.NetEncoding,
   Dext.Json,
-  Dext.Json.Types;
+  Dext.Json.Types,
+  Dext.Http.Safety;
 
 { Path containment }
 
@@ -455,6 +456,7 @@ begin
     FileStream := TFileStream.Create(AFilePath, fmOpenRead or fmShareDenyWrite);
     try
       AContext.Response.SetContentType(GetContentType(AFilePath));
+      AContext.Response.AddHeader('X-Content-Type-Options', 'nosniff');
       AContext.Response.SetContentLength(FileStream.Size);
       
       // âœ… Use efficient Stream writing

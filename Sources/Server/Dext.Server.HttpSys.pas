@@ -344,7 +344,7 @@ type
   /// <summary>
   ///   Raw connection implementation wrapper for Windows http.sys.
   /// </summary>
-  TDextHttpSysConnection = class(TInterfacedObject, IDextServerConnection)
+  TDextHttpSysConnection = class(TInterfacedObject, IDextServerConnection, IDextTlsInfo)
   private
     FConnectionId: HTTP_CONNECTION_ID;
     FSecure: Boolean;
@@ -377,6 +377,12 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>TLS version. Http.sys request SSL info does not expose the protocol name.</summary>
+    function GetTlsVersion: string;
+    /// <summary>TLS cipher. Http.sys request SSL info does not expose the suite name.</summary>
+    function GetTlsCipher: string;
+    /// <summary>TLS group. Http.sys request SSL info does not expose the group name.</summary>
+    function GetTlsGroup: string;
     /// <summary>Closes the connection.</summary>
     procedure Close;
 
@@ -399,6 +405,7 @@ type
     FConnectionCache: TDextHttpSysConnection;
     procedure DispatchRequest(AContext: TDextHttpSysContext);
     procedure PostBodyReceive(AContext: TDextHttpSysContext);
+    procedure RejectPayloadTooLarge(AContext: TDextHttpSysContext);
   protected
     procedure Execute; override;
   public
@@ -514,7 +521,8 @@ uses
   Dext.WebSocket.Handshake,
   Dext.WebSocket.Protocol,
   Dext.Core.Span,
-  Dext.Utils;
+  Dext.Utils,
+  Dext.Http.Safety;
 
 const
   FILE_SKIP_COMPLETION_PORT_ON_SUCCESS = $1;
@@ -1779,6 +1787,8 @@ var
 begin
   if FHeadersSent then
     raise EInvalidOp.Create('Headers already sent');
+  if HeaderHasCtl(AName, AValue) then
+    Exit;
 
   if (not SameText(AName, 'Set-Cookie')) and
      KnownResponseHeadersMapGlobal.TryGetValue(AName, Index) then
@@ -2672,6 +2682,21 @@ begin
   Result := FSecure;
 end;
 
+function TDextHttpSysConnection.GetTlsVersion: string;
+begin
+  Result := '';
+end;
+
+function TDextHttpSysConnection.GetTlsCipher: string;
+begin
+  Result := '';
+end;
+
+function TDextHttpSysConnection.GetTlsGroup: string;
+begin
+  Result := '';
+end;
+
 function TDextHttpSysConnection.SupportsUpgrade: Boolean;
 begin
   Result := FSecWebSocketKey <> '';
@@ -2900,6 +2925,25 @@ begin
   end;
 end;
 
+procedure TDextHttpSysWorker.RejectPayloadTooLarge(AContext: TDextHttpSysContext);
+var
+  RawResponse: IDextRawResponse;
+begin
+  AContext.FResponse := FEngine.FResponsePool.Acquire(FEngine, FReqQueue,
+    AContext.FRequestId, AContext);
+  RawResponse := AContext.FResponse;
+  try
+    RawResponse.SetStatus(413, 'Content Too Large');
+    RawResponse.SetHeader('Connection', 'close');
+    RawResponse.Close;
+  finally
+    RawResponse := nil;
+    AContext.FResponse := nil;
+    TInterlocked.Decrement(FEngine.FActiveConnections);
+    FEngine.ReleaseContext(AContext);
+  end;
+end;
+
 procedure TDextHttpSysWorker.DispatchRequest(AContext: TDextHttpSysContext);
 var
   Connection: IDextServerConnection;
@@ -2921,7 +2965,14 @@ begin
   RawResponse := AContext.FResponse;
   try
     try
-      if Assigned(FEngine.FOnRequest) then
+      if Assigned(FEngine.FOptions.OnAcceptConnection) and
+         (not FEngine.FOptions.OnAcceptConnection(Connection.RemoteAddress,
+           Connection.RemotePort)) then
+      begin
+        RawResponse.SetStatus(403, 'Forbidden');
+        RawResponse.SetHeader('Connection', 'close');
+      end
+      else if Assigned(FEngine.FOnRequest) then
         FEngine.FOnRequest(Connection, RawRequest, RawResponse);
     except
       on E: Exception do
@@ -3050,7 +3101,10 @@ begin
             Inc(BodyChunk);
           end;
 
-          if (PHTTP_REQUEST(@Context.FBuffer[0]).Flags and
+          if (FEngine.FOptions.MaxRequestBodySize > 0) and
+             (Context.FPrefetchedBody.Size > FEngine.FOptions.MaxRequestBodySize) then
+            RejectPayloadTooLarge(Context)
+          else if (PHTTP_REQUEST(@Context.FBuffer[0]).Flags and
               HTTP_REQUEST_FLAG_MORE_ENTITY_BODY_EXISTS) <> 0 then
             PostBodyReceive(Context)
           else
@@ -3068,8 +3122,7 @@ begin
                (Context.FPrefetchedBody.Size + Transferred >
                 FEngine.FOptions.MaxRequestBodySize) then
             begin
-              TInterlocked.Decrement(FEngine.FActiveConnections);
-              FEngine.ReleaseContext(Context);
+              RejectPayloadTooLarge(Context);
               Continue;
             end;
             Context.FPrefetchedBody.WriteBuffer(Context.FBodyBuffer[0],

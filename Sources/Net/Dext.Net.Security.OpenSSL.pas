@@ -88,6 +88,9 @@ type
     function DoHandshake: TDextTLSEngineStatus;
     function IsHandshakeCompleted: Boolean;
     function GetNegotiatedALPN: string;
+    function GetNegotiatedVersion: string;
+    function GetNegotiatedCipher: string;
+    function GetNegotiatedGroup: string;
     function GetLastIOStatus: TDextTLSIOStatus;
     function GetLastErrorCode: NativeUInt;
     function GetPendingEncryptedBytes: NativeInt;
@@ -180,6 +183,11 @@ function SSL_set_alpn_protos(ssl: PSSL; const protos: PByte; protos_len: Cardina
 procedure SSL_get0_alpn_selected(ssl: PSSL; out data: PByte; out len: Cardinal); cdecl; external LIBSSL_DLL name 'SSL_get0_alpn_selected';
 function SSL_select_next_proto(out out_: PByte; out outlen: Byte;
   const server: PByte; server_len: Cardinal; const client: PByte; client_len: Cardinal): Integer; cdecl; external LIBSSL_DLL name 'SSL_select_next_proto';
+function SSL_get_version(ssl: PSSL): PAnsiChar; cdecl; external LIBSSL_DLL name 'SSL_get_version';
+function SSL_get_current_cipher(ssl: PSSL): Pointer; cdecl; external LIBSSL_DLL name 'SSL_get_current_cipher';
+function SSL_CIPHER_get_name(cipher: Pointer): PAnsiChar; cdecl; external LIBSSL_DLL name 'SSL_CIPHER_get_name';
+function SSL_get_negotiated_group(ssl: PSSL): Integer; cdecl; external LIBSSL_DLL name 'SSL_get_negotiated_group';
+function SSL_group_to_name(ssl: PSSL; id: Integer): PAnsiChar; cdecl; external LIBSSL_DLL name 'SSL_group_to_name';
 
 function BIO_s_mem: PBIO_METHOD; cdecl; external LIBCRYPTO_DLL name 'BIO_s_mem';
 function BIO_new(type_: PBIO_METHOD): PBIO; cdecl; external LIBCRYPTO_DLL name 'BIO_new';
@@ -596,6 +604,45 @@ begin
   Result := FNegotiatedALPN;
 end;
 
+function TDextOpenSSLTLSEngine.GetNegotiatedVersion: string;
+begin
+  Result := '';
+  if (FSSL <> nil) and FHandshakeCompleted then
+    Result := string(AnsiString(SSL_get_version(FSSL)));
+end;
+
+function TDextOpenSSLTLSEngine.GetNegotiatedCipher: string;
+var
+  Cipher: Pointer;
+  Name: PAnsiChar;
+begin
+  Result := '';
+  if (FSSL = nil) or (not FHandshakeCompleted) then
+    Exit;
+  Cipher := SSL_get_current_cipher(FSSL);
+  if Cipher = nil then
+    Exit;
+  Name := SSL_CIPHER_get_name(Cipher);
+  if Name <> nil then
+    Result := string(AnsiString(Name));
+end;
+
+function TDextOpenSSLTLSEngine.GetNegotiatedGroup: string;
+var
+  GroupId: Integer;
+  Name: PAnsiChar;
+begin
+  Result := '';
+  if (FSSL = nil) or (not FHandshakeCompleted) then
+    Exit;
+  GroupId := SSL_get_negotiated_group(FSSL);
+  if GroupId = 0 then
+    Exit;
+  Name := SSL_group_to_name(FSSL, GroupId);
+  if Name <> nil then
+    Result := string(AnsiString(Name));
+end;
+
 function TDextOpenSSLTLSEngine.GetLastIOStatus: TDextTLSIOStatus;
 begin
   Result := FLastIOStatus;
@@ -764,6 +811,21 @@ begin
 end;
 
 function TDextOpenSSLTLSEngine.GetNegotiatedALPN: string;
+begin
+  Result := '';
+end;
+
+function TDextOpenSSLTLSEngine.GetNegotiatedVersion: string;
+begin
+  Result := '';
+end;
+
+function TDextOpenSSLTLSEngine.GetNegotiatedCipher: string;
+begin
+  Result := '';
+end;
+
+function TDextOpenSSLTLSEngine.GetNegotiatedGroup: string;
 begin
   Result := '';
 end;

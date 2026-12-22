@@ -134,7 +134,7 @@ App.UseGateway(
 - Matched path prefix is stripped; remainder is appended to the upstream base URL.
 - Unmatched paths call `Next`.
 - Per-route FixedWindow when `PermitLimit > 0`.
-- `RequireJwt` validates Bearer, sets `User`, forwards `Authorization`.
+- `RequireJwt` validates Bearer and sets `User`. Copy `Authorization` upstream only with `.ForwardAuthorization`.
 - Inject `TMemoryGatewayUpstream` via `.Upstream(...)` in tests.
 - Deferred: Redis limits, `gateway.yaml`, Hub proxy.
 

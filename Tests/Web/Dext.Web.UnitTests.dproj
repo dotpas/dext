@@ -128,6 +128,11 @@
         <DCCReference Include="Dext.Web.Idempotency.Tests.pas"/>
         <DCCReference Include="Dext.RateLimiting.Tests.pas"/>
         <DCCReference Include="Dext.Web.MapPatch.Tests.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Security.Csprng.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Http.Safety.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.Gateway.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Web.pas"/>
+        <DCCReference Include="Dext.Web.SecurityHardening.Tests.pas"/>
         <BuildConfiguration Include="Release">
             <Key>Cfg_2</Key>
             <CfgParent>Base</CfgParent>

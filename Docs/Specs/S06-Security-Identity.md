@@ -41,6 +41,14 @@ Establish a top-tier security layer for Dext applications. Provide native suppor
 - Strict integration with the `Dext.Web` pipeline.
 - Automatic injection of `ClaimsPrincipal` into the request context.
 
+## 5. Hardening defaults (2026)
+
+- DataAPI `RequireAuthentication` defaults to True. PUT binds the URL id to the body key. HTTP 500 does not return `E.Message`.
+- JWT header `alg` must match the configured algorithm. HS256 rejects PEM/JWK secrets. HMAC compare is constant-time. RS256 PEM verify uses OpenSSL libcrypto on Windows and Linux. JWK RS256 remains Windows CNG.
+- HTTP client does not follow redirects by default and does not ignore certificate errors. Gateway Lite copies `Authorization` upstream only with `ForwardAuthorization`.
+- Framework secrets and UUID v7 random bits use `Dext.Security.Csprng`.
+- Native servers enforce body size, strict chunked CRLF, query pair caps, and drop response headers that contain CR/LF.
+
 ## 4. Acceptance Criteria
 - [ ] A developer can secure an API with 3 lines of code: `.AddAuthentication.AddJwtBearer(...)`.
 - [ ] Support for "Social Login" (Login with Google) out of the box.

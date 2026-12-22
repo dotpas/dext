@@ -248,7 +248,11 @@ function JwtOptions(const ASecretKey: string = ''): TJwtOptionsBuilder;
 implementation
 
 uses
-  System.StrUtils;
+  System.StrUtils
+  {$IFDEF POSIX}
+  , Posix.Dlfcn
+  {$ENDIF}
+  ;
 
 { TClaim }
 
@@ -924,39 +928,232 @@ begin
   Result := headerStr + '.' + payloadStr + '.' + signature;
 end;
 
+function LooksLikePem(const AValue: string): Boolean;
+begin
+  Result := AValue.Trim.StartsWith('-----BEGIN');
+end;
+
+function LooksLikeJwk(const AValue: string): Boolean;
+begin
+  Result := AValue.Trim.StartsWith('{');
+end;
+
+function ConstantTimeEqual(const ALeft, ARight: string): Boolean;
+var
+  i: Integer;
+  Diff: Integer;
+begin
+  if Length(ALeft) <> Length(ARight) then
+    Exit(False);
+  Diff := 0;
+  for i := 1 to Length(ALeft) do
+    Diff := Diff or (Ord(ALeft[i]) xor Ord(ARight[i]));
+  Result := Diff = 0;
+end;
+
+function HeaderAlgorithmMatches(const AHeaderJson, AAlgorithm: string): Boolean;
+var
+  HeaderObj: TJSONObject;
+  AlgValue: TJSONValue;
+begin
+  Result := False;
+  try
+    HeaderObj := TJSONObject.ParseJSONValue(AHeaderJson) as TJSONObject;
+    if HeaderObj = nil then
+      Exit;
+    try
+      AlgValue := HeaderObj.Values['alg'];
+      if AlgValue = nil then
+        Exit;
+      Result := SameText(AlgValue.Value, AAlgorithm);
+    finally
+      HeaderObj.Free;
+    end;
+  except
+    Result := False;
+  end;
+end;
+
+function OpenSslVerifyRS256(const APublicKeyPem, AHeader, APayload,
+  ASignatureB64Url: string): Boolean;
+type
+  PBIO = Pointer;
+  PEVP_PKEY = Pointer;
+  PEVP_MD_CTX = Pointer;
+  PEVP_MD = Pointer;
+var
+  Lib: Pointer;
+  BIO_new_mem_buf: function(const buf: Pointer; len: Integer): PBIO; cdecl;
+  BIO_free: function(b: PBIO): Integer; cdecl;
+  PEM_read_bio_PUBKEY: function(bp: PBIO; x: PEVP_PKEY; cb: Pointer; u: Pointer): PEVP_PKEY; cdecl;
+  EVP_PKEY_free: procedure(pkey: PEVP_PKEY); cdecl;
+  EVP_MD_CTX_new: function: PEVP_MD_CTX; cdecl;
+  EVP_MD_CTX_free: procedure(ctx: PEVP_MD_CTX); cdecl;
+  EVP_sha256: function: PEVP_MD; cdecl;
+  EVP_DigestVerifyInit: function(ctx: PEVP_MD_CTX; pctx: Pointer; typ: PEVP_MD;
+    e: Pointer; pkey: PEVP_PKEY): Integer; cdecl;
+  EVP_DigestVerifyUpdate: function(ctx: PEVP_MD_CTX; const d: Pointer; cnt: NativeUInt): Integer; cdecl;
+  EVP_DigestVerifyFinal: function(ctx: PEVP_MD_CTX; const sig: PByte; siglen: NativeUInt): Integer; cdecl;
+  Bio: PBIO;
+  Key: PEVP_PKEY;
+  Ctx: PEVP_MD_CTX;
+  PemBytes: TBytes;
+  DataBytes: TBytes;
+  SigB64: string;
+  SigBytes: TBytes;
+  Data: string;
+
+  function LoadCrypto: Pointer;
+  begin
+    {$IFDEF MSWINDOWS}
+    Result := Pointer(LoadLibrary('libcrypto-3-x64.dll'));
+    if Result = nil then
+      Result := Pointer(LoadLibrary('libcrypto-3.dll'));
+    if Result = nil then
+      Result := Pointer(LoadLibrary('libeay32.dll'));
+    {$ELSE}
+    Result := Pointer(dlopen('libcrypto.so.3', RTLD_LAZY));
+    if Result = nil then
+      Result := Pointer(dlopen('libcrypto.so.1.1', RTLD_LAZY));
+    {$ENDIF}
+  end;
+
+  function CryptoProc(const AName: PAnsiChar): Pointer;
+  begin
+    {$IFDEF MSWINDOWS}
+    Result := GetProcAddress(HMODULE(Lib), AName);
+    {$ELSE}
+    Result := Pointer(dlsym(NativeUInt(Lib), AName));
+    {$ENDIF}
+  end;
+
+  procedure UnloadCrypto;
+  begin
+    if Lib = nil then
+      Exit;
+    {$IFDEF MSWINDOWS}
+    FreeLibrary(HMODULE(Lib));
+    {$ELSE}
+    dlclose(NativeUInt(Lib));
+    {$ENDIF}
+    Lib := nil;
+  end;
+
+begin
+  Result := False;
+  Lib := LoadCrypto;
+  if Lib = nil then
+    Exit;
+
+  try
+    @BIO_new_mem_buf := CryptoProc('BIO_new_mem_buf');
+    @BIO_free := CryptoProc('BIO_free');
+    @PEM_read_bio_PUBKEY := CryptoProc('PEM_read_bio_PUBKEY');
+    @EVP_PKEY_free := CryptoProc('EVP_PKEY_free');
+    @EVP_MD_CTX_new := CryptoProc('EVP_MD_CTX_new');
+    @EVP_MD_CTX_free := CryptoProc('EVP_MD_CTX_free');
+    @EVP_sha256 := CryptoProc('EVP_sha256');
+    @EVP_DigestVerifyInit := CryptoProc('EVP_DigestVerifyInit');
+    @EVP_DigestVerifyUpdate := CryptoProc('EVP_DigestVerifyUpdate');
+    @EVP_DigestVerifyFinal := CryptoProc('EVP_DigestVerifyFinal');
+    if not Assigned(BIO_new_mem_buf) or not Assigned(BIO_free) or
+       not Assigned(PEM_read_bio_PUBKEY) or not Assigned(EVP_PKEY_free) or
+       not Assigned(EVP_MD_CTX_new) or not Assigned(EVP_MD_CTX_free) or
+       not Assigned(EVP_sha256) or not Assigned(EVP_DigestVerifyInit) or
+       not Assigned(EVP_DigestVerifyUpdate) or not Assigned(EVP_DigestVerifyFinal) then
+      Exit;
+
+    PemBytes := TEncoding.UTF8.GetBytes(APublicKeyPem);
+    if Length(PemBytes) = 0 then
+      Exit;
+    Bio := BIO_new_mem_buf(@PemBytes[0], Length(PemBytes));
+    if Bio = nil then
+      Exit;
+    try
+      Key := PEM_read_bio_PUBKEY(Bio, nil, nil, nil);
+    finally
+      BIO_free(Bio);
+    end;
+    if Key = nil then
+      Exit;
+    try
+      SigB64 := ASignatureB64Url.Replace('-', '+', [rfReplaceAll]).Replace('_', '/', [rfReplaceAll]);
+      while (Length(SigB64) mod 4) <> 0 do
+        SigB64 := SigB64 + '=';
+      SigBytes := TNetEncoding.Base64.DecodeStringToBytes(SigB64);
+      if Length(SigBytes) = 0 then
+        Exit;
+      Data := AHeader + '.' + APayload;
+      DataBytes := TEncoding.UTF8.GetBytes(Data);
+      Ctx := EVP_MD_CTX_new;
+      if Ctx = nil then
+        Exit;
+      try
+        if EVP_DigestVerifyInit(Ctx, nil, EVP_sha256, nil, Key) <> 1 then
+          Exit;
+        if (Length(DataBytes) > 0) and
+           (EVP_DigestVerifyUpdate(Ctx, @DataBytes[0], Length(DataBytes)) <> 1) then
+          Exit;
+        Result := EVP_DigestVerifyFinal(Ctx, @SigBytes[0], Length(SigBytes)) = 1;
+      finally
+        EVP_MD_CTX_free(Ctx);
+      end;
+    finally
+      EVP_PKEY_free(Key);
+    end;
+  finally
+    UnloadCrypto;
+  end;
+end;
+
 function TJwtTokenHandler.VerifySignature(const AToken: string): Boolean;
 var
   dot1, dot2: Integer;
-  header, payload, signature: string;
+  header, payload,   signature: string;
   expectedSignature: string;
+  headerJson: string;
 begin
+  Result := False;
   dot1 := AToken.IndexOf('.');
   if dot1 < 0 then
-    Exit(False);
+    Exit;
   
   dot2 := AToken.IndexOf('.', dot1 + 1);
   if dot2 < 0 then
-    Exit(False);
+    Exit;
     
   if AToken.IndexOf('.', dot2 + 1) >= 0 then
-    Exit(False);
+    Exit;
 
   header := AToken.Substring(0, dot1);
   payload := AToken.Substring(dot1 + 1, dot2 - dot1 - 1);
   signature := AToken.Substring(dot2 + 1);
+
+  headerJson := Base64UrlDecode(header);
+  if not HeaderAlgorithmMatches(headerJson, FAlgorithm) then
+    Exit;
   
   if FAlgorithm = 'RS256' then
   begin
-    {$IFDEF MSWINDOWS}
-    Result := BCryptVerifyRS256(FPublicKey, header, payload, signature);
-    {$ELSE}
-    raise ENotSupportedException.Create('RS256 validation is only supported on Windows CNG currently.');
-    {$ENDIF}
+    if not (LooksLikePem(FPublicKey) or LooksLikeJwk(FPublicKey)) then
+      Exit;
+    if LooksLikePem(FPublicKey) then
+      Result := OpenSslVerifyRS256(FPublicKey, header, payload, signature)
+    else
+    begin
+      {$IFDEF MSWINDOWS}
+      Result := BCryptVerifyRS256(FPublicKey, header, payload, signature);
+      {$ELSE}
+      Result := False;
+      {$ENDIF}
+    end;
   end
   else
   begin
+    if LooksLikePem(FSecretKey) or LooksLikeJwk(FSecretKey) then
+      Exit;
     expectedSignature := CreateSignature(header, payload);
-    Result := signature = expectedSignature;
+    Result := ConstantTimeEqual(signature, expectedSignature);
   end;
 end;
 

@@ -270,7 +270,7 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
   - **DeveloperExceptionPage (`TDeveloperExceptionPageMiddleware`)** — Rich exception page and stack trace viewer for development mode.
   - **CORS (`TCorsMiddleware`)** — Strict CORS preflight checking (`OPTIONS` with `Origin` and `Access-Control-Request-Method`), allowlist validation for Origin, Method, and Headers returning `403 Forbidden` on invalid preflights, startup fail-fast against `AllowAnyOrigin + AllowCredentials`, and clean `Vary: Origin` header merging.
   - **Rate Limiting (`TRateLimitMiddleware`)** — Traffic control emitting standard **RFC 9333** headers (`RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, `Retry-After`) on both allowed and HTTP 429 rejected requests.
-  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Path/host routing to an upstream base URL, pluggable `IGatewayUpstream` (HTTP + memory), per-route FixedWindow limits, `X-Trace-Id` propagate-or-create, edge JWT via `RequireJwt`, fluent `App.UseGateway` / `TGatewayBuilder`.
+  - **Gateway Lite (`TGatewayMiddleware`, S83)** — Path/host routing to an upstream base URL, pluggable `IGatewayUpstream` (HTTP + memory), per-route FixedWindow limits, `X-Trace-Id` propagate-or-create, edge JWT via `RequireJwt`, fluent `App.UseGateway` / `TGatewayBuilder`. Inbound `Authorization` is copied upstream only with `ForwardAuthorization`.
   - **Response Caching (`TResponseCacheMiddleware`)** — Server-side HTTP response caching with strict protection against caching authenticated requests (`Authorization`, session/auth cookies), rejection of responses with `Set-Cookie` or `private`/`no-store`/`no-cache` directives, and automatic reconstruction of `Cache-Control: public, max-age=N` headers on cache HITs.
   - **Idempotency-Key (`TIdempotencyMiddleware`, S85)** — Replays the first successful 2xx response for duplicate POST/PUT/PATCH when the client sends `Idempotency-Key` (memory or Redis via `ICacheStore`). Fluent `App.UseIdempotency` / `TIdempotencyBuilder`.
   - **Compression (`TCompressionMiddleware`)** — Response compression via GZip.
@@ -315,6 +315,7 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
 - **Zero-Copy File Transmission (sendfile)**: Integrated support for direct file streaming using the non-blocking kernel `sendfile` system call, bypassing user-space copy buffers.
 - **Context Allocation Pooling**: Features a lock-free, thread-safe pre-allocated connection context pool (`TDextEpollContext`) to completely avoid heap fragmentation during highly concurrent connection spikes.
 - **Active Keep-Alive Sweep**: High-efficiency background sweep monitoring connection activity timestamps, automatically terminating idle descriptors (>15 seconds) under descriptor pressure, coupled with `SO_LINGER` socket teardown.
+- **Strict request framing**: Epoll uses the IOCP parser, waits for the full body, decodes chunked transfer, rejects CL+TE, and answers 413 when `MaxRequestBodySize` is exceeded. Bare LF in chunked framing is 400. `IDextTlsInfo` reports negotiated TLS version, cipher, and group.
 
 ### 3.7 Security, Identity & Authorization (S06)
 - **IClaimsPrincipal** — JWT, Basic Auth (RFC 7617), and Cookie authentication.
@@ -322,7 +323,9 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
 Dext features a native, high-performance security and identity engine based on industry standards (JWT, OAuth2, and OpenID Connect) to guarantee enterprise-level compliance and safety.
 
 ### 3.7.1 Cryptographic Engine and JWT Validation (`Dext.Auth.JWT`)
-- **TJwtTokenHandler** — Full-featured JSON Web Token (JWT) manager with native support for HS256 signatures and RS256 asymmetric validation.
+- **TJwtTokenHandler** — Full-featured JSON Web Token (JWT) manager with native support for HS256 signatures and RS256 asymmetric validation. Header `alg` must match the configured algorithm. HS256 rejects PEM/JWK secrets. HMAC comparison is constant-time. RS256 PEM verification uses OpenSSL libcrypto on Windows and Linux; JWK RS256 remains Windows CNG.
+- **CSPRNG (`Dext.Security.Csprng`)** — `RandomBytes` / `RandomString` from BCrypt or `/dev/urandom`. UUID v7 random bits use this source.
+- **HTTP safety (`Dext.Http.Safety`)** — Drop response headers with CR/LF/NUL, sanitize download names, cap query pairs at 64 and decoded values at 4096 characters, HTML/JS encode.
 - **Windows CNG Integration** — High-performance validation and signing dynamically leveraging Windows Native Cryptography APIs (`bcrypt.dll`), with a transparent fallback to `System.Hash` (Delphi XE8+) or Indy/OpenSSL for maximum compatibility across versions.
 - **Optimized Parsing** — Structured parsing of JWT tokens using fast string indexers (`IndexOf`) and memory spans (`TByteSpan`), avoiding heap allocations.
 - **Claims Handling** — Flexible claim records (`TClaim`) and a fluent identity builder (`TClaimsBuilder`).
@@ -382,7 +385,7 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 - Each filter generates an `IExpression` via `TStringExpressionParser.Parse` and is injected into the `ISpecification` — the same AST used by Smart Properties.
 
 #### TDataApiOptions — Fluent Configuration API
-- **Security** — `RequireAuth`, `RequireRole(roles)`, `RequireReadRole(roles)`, `RequireWriteRole(roles)` — Read/write permission separation with integrated JWT validation via `IClaimsPrincipal`.
+- **Security** — `RequireAuthentication` defaults to True. `RequireAuth`, `RequireRole(roles)`, `RequireReadRole(roles)`, `RequireWriteRole(roles)` — Read/write permission separation with integrated JWT validation via `IClaimsPrincipal`. PUT binds the URL id to the body key. HTTP 500 returns `Internal Server Error`.
 - **Allowed Methods** — `Allow([amGet, amGetList])` restricts which endpoints are generated.
 - **Multi-Tenancy** — `RequireTenant` for tenant isolation.
 - **Naming Strategy** — `UseSnakeCase`, `UseCamelCase` for serialization casing control.

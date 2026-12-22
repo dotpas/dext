@@ -103,11 +103,13 @@ type
     /// </summary>
     MaxBandwidth: Integer;
     /// <summary>
-    ///   Http.sys EntityBody timeout in seconds. 0 leaves the system default.
+    ///   Http.sys EntityBody timeout in seconds. 0 leaves the system default
+    ///   so existing applications keep the previous wait behavior.
     /// </summary>
     EntityBodyTimeoutSec: Integer;
     /// <summary>
-    ///   Http.sys HeaderWait timeout in seconds. 0 leaves the system default.
+    ///   Http.sys HeaderWait timeout in seconds. 0 leaves the system default
+    ///   so existing applications keep the previous wait behavior.
     /// </summary>
     HeaderWaitTimeoutSec: Integer;
     /// <summary>
@@ -150,6 +152,11 @@ type
     ValidateSslBinding: Boolean;
     /// <summary>Base path prefix (e.g. '/myapp').</summary>
     PathBase: string;
+    /// <summary>
+    ///   Optional accept hook. Return False to close the socket before TLS or
+    ///   a worker sees the connection. Nil accepts every peer.
+    /// </summary>
+    OnAcceptConnection: TFunc<string, Word, Boolean>;
 
     /// <summary>Creates a default configuration options record.</summary>
     class function Default: TServerEngineOptions; static;
@@ -211,6 +218,12 @@ type
       ABodyBytes: Int64): TServerEngineOptions;
     /// <summary>Configures the base path prefix (e.g. '/myapp').</summary>
     function WithPathBase(const APathBase: string): TServerEngineOptions;
+    /// <summary>
+    ///   Sets the accept hook. Return False from AHook to close the socket
+    ///   before TLS or a worker sees the connection.
+    /// </summary>
+    function WithOnAcceptConnection(
+      const AHook: TFunc<string, Word, Boolean>): TServerEngineOptions;
   end;
 
   /// <summary>
@@ -265,6 +278,7 @@ begin
   Result.HttpSysAppId := TGUID.Empty;
   Result.ValidateSslBinding := True;
   Result.PathBase := '';
+  Result.OnAcceptConnection := nil;
 end;
 
 function ServerEngineOptions: TServerEngineOptions;
@@ -414,6 +428,13 @@ function TServerEngineOptionsHelper.WithPathBase(
   const APathBase: string): TServerEngineOptions;
 begin
   Self.PathBase := APathBase;
+  Result := Self;
+end;
+
+function TServerEngineOptionsHelper.WithOnAcceptConnection(
+  const AHook: TFunc<string, Word, Boolean>): TServerEngineOptions;
+begin
+  Self.OnAcceptConnection := AHook;
   Result := Self;
 end;
 

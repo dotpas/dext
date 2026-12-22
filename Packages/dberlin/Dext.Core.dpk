@@ -97,6 +97,8 @@ contains
   Dext.I18n in '..\..\Sources\Core\Dext.I18n.pas',
   Dext.Core.DateUtils in '..\..\Sources\Core\Base\Dext.Core.DateUtils.pas',
   Dext.Types.UUID in '..\..\Sources\Core\Dext.Types.UUID.pas',
+  Dext.Security.Csprng in '..\..\Sources\Core\Dext.Security.Csprng.pas',
+  Dext.Http.Safety in '..\..\Sources\Core\Dext.Http.Safety.pas',
   Dext.MultiTenancy in '..\..\Sources\Core\Dext.MultiTenancy.pas',
   Dext.Hosting.AppState in '..\..\Sources\Core\Dext.Hosting.AppState.pas',
   Dext.Hosting.BackgroundService in '..\..\Sources\Core\Dext.Hosting.BackgroundService.pas',

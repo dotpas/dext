@@ -135,6 +135,12 @@ type
     function IsHandshakeCompleted: Boolean;
     /// <summary>Returns negotiated ALPN protocol if present (e.g. 'h2', 'http/1.1').</summary>
     function GetNegotiatedALPN: string;
+    /// <summary>Returns the negotiated TLS version, or empty before the handshake.</summary>
+    function GetNegotiatedVersion: string;
+    /// <summary>Returns the negotiated cipher suite, or empty before the handshake.</summary>
+    function GetNegotiatedCipher: string;
+    /// <summary>Returns the negotiated group, or empty when unavailable.</summary>
+    function GetNegotiatedGroup: string;
     /// <summary>Returns the status of the most recent TLS data operation.</summary>
     function GetLastIOStatus: TDextTLSIOStatus;
     /// <summary>Returns the most recent native TLS error code.</summary>

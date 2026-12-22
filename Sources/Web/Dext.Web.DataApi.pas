@@ -295,6 +295,7 @@ begin
   inherited Create;
   FAllowedMethods := AllApiMethods;
   FTenantIdRequired := False;
+  FRequireAuthentication := True;
   FNamingStrategy := TCaseStyle.CaseInherit;
   FEnumStyle := TEnumStyle.EnumInherit;
   FEnableSwagger := True;
@@ -428,7 +429,7 @@ class function TDataApiOptionsBuilder.Create: TDataApiOptionsBuilder;
 begin
   Result.FAllowedMethods := AllApiMethods;
   Result.FTenantIdRequired := False;
-  Result.FRequireAuthentication := False;
+  Result.FRequireAuthentication := True;
   Result.FRolesForRead := '';
   Result.FRolesForWrite := '';
   Result.FNamingStrategy := TCaseStyle.CaseInherit;
@@ -979,7 +980,7 @@ begin
     on E: Exception do
     begin
       Log.Error(E, 'DataApi: Error listing {0}', [FEntityClass.ClassName]);
-      Result := Results.StatusCode(500, E.Message);
+      Result := Results.StatusCode(500, 'Internal Server Error');
     end;
   end;
 end;
@@ -1014,7 +1015,7 @@ begin
     on E: Exception do
     begin
       Log.Error(E, 'DataApi: Error getting {0}', [FEntityClass.ClassName]);
-      Result := Results.StatusCode(500, E.Message);
+      Result := Results.StatusCode(500, 'Internal Server Error');
     end;
   end;
 end;
@@ -1074,7 +1075,7 @@ begin
     on E: Exception do
     begin
       Log.Error(E, 'DataApi: Error creating {0}', [FEntityClass.ClassName]);
-      Result := Results.StatusCode(500, E.Message);
+      Result := Results.StatusCode(500, 'Internal Server Error');
     end;
   end;
 end;
@@ -1087,6 +1088,10 @@ var
   Stream: TStream;
   JsonString: string;
   Auth: IResult;
+  EntityMap: TEntityMap;
+  KeyName: string;
+  PropMap: TPropertyMap;
+  BodyId: string;
 begin
   Log.Debug('DataApi: Updating {0}', [FEntityClass.ClassName]);
   try
@@ -1111,6 +1116,23 @@ begin
     if Entity = nil then
       raise Exception.Create('Could not deserialize request body.');
 
+    EntityMap := DbCtx.GetMapping(FEntityClass.ClassInfo) as TEntityMap;
+    if (EntityMap <> nil) and (EntityMap.Keys <> nil) and (EntityMap.Keys.Count = 1) then
+    begin
+      KeyName := EntityMap.Keys[0];
+      if EntityMap.Properties.TryGetValue(KeyName, PropMap) and (PropMap <> nil) and
+         (PropMap.Prop <> nil) then
+      begin
+        BodyId := PropMap.Prop.GetValue(Entity).ToString;
+        if not SameText(BodyId, IdStr) then
+        begin
+          Entity.Free;
+          Result := Results.BadRequest('URL id does not match body id');
+          Exit;
+        end;
+      end;
+    end;
+
     DbCtx.DataSet(FEntityClass.ClassInfo).Update(Entity);
     DbCtx.SaveChanges;
     
@@ -1119,7 +1141,7 @@ begin
     on E: Exception do
     begin
       Log.Error(E, 'DataApi: Error updating {0}', [FEntityClass.ClassName]);
-      Result := Results.StatusCode(500, E.Message);
+      Result := Results.StatusCode(500, 'Internal Server Error');
     end;
   end;
 end;
@@ -1156,7 +1178,7 @@ begin
     on E: Exception do
     begin
       Log.Error(E, 'DataApi: Error deleting {0}', [FEntityClass.ClassName]);
-      Result := Results.StatusCode(500, E.Message);
+      Result := Results.StatusCode(500, 'Internal Server Error');
     end;
   end;
 end;

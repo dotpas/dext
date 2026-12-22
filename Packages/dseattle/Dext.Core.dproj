@@ -145,6 +145,8 @@
         <DCCReference Include="..\..\Sources\Core\Dext.Validation.pas"/>
         <DCCReference Include="..\..\Sources\Core\Base\Dext.Core.DateUtils.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Types.UUID.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Security.Csprng.pas"/>
+        <DCCReference Include="..\..\Sources\Core\Dext.Http.Safety.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.MultiTenancy.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Hosting.AppState.pas"/>
         <DCCReference Include="..\..\Sources\Core\Dext.Hosting.BackgroundService.pas"/>

@@ -43,7 +43,8 @@ uses
   Dext.Json,
   Dext.Http.StatusCodes,
   Dext.Validation,
-  Dext.Core.Activator;
+  Dext.Core.Activator,
+  Dext.Http.Safety;
 
 type
   /// <summary>
@@ -1192,8 +1193,10 @@ begin
   end;
 
   AContext.Response.SetContentType(Mime);
+  AContext.Response.AddHeader('X-Content-Type-Options', 'nosniff');
   if FDownloadName <> '' then
-    AContext.Response.AddHeader('Content-Disposition', 'attachment; filename="' + FDownloadName + '"');
+    AContext.Response.AddHeader('Content-Disposition',
+      'attachment; filename="' + SafeDownloadFileName(FDownloadName) + '"');
 
   Stream := TFileStream.Create(FPath, fmOpenRead or fmShareDenyWrite);
   try

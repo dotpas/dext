@@ -64,8 +64,8 @@ begin
     LIOHandler.SSLOptions.RootCertFile := FRootFile;
 
   LIOHandler.SSLOptions.Mode := sslmServer;
-  LIOHandler.SSLOptions.Method := sslvSSLv23;
-  LIOHandler.SSLOptions.SSLVersions := [sslvSSLv23, sslvSSLv3, sslvTLSv1, sslvTLSv1_1, sslvTLSv1_2];
+  LIOHandler.SSLOptions.Method := sslvTLSv1_2;
+  LIOHandler.SSLOptions.SSLVersions := [sslvTLSv1_2];
   LIOHandler.SSLOptions.CipherList := '';
   LIOHandler.OnGetPassword := OnGetSSLPassword;
 

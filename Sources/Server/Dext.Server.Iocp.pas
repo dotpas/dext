@@ -42,7 +42,8 @@ uses
   Dext.Server.Engine.Interfaces,
   Dext.Server.Iocp.HttpParser,
   Dext.Collections.Dict,
-  Dext.Core.Span;
+  Dext.Core.Span,
+  Dext.Http.Safety;
 
 
 type
@@ -953,6 +954,8 @@ procedure TDextIocpResponse.SetHeader(const AName, AValue: string);
 begin
   if FHeadersSent then
     raise EInvalidOp.Create('Headers already sent');
+  if HeaderHasCtl(AName, AValue) then
+    Exit;
   FHeaders.AddOrSetValue(AName, AValue);
 end;
 
@@ -1307,6 +1310,15 @@ begin
         RemoteAddress := string(AnsiString(inet_ntoa(PSockAddrIn(RemoteAddr).sin_addr)));
         RemotePort := ntohs(PSockAddrIn(RemoteAddr).sin_port);
         LocalPort := ntohs(PSockAddrIn(LocalAddr).sin_port);
+
+        if Assigned(FEngine.FOptions.OnAcceptConnection) and
+           (not FEngine.FOptions.OnAcceptConnection(RemoteAddress, RemotePort)) then
+        begin
+          closesocket(IocpOverlapped.Socket);
+          Dispose(IocpOverlapped);
+          FEngine.QueueAccept;
+          Continue;
+        end;
 
         setsockopt(IocpOverlapped.Socket, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT,
           PAnsiChar(@FEngine.FListenSocket), SizeOf(FEngine.FListenSocket));

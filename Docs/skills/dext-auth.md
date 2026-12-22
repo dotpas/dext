@@ -272,7 +272,9 @@ Then require it on controllers with a dedicated attribute (Delphi has no named a
 * Evaluate in code: `TAuthorizationPolicyRegistry.Evaluate('Over18', Ctx.User)`
 
 ### Asymmetric Cryptography (RS256)
-When integrating with identity providers (Google, Azure AD, Keycloak), use RS256 signature validation. Load options with the public JWK key:
+The token header `alg` must match `Options.Algorithm`. HS256 rejects a PEM or JWK used as `SecretKey`. HMAC comparison is constant-time.
+
+When integrating with identity providers (Google, Azure AD, Keycloak), use RS256 signature validation. Prefer a PEM public key (`PublicKey`) so verification works through OpenSSL `libcrypto` on Windows and Linux. JWK (`PublicKeyJson`) verification remains Windows CNG:
 
 ```pascal
 Services.AddAuthentication(procedure(Options: TAuthenticationOptions)

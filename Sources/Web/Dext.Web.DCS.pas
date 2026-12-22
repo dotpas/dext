@@ -291,7 +291,8 @@ uses
   Dext.Hosting.ApplicationLifetime,
   Dext.Json,
   Dext.Json.Utf8,
-  Dext.Codecs.Registry;
+  Dext.Codecs.Registry,
+  Dext.Http.Safety;
 
 { TDextDCSFormFile }
 
@@ -432,7 +433,11 @@ begin
     begin
       Item := FRequest.Query.Items[I];
       if Item.Name <> '' then
+      begin
+        if QueryPairRejected(FQuery.Count, Item.Name, Item.Value) then
+          Break;
         FQuery.AddOrSetValue(Item.Name, Item.Value);
+      end;
     end;
   end;
   Result := FQuery;
@@ -714,6 +719,8 @@ end;
 
 procedure TDextDCSResponse.AddHeader(const AName, AValue: string);
 begin
+  if HeaderHasCtl(AName, AValue) then
+    Exit;
   FCustomHeaders.Add(AName + '=' + AValue);
   if FHeaders <> nil then
     FHeaders.AddOrSetValue(AName, AValue);

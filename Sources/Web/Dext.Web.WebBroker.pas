@@ -276,7 +276,8 @@ uses
   Dext.Web,
   Dext.Web.WebApplication,
   Dext.Json.Utf8,
-  Dext.Codecs.Registry;
+  Dext.Codecs.Registry,
+  Dext.Http.Safety;
 
 // Known header field names exposed by TWebRequest.GetFieldByName
 const
@@ -326,10 +327,13 @@ var
   EqIdx: Integer;
   Key: string;
   Value: string;
+  DecodedKey, DecodedValue: string;
+  PairCount: Integer;
 begin
   Result := TCollections.CreateStringDictionary(True);
   Len := Length(AQuery);
   PosIdx := 1;
+  PairCount := 0;
 
   while PosIdx <= Len do
   begin
@@ -353,13 +357,21 @@ begin
       begin
         Key := Copy(AQuery, StartIdx, EqIdx - StartIdx);
         Value := Copy(AQuery, EqIdx + 1, EndIdx - EqIdx);
-        Result.AddOrSetValue(TNetEncoding.URL.Decode(Key),
-          TNetEncoding.URL.Decode(Value));
+        DecodedKey := TNetEncoding.URL.Decode(Key);
+        DecodedValue := TNetEncoding.URL.Decode(Value);
+        if QueryPairRejected(PairCount, DecodedKey, DecodedValue) then
+          Break;
+        Result.AddOrSetValue(DecodedKey, DecodedValue);
+        Inc(PairCount);
       end
       else
       begin
         Key := Copy(AQuery, StartIdx, EndIdx - StartIdx + 1);
-        Result.AddOrSetValue(TNetEncoding.URL.Decode(Key), '');
+        DecodedKey := TNetEncoding.URL.Decode(Key);
+        if QueryPairRejected(PairCount, DecodedKey, '') then
+          Break;
+        Result.AddOrSetValue(DecodedKey, '');
+        Inc(PairCount);
       end;
     end;
 
@@ -842,6 +854,8 @@ end;
 
 procedure TDextWebBrokerResponse.AddHeader(const AName, AValue: string);
 begin
+  if HeaderHasCtl(AName, AValue) then
+    Exit;
   FCustomHeaders.Add(AName + '=' + AValue);
   if FHeaders <> nil then
     FHeaders.AddOrSetValue(AName, AValue);
