@@ -83,7 +83,9 @@ procedure TDextRequestClock.NoteHeadersDone(ANowTick: UInt64; ABodyBytes: Int64)
 begin
   if HeaderStartedTick = 0 then
     HeaderStartedTick := ANowTick;
-  BodyStartedTick := ANowTick;
+  // The body clock starts once. A later partial read must not restart the grace.
+  if BodyStartedTick = 0 then
+    BodyStartedTick := ANowTick;
   if ABodyBytes < 0 then
     BodyBytes := 0
   else

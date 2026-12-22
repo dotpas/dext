@@ -314,7 +314,7 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
 - **Kernel-level Pre-acceptance Optimization**: Implements socket-level `TCP_DEFER_ACCEPT` to postpone worker wake-ups until incoming payload arrives, and `TCP_FASTOPEN` (TFO) to support payload transmission in the initial SYN packet.
 - **Zero-Copy File Transmission (sendfile)**: Integrated support for direct file streaming using the non-blocking kernel `sendfile` system call, bypassing user-space copy buffers.
 - **Context Allocation Pooling**: Features a lock-free, thread-safe pre-allocated connection context pool (`TDextEpollContext`) to completely avoid heap fragmentation during highly concurrent connection spikes.
-- **Active Keep-Alive Sweep**: High-efficiency background sweep monitoring connection activity timestamps, automatically terminating idle descriptors (>15 seconds) under descriptor pressure, coupled with `SO_LINGER` socket teardown.
+- **Active Keep-Alive Sweep**: The worker sweep closes an in-flight request when the configured header wait, body rate, or body deadline expires, and closes an idle keep-alive connection after `KeepAliveTimeoutSec`, coupled with `SO_LINGER` socket teardown.
 - **Strict request framing**: Epoll uses the IOCP parser, waits for the full body, decodes chunked transfer, rejects CL+TE, and answers 413 when `MaxRequestBodySize` is exceeded. Bare LF in chunked framing is 400. `IDextTlsInfo` reports negotiated TLS version, cipher, and group. IOCP and Epoll default to a 30 second header wait and a 240 bytes/sec minimum body rate.
 
 ### 3.7 Security, Identity & Authorization (S06)

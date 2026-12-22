@@ -2163,7 +2163,10 @@ begin
       AContext.FReadLen, DecodedBody, ConsumeLen) of
       hcrIncomplete:
         begin
-          AContext.FClock.NoteHeadersDone(GetTickCount64, AContext.FReadLen - BodyOffset);
+          if AContext.FClock.BodyStartedTick = 0 then
+            AContext.FClock.NoteHeadersDone(GetTickCount64, AContext.FReadLen - BodyOffset)
+          else
+            AContext.FClock.NoteBodyBytes(AContext.FReadLen - BodyOffset);
           if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
             RejectAndClose(AContext, 408, 'Request Timeout')
           else if (MaxBody > 0) and ((AContext.FReadLen - BodyOffset) > (MaxBody + 65536)) then
@@ -2192,7 +2195,10 @@ begin
   begin
     if (ContentLength > 0) and ((AContext.FReadLen - BodyOffset) < ContentLength) then
     begin
-      AContext.FClock.NoteHeadersDone(GetTickCount64, AContext.FReadLen - BodyOffset);
+      if AContext.FClock.BodyStartedTick = 0 then
+        AContext.FClock.NoteHeadersDone(GetTickCount64, AContext.FReadLen - BodyOffset)
+      else
+        AContext.FClock.NoteBodyBytes(AContext.FReadLen - BodyOffset);
       if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
         RejectAndClose(AContext, 408, 'Request Timeout')
       else
@@ -2742,7 +2748,11 @@ begin
         begin
           Ctx := TDextEpollContext(FActiveContexts[j]);
           if SocketRequestExpired(Ctx.FClock, FEngine.FOptions, NowTicks) or
-             (NowTicks - Ctx.FLastActive > 15000) then
+             ((Ctx.FClock.HeaderStartedTick = 0) and
+              (FEngine.FOptions.KeepAliveTimeoutSec > 0) and
+              (NowTicks >= Ctx.FLastActive) and
+              ((NowTicks - Ctx.FLastActive) >=
+                Int64(FEngine.FOptions.KeepAliveTimeoutSec) * 1000)) then
           begin
             __close(Ctx.FFd);
             FActiveContexts.Delete(j);

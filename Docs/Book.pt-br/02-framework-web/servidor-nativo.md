@@ -116,7 +116,7 @@ Em vez de ter uma única thread aceitando conexões e distribuindo-as para threa
    - **TCP Fast Open (TFO)**: Permite que pacotes SYN iniciais tragam dados de requisição, economizando um RTT.
    - **Transmissão Zero-Copy (sendfile)**: Transmissão de arquivos via `sendfile()` transfere dados diretamente do descritor de arquivo para o descritor de rede no nível do kernel, sem alocar memória em espaço do usuário.
    - **Context Pooling**: Reutiliza instâncias de `TDextEpollContext` a partir de um pool local da thread de trabalho, mitigando fragmentação de heap.
-   - **Gerenciamento de Timeouts & Keep-Alive**: Limpeza ativa de sockets inativos (>15s) e configurações finas de keep-alive a nível de kernel para evitar esgotamento de descritores de arquivo.
+   - **Gerenciamento de Timeouts & Keep-Alive**: A varredura fecha a requisição em andamento quando a espera de cabeçalho, a taxa do corpo ou o prazo do corpo expira, e fecha a conexão keep-alive ociosa depois de `KeepAliveTimeoutSec`. Uma espera de cabeçalho negativa deixa o cliente silencioso aberto.
    - **SO_LINGER e Drenagem**: Encerramento controlado usando a opção `SO_LINGER` para garantir o envio total de pacotes pendentes antes do fechamento.
 
 ## Escalonamento de Windows Processor Groups

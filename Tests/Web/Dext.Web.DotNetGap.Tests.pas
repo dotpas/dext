@@ -18,6 +18,10 @@ type
     [Test]
     procedure SocketTimeouts_SlowBodyExpires;
     [Test]
+    procedure SocketTimeouts_PiecemealBodyKeepsStart;
+    [Test]
+    procedure SocketTimeouts_DisabledHeaderWaitStaysOpen;
+    [Test]
     procedure Jwt_Rs256PemAndJwk_RoundTrip;
     [Test]
     procedure Jwt_Es256PemAndJwk_RoundTrip;
@@ -31,7 +35,9 @@ implementation
 
 uses
   System.SysUtils,
+  {$IFDEF MSWINDOWS}
   Winapi.Windows,
+  {$ENDIF}
   Dext.Assertions,
   Dext.Auth.JWT,
   Dext.Server.Engine.Types,
@@ -96,12 +102,16 @@ const
   EcJwk = '{"kty":"EC","crv":"P-256","x":"Na2N8nhGcjei-ezNBLuTIiKfom4nGZn59MXm4K6g8HU","y":"7nGiWC9Wtx8zFFmK79Q2HQXS9tOBHgGEjn5ORPF5dug"}';
 
 procedure EnsureLibCrypto;
+{$IFDEF MSWINDOWS}
 var
   Dir: string;
+{$ENDIF}
 begin
+  {$IFDEF MSWINDOWS}
   Dir := 'C:\dev\Dext\Libs\OpenSSL\openssl-3.0.21-Windows-x86';
   if DirectoryExists(Dir) then
     SetDllDirectory(PChar(Dir));
+  {$ENDIF}
 end;
 
 function SignAndVerify(const AAlg, APrivatePem, APublicKey: string): Boolean;
@@ -165,6 +175,37 @@ begin
   Clock.NoteHeadersDone(1000, 1);
   Should(SocketRequestExpired(Clock, Options, 2999)).BeFalse;
   Should(SocketRequestExpired(Clock, Options, 3000)).BeTrue;
+end;
+
+procedure TDotNetGapTests.SocketTimeouts_PiecemealBodyKeepsStart;
+var
+  Options: TServerEngineOptions;
+  Clock: TDextRequestClock;
+begin
+  // Default rate is 240 B/s after 5 s of grace. Pieces arrive every 2 s.
+  Options := TServerEngineOptions.Default;
+  Clock.Reset;
+  Clock.NoteHeadersStarted(1000);
+  Clock.NoteHeadersDone(1000, 1);
+  Clock.NoteHeadersDone(3000, 2);
+  Clock.NoteBodyBytes(3);
+  Clock.NoteHeadersDone(5000, 4);
+  Should(Clock.BodyStartedTick = 1000).BeTrue;
+  Should(Clock.BodyBytes = 4).BeTrue;
+  // Grace ends at 6000. One second later the 240 B/s floor is 240 bytes.
+  Should(SocketRequestExpired(Clock, Options, 6000)).BeFalse;
+  Should(SocketRequestExpired(Clock, Options, 7000)).BeTrue;
+end;
+
+procedure TDotNetGapTests.SocketTimeouts_DisabledHeaderWaitStaysOpen;
+var
+  Options: TServerEngineOptions;
+  Clock: TDextRequestClock;
+begin
+  Options := TServerEngineOptions.Default.WithSocketRequestTimeouts(-1, 0, -1, 0);
+  Clock.Reset;
+  Clock.NoteHeadersStarted(1000);
+  Should(SocketRequestExpired(Clock, Options, 1000 + 60000)).BeFalse;
 end;
 
 procedure TDotNetGapTests.Jwt_Rs256PemAndJwk_RoundTrip;

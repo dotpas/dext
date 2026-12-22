@@ -116,7 +116,7 @@ Instead of a single thread accepting connections and dispatching them to worker 
    - **TCP Fast Open (TFO)**: Allows incoming SYN packets to carry HTTP request payloads, saving one RTT for recurring clients.
    - **Zero-Copy File Transmission (sendfile)**: Serving static files via `sendfile()` streams the file descriptor data directly into the network socket at the kernel level, skipping user-space heap allocations.
    - **Context Pooling**: Workers reuse pre-allocated connection contexts (`TDextEpollContext`) to avoid heap fragmentation and Garbage Collector overhead.
-   - **Keep-Alive & Timeout Drainage**: Integrated socket Keep-Alive configurations alongside an active worker sweep that automatically terminates idle connections (>15s) under high descriptor pressure.
+   - **Keep-Alive & Timeout Drainage**: The worker sweep closes an in-flight request when the header wait, body rate, or body deadline expires, and closes an idle keep-alive connection after `KeepAliveTimeoutSec`. A negative header wait leaves a silent client open.
    - **SO_LINGER Graceful Close**: Avoids dropping packets on termination by enforcing socket lingering.
 
 ## Windows Processor Groups Scaling
