@@ -92,7 +92,10 @@ type
     /// <summary>
     ///   Maps discovery, authorize, token, introspection, and the login form.
     ///   client_secret is accepted only in the POST body or HTTP Basic, not in
-    ///   the query string. Introspection returns the client_id stored on the token.
+    ///   the query string. Introspection returns the client_id stored on an
+    ///   access token. A refresh token is active only for the client that
+    ///   received it. A refresh that cannot take the store lock returns 503.
+    ///   A wrong TOTP code stays on the code form with the same pending ticket.
     /// </summary>
     procedure Map(const ABuilder: IApplicationBuilder);
   end;
@@ -518,7 +521,10 @@ begin
   end;
   if not Login.Ok then
   begin
-    Results.Html(LoginHtml(AContext, Login.ErrorMessage, '', False), 401).Execute(AContext);
+    if Pending <> '' then
+      Results.Html(LoginHtml(AContext, Login.ErrorMessage, Pending, True), 401).Execute(AContext)
+    else
+      Results.Html(LoginHtml(AContext, Login.ErrorMessage, '', False), 401).Execute(AContext);
     Exit;
   end;
 
@@ -672,7 +678,11 @@ begin
   if Grant = 'refresh_token' then
   begin
     Refresh := Param(AContext, 'refresh_token');
-    Login := FProvider.RotateRefresh(Refresh, ClientId);
+    Login := FProvider.RotateRefresh(Refresh, ClientId,
+      function: Boolean
+      begin
+        Result := (AContext.Connection = nil) or AContext.Connection.IsConnected;
+      end);
     if Login.ErrorCode = 'store_busy' then
     begin
       Results.Json(TokenError('temporarily_unavailable', 'Identity store is busy'), 503)
@@ -770,6 +780,11 @@ begin
   end;
   if FProvider.InspectRefresh(Token, Email, BoundClient) then
   begin
+    if (BoundClient <> '') and (BoundClient <> ClientId) then
+    begin
+      Results.Json('{"active":false}', 200).Execute(AContext);
+      Exit;
+    end;
     Json := '{"active":true,"token_type":"refresh_token","sub":"' + JsonEscape(Email) + '"';
     if BoundClient <> '' then
       Json := Json + ',"client_id":"' + JsonEscape(BoundClient) + '"';

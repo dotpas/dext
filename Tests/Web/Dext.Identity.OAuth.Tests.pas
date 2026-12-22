@@ -66,12 +66,23 @@ type
     procedure Introspect_ReturnsIssuingClient;
     [Test]
     procedure Token_QueryClientSecret_IsRejected;
+    [Test]
+    procedure Token_BusyLock_Returns503;
+    [Test]
+    procedure TwoFactor_WrongCode_KeepsTicket;
+    [Test]
+    procedure Introspect_Refresh_HidesOtherClient;
   end;
 
 implementation
 
 uses
   System.SysUtils,
+  System.Classes,
+  System.IOUtils,
+{$IFDEF POSIX}
+  Posix.Base,
+{$ENDIF}
   Dext.Assertions,
   Dext.Identity.OAuth,
   Dext.Identity.Provider,
@@ -83,6 +94,14 @@ const
   RedirectUri = 'https://app.example/callback';
   Verifier = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
   Challenge = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
+
+{$IFDEF POSIX}
+const
+  LockExclusive = 2;
+
+function posix_flock(fd: Integer; operation: Integer): Integer; cdecl;
+  external libc name 'flock';
+{$ENDIF}
 
 function AuthorizePath(const ARedirect: string): string;
 begin
@@ -622,6 +641,150 @@ begin
       'grant_type=client_credentials&client_id=svc');
     Should(Resp.StatusCode).Be(400);
     Should(Resp.Body).Contain('invalid_request');
+  finally
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Token_BusyLock_Returns503;
+var
+  Dir: string;
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Client: IDextTestHttpClient;
+  Resp: IDextTestHttpResponse;
+  Code, Refresh: string;
+  Holder: TFileStream;
+  LockPath: string;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-oauth-busy-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  Idp := TIdentityProvider.Create(Secret, Dir);
+  Idp.RegisterUser('ada@example.com', 'password-1');
+  Idp.RegisterClient('web', RedirectUri);
+  Holder := nil;
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    Client := Factory.CreateClient;
+    Resp := Client.Post('/idp/login', LoginBody(RedirectUri));
+    Code := QueryValue(Resp.GetHeader('Location'), 'code');
+    Resp := Client.Post('/token',
+      'grant_type=authorization_code&client_id=web&code=' + Code +
+      '&redirect_uri=' + RedirectUri + '&code_verifier=' + Verifier);
+    Refresh := JsonField(Resp.Body, 'refresh_token');
+    Should(Refresh).NotBe('');
+    LockPath := TPath.Combine(Dir, 'idp.lock');
+    if not TFile.Exists(LockPath) then
+      TFile.WriteAllText(LockPath, 'lock');
+    Holder := TFileStream.Create(LockPath, fmOpenReadWrite or fmShareExclusive);
+{$IFDEF POSIX}
+    if posix_flock(Integer(Holder.Handle), LockExclusive) <> 0 then
+      raise Exception.Create('Cannot take the identity store lock');
+{$ENDIF}
+    Resp := Client.Post('/token',
+      'grant_type=refresh_token&client_id=web&refresh_token=' + Refresh);
+    Should(Resp.StatusCode).Be(503);
+    Should(Resp.Body).Contain('temporarily_unavailable');
+    Holder.Free;
+    Holder := nil;
+    Resp := Client.Post('/token',
+      'grant_type=refresh_token&client_id=web&refresh_token=' + Refresh);
+    Should(Resp.StatusCode).Be(200);
+  finally
+    Holder.Free;
+    Factory.Free;
+    Idp.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityOAuthTests.TwoFactor_WrongCode_KeepsTicket;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Client: IDextTestHttpClient;
+  Resp: IDextTestHttpResponse;
+  SecretTotp, Ticket: string;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterUser('ada@example.com', 'password-1');
+  SecretTotp := Idp.EnableTwoFactor('ada@example.com');
+  Idp.RegisterClient('web', RedirectUri);
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    Client := Factory.CreateClient;
+    Resp := Client.Post('/idp/login', LoginBody(RedirectUri));
+    Ticket := Copy(Resp.Body, Pos('pending_ticket" value="', Resp.Body) + Length('pending_ticket" value="'), MaxInt);
+    Ticket := Copy(Ticket, 1, Pos('"', Ticket) - 1);
+    Resp := Client.Post('/idp/login',
+      LoginBody(RedirectUri) + '&pending_ticket=' + Ticket + '&totp=000000');
+    Should(Resp.StatusCode).Be(401);
+    Should(Resp.Body).Contain('name="totp"');
+    Should(Resp.Body).Contain('pending_ticket" value="' + Ticket + '"');
+  finally
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Introspect_Refresh_HidesOtherClient;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Client: IDextTestHttpClient;
+  Resp: IDextTestHttpResponse;
+  Code, Refresh: string;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterUser('ada@example.com', 'password-1');
+  Idp.RegisterClient('web', RedirectUri);
+  Idp.RegisterClientSecret('web', 'web-secret');
+  Idp.RegisterClient('svc', '');
+  Idp.RegisterClientSecret('svc', 'svc-secret');
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    Client := Factory.CreateClient;
+    Resp := Client.Post('/idp/login', LoginBody(RedirectUri));
+    Code := QueryValue(Resp.GetHeader('Location'), 'code');
+    Resp := Client.Post('/token',
+      'grant_type=authorization_code&client_id=web&client_secret=web-secret&code=' + Code +
+      '&redirect_uri=' + RedirectUri + '&code_verifier=' + Verifier);
+    Refresh := JsonField(Resp.Body, 'refresh_token');
+    Should(Refresh).NotBe('');
+    Resp := Client.Post('/introspect',
+      'token=' + Refresh + '&client_id=svc&client_secret=svc-secret');
+    Should(Resp.StatusCode).Be(200);
+    Should(Resp.Body).Contain('"active":false');
+    Resp := Client.Post('/introspect',
+      'token=' + Refresh + '&client_id=web&client_secret=web-secret');
+    Should(Resp.StatusCode).Be(200);
+    Should(Resp.Body).Contain('"active":true');
   finally
     Factory.Free;
     Idp.Free;

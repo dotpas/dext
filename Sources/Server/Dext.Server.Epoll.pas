@@ -161,6 +161,8 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>True while the client socket is still open.</summary>
+    function IsConnected: Boolean;
     /// <summary>Negotiated TLS version, or empty when the socket is plain.</summary>
     function GetTlsVersion: string;
     /// <summary>Negotiated TLS cipher, or empty when the socket is plain.</summary>
@@ -920,6 +922,25 @@ end;
 function TDextEpollConnection.IsSecure: Boolean;
 begin
   Result := FTLS <> nil;
+end;
+
+function TDextEpollConnection.IsConnected: Boolean;
+var
+  Buf: Byte;
+  Received: Integer;
+begin
+  Result := False;
+  if FSocket < 0 then
+    Exit;
+  Received := recv(FSocket, Buf, 1, MSG_PEEK or MSG_DONTWAIT);
+  if Received = 0 then
+    Exit;
+  if Received < 0 then
+  begin
+    Result := (errno = EAGAIN) or (errno = EWOULDBLOCK);
+    Exit;
+  end;
+  Result := True;
 end;
 
 function TDextEpollConnection.GetTlsVersion: string;

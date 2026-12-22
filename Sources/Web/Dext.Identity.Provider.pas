@@ -86,7 +86,8 @@ type
     function IssueTokens(const AEmail, AClientId: string): TIdentityLoginResult;
     function CurrentTotp(const ASecret: string; AUnixStep: Int64): string;
     function TotpMatches(const ASecret, ACode: string; out AStep: Int64): Boolean;
-    function AcquireStoreLock: TObject;
+    function AcquireStoreLock(const AStillWanted: TFunc<Boolean> = nil): TObject;
+    function AcquireStoreLockWaiting: TObject;
     procedure ReleaseStoreLock(ALock: TObject);
     procedure RegisterFailure(var ARecord: string);
     function IsLocked(const ARecord: string): Boolean;
@@ -119,12 +120,16 @@ type
     ///   failure counter and TOTP reuse check stay consistent across instances.
     ///   AClientId, when present, is stored on the refresh token and on the
     ///   access token as client_id.
+    ///   A busy store lock is retried for up to 12 seconds. If it stays held,
+    ///   ErrorCode is store_busy.
     /// </summary>
     function Login(const AEmail, APassword: string; const AClientId: string = ''): TIdentityLoginResult;
     /// <summary>
     ///   Completes login with a TOTP code. Wrong codes count toward lockout.
     ///   The same code is accepted at most once, including across instances
-    ///   that share StoreDirectory.
+    ///   that share StoreDirectory. A busy store lock is retried for up to
+    ///   12 seconds. If it stays held, ErrorCode is store_busy and the ticket
+    ///   stays unused.
     /// </summary>
     function CompleteTwoFactor(const APendingTicket, ACode: string): TIdentityLoginResult;
 
@@ -163,9 +168,13 @@ type
     ///   Rotates a refresh token. The presented token is consumed. A second
     ///   use of the same token fails, including across instances that share
     ///   StoreDirectory. The store path is normalized, so /x and /x/. share
-    ///   one lock. A busy lock waits until the holder releases it.
+    ///   one lock. A busy lock waits up to 12 seconds. If the lock is still
+    ///   held, ErrorCode is store_busy and the refresh token is not consumed.
+    ///   AStillWanted, when assigned, is checked while waiting and again
+    ///   before the token is consumed. A False result leaves the token unused.
     /// </summary>
-    function RotateRefresh(const ARefreshToken: string; const AClientId: string = ''): TIdentityLoginResult;
+    function RotateRefresh(const ARefreshToken: string; const AClientId: string = '';
+      const AStillWanted: TFunc<Boolean> = nil): TIdentityLoginResult;
 
     /// <summary>HTML login page. AError is HTML-encoded before it is written.</summary>
     function LoginPageHtml(const AError: string): string;
@@ -179,8 +188,12 @@ uses
   System.Hash,
   System.IOUtils,
   System.SyncObjs,
+{$IFDEF MSWINDOWS}
+  Winapi.Windows,
+{$ENDIF}
 {$IFDEF POSIX}
   Posix.Base,
+  Posix.Errno,
   Posix.Fcntl,
   Posix.SysStat,
   Posix.SysTypes,
@@ -190,9 +203,14 @@ uses
   Dext.Http.Safety,
   Dext.Security.Csprng;
 
+const
+  StoreLockWaitMs = 12000;
+  StoreLockPollMs = 10;
+
 var
   StoreGates: TDictionary<string, TCriticalSection>;
   StoreGatesGuard: TCriticalSection;
+  StoreWaiters: TDictionary<string, Integer>;
 
 function NormalizeStoreDirectory(const ADirectory: string): string;
 begin
@@ -206,25 +224,47 @@ end;
 const
   LockExclusive = 2;
   LockUnlock = 8;
+  LockNonBlock = 4;
 
 function posix_flock(fd: Integer; operation: Integer): Integer; cdecl;
   external libc name 'flock';
 {$ENDIF}
 
-procedure RestrictStorePath(const APath: string; ADirectory: Boolean);
+procedure RestrictCreatedDirectory(const APath: string);
 {$IFDEF POSIX}
 var
   Utf8: UTF8String;
-  Mode: Integer;
 {$ENDIF}
 begin
 {$IFDEF POSIX}
   Utf8 := UTF8String(APath);
-  if ADirectory then
-    Mode := S_IRUSR or S_IWUSR or S_IXUSR
-  else
-    Mode := S_IRUSR or S_IWUSR;
-  chmod(MarshaledAString(Utf8), Mode);
+  chmod(MarshaledAString(Utf8), S_IRUSR or S_IWUSR or S_IXUSR);
+{$ENDIF}
+end;
+
+procedure EnsurePrivateDirectory(const ADirectory: string);
+var
+  Parent: string;
+{$IFDEF POSIX}
+  Utf8: UTF8String;
+{$ENDIF}
+begin
+  if (ADirectory = '') or TDirectory.Exists(ADirectory) then
+    Exit;
+  Parent := ExcludeTrailingPathDelimiter(TPath.GetDirectoryName(ADirectory));
+  if (Parent <> '') and (Parent <> ADirectory) then
+    EnsurePrivateDirectory(Parent);
+{$IFDEF POSIX}
+  Utf8 := UTF8String(ADirectory);
+  if __mkdir(MarshaledAString(Utf8), S_IRUSR or S_IWUSR or S_IXUSR) <> 0 then
+  begin
+    if not TDirectory.Exists(ADirectory) then
+      raise EFCreateError.CreateFmt('Cannot create identity store directory %s', [ADirectory]);
+    Exit;
+  end;
+  RestrictCreatedDirectory(ADirectory);
+{$ELSE}
+  TDirectory.CreateDirectory(ADirectory);
 {$ENDIF}
 end;
 
@@ -248,15 +288,112 @@ end;
 type
   TStoreLock = class
   public
-    Stream: TFileStream;
+    Stream: THandleStream;
+{$IFDEF POSIX}
+    Fd: Integer;
+{$ENDIF}
     Gate: TCriticalSection;
+    WaitKey: string;
+    OwnsWait: Boolean;
     destructor Destroy; override;
   end;
 
 destructor TStoreLock.Destroy;
 begin
+{$IFDEF MSWINDOWS}
+  if Stream <> nil then
+    CloseHandle(Stream.Handle);
+{$ENDIF}
   Stream.Free;
+{$IFDEF POSIX}
+  if Fd >= 0 then
+    __close(Fd);
+{$ENDIF}
   inherited;
+end;
+
+function StoreWaitKey(const ADirectory: string): string;
+begin
+  Result := LowerCase(NormalizeStoreDirectory(ADirectory));
+end;
+
+function BeginStoreWait(const AKey: string): Boolean;
+var
+  Count: Integer;
+begin
+  StoreGatesGuard.Enter;
+  try
+    Count := 0;
+    StoreWaiters.TryGetValue(AKey, Count);
+    if Count > 0 then
+      Exit(False);
+    StoreWaiters.AddOrSetValue(AKey, Count + 1);
+    Result := True;
+  finally
+    StoreGatesGuard.Leave;
+  end;
+end;
+
+procedure EndStoreWait(const AKey: string);
+var
+  Count: Integer;
+begin
+  StoreGatesGuard.Enter;
+  try
+    Count := 0;
+    if StoreWaiters.TryGetValue(AKey, Count) and (Count > 0) then
+      StoreWaiters.AddOrSetValue(AKey, Count - 1);
+  finally
+    StoreGatesGuard.Leave;
+  end;
+end;
+
+function TryTakeFileLock(ALock: TStoreLock; const APath: string): Boolean;
+{$IFDEF POSIX}
+var
+  Utf8: UTF8String;
+  Err: Integer;
+{$ENDIF}
+{$IFDEF MSWINDOWS}
+var
+  Handle: THandle;
+  Err: DWORD;
+{$ENDIF}
+begin
+  Result := False;
+{$IFDEF POSIX}
+  Utf8 := UTF8String(APath);
+  ALock.Fd := open(MarshaledAString(Utf8), O_RDWR);
+  if ALock.Fd < 0 then
+  begin
+    Err := errno;
+    if (Err = EAGAIN) or (Err = EWOULDBLOCK) or (Err = EINTR) then
+      Exit;
+    raise EFOpenError.CreateFmt('Cannot open identity store lock %s', [APath]);
+  end;
+  if posix_flock(ALock.Fd, LockExclusive or LockNonBlock) <> 0 then
+  begin
+    Err := errno;
+    __close(ALock.Fd);
+    ALock.Fd := -1;
+    if (Err = EAGAIN) or (Err = EWOULDBLOCK) or (Err = EINTR) then
+      Exit;
+    raise EFOpenError.CreateFmt('Cannot lock identity store %s', [APath]);
+  end;
+  Result := True;
+{$ELSE}
+  Handle := CreateFile(PChar(APath), GENERIC_READ or GENERIC_WRITE, 0, nil,
+    OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+  if Handle = INVALID_HANDLE_VALUE then
+  begin
+    Err := GetLastError;
+    if (Err = ERROR_SHARING_VIOLATION) or (Err = ERROR_LOCK_VIOLATION) then
+      Exit;
+    raise EFOpenError.CreateFmt('Cannot open identity store lock %s', [APath]);
+  end;
+  ALock.Stream := THandleStream.Create(Handle);
+  Result := True;
+{$ENDIF}
 end;
 
 function BytesToHex(const ABytes: TBytes): string;
@@ -334,10 +471,6 @@ begin
 end;
 
 constructor TIdentityProvider.Create(const ASecretKey, AStoreDirectory: string);
-{$IFDEF POSIX}
-var
-  Utf8: UTF8String;
-{$ENDIF}
 begin
   inherited Create;
   FSecretKey := ASecretKey;
@@ -350,17 +483,7 @@ begin
   FMaxFailures := 5;
   FLockoutMinutes := 15;
   if FStoreDirectory <> '' then
-  begin
-{$IFDEF POSIX}
-    if not TDirectory.Exists(FStoreDirectory) then
-    begin
-      Utf8 := UTF8String(FStoreDirectory);
-      __mkdir(MarshaledAString(Utf8), S_IRUSR or S_IWUSR or S_IXUSR);
-    end;
-{$ENDIF}
-    TDirectory.CreateDirectory(FStoreDirectory);
-    RestrictStorePath(FStoreDirectory, True);
-  end;
+    EnsurePrivateDirectory(FStoreDirectory);
 end;
 
 destructor TIdentityProvider.Destroy;
@@ -515,6 +638,18 @@ begin
   Result := True;
 end;
 
+procedure EnsureLockFile(const APath: string; AProvider: TIdentityProvider);
+begin
+  if TFile.Exists(APath) then
+    Exit;
+  try
+    AProvider.WriteStoreText(APath, 'lock');
+  except
+    if not TFile.Exists(APath) then
+      raise;
+  end;
+end;
+
 procedure TIdentityProvider.WriteStoreText(const APath, AText: string);
 {$IFDEF POSIX}
 var
@@ -551,51 +686,99 @@ begin
 {$ENDIF}
 end;
 
-function TIdentityProvider.AcquireStoreLock: TObject;
+function TIdentityProvider.AcquireStoreLock(const AStillWanted: TFunc<Boolean>): TObject;
 var
   StoreLock: TStoreLock;
   Path: string;
   Opened: Boolean;
+  Deadline: UInt64;
 begin
+  Result := nil;
   StoreLock := TStoreLock.Create;
+{$IFDEF POSIX}
+  StoreLock.Fd := -1;
+{$ENDIF}
   if FStoreDirectory <> '' then
     StoreLock.Gate := GateForStore(FStoreDirectory)
   else
     StoreLock.Gate := TCriticalSection(FLock);
-  StoreLock.Gate.Enter;
   try
     if FStoreDirectory <> '' then
     begin
       Path := LockPath;
-      if not TFile.Exists(Path) then
-        WriteStoreText(Path, 'lock');
-      Opened := False;
-      while not Opened do
+      EnsureLockFile(Path, Self);
+      StoreLock.WaitKey := StoreWaitKey(FStoreDirectory);
+      Opened := TryTakeFileLock(StoreLock, Path);
+      if not Opened then
       begin
-        try
-          StoreLock.Stream := TFileStream.Create(Path, fmOpenReadWrite or fmShareExclusive);
-{$IFDEF POSIX}
-          if posix_flock(Integer(StoreLock.Stream.Handle), LockExclusive) <> 0 then
-          begin
-            StoreLock.Stream.Free;
-            StoreLock.Stream := nil;
-            TThread.Sleep(10);
-            Continue;
-          end;
-{$ENDIF}
-          Opened := True;
-        except
-          on E: EFOpenError do
-            TThread.Sleep(10);
+        if not BeginStoreWait(StoreLock.WaitKey) then
+        begin
+          StoreLock.Free;
+          Exit;
+        end;
+        StoreLock.OwnsWait := True;
+        Deadline := TThread.GetTickCount64 + StoreLockWaitMs;
+        while not Opened do
+        begin
+          if Assigned(AStillWanted) and (not AStillWanted()) then
+            Break;
+          if TThread.GetTickCount64 >= Deadline then
+            Break;
+          TThread.Sleep(StoreLockPollMs);
+          Opened := TryTakeFileLock(StoreLock, Path);
+        end;
+        EndStoreWait(StoreLock.WaitKey);
+        StoreLock.OwnsWait := False;
+        if not Opened then
+        begin
+          StoreLock.Free;
+          Exit;
         end;
       end;
     end;
+    StoreLock.Gate.Enter;
+    if Assigned(AStillWanted) and (not AStillWanted()) then
+    begin
+      StoreLock.Gate.Leave;
+{$IFDEF POSIX}
+      if StoreLock.Fd >= 0 then
+      begin
+        posix_flock(StoreLock.Fd, LockUnlock);
+        __close(StoreLock.Fd);
+        StoreLock.Fd := -1;
+      end;
+{$ENDIF}
+{$IFDEF MSWINDOWS}
+      if StoreLock.Stream <> nil then
+        CloseHandle(StoreLock.Stream.Handle);
+{$ENDIF}
+      StoreLock.Stream.Free;
+      StoreLock.Stream := nil;
+      StoreLock.Free;
+      Exit;
+    end;
   except
-    StoreLock.Gate.Leave;
+    if StoreLock.OwnsWait then
+      EndStoreWait(StoreLock.WaitKey);
     StoreLock.Free;
     raise;
   end;
   Result := StoreLock;
+end;
+
+function TIdentityProvider.AcquireStoreLockWaiting: TObject;
+var
+  Deadline: UInt64;
+begin
+  Deadline := TThread.GetTickCount64 + UInt64(StoreLockWaitMs);
+  repeat
+    Result := AcquireStoreLock;
+    if Result <> nil then
+      Exit;
+    if TThread.GetTickCount64 >= Deadline then
+      Exit;
+    TThread.Sleep(StoreLockPollMs);
+  until False;
 end;
 
 procedure TIdentityProvider.ReleaseStoreLock(ALock: TObject);
@@ -604,8 +787,16 @@ var
 begin
   StoreLock := TStoreLock(ALock);
 {$IFDEF POSIX}
+  if StoreLock.Fd >= 0 then
+  begin
+    posix_flock(StoreLock.Fd, LockUnlock);
+    __close(StoreLock.Fd);
+    StoreLock.Fd := -1;
+  end;
+{$ENDIF}
+{$IFDEF MSWINDOWS}
   if StoreLock.Stream <> nil then
-    posix_flock(Integer(StoreLock.Stream.Handle), LockUnlock);
+    CloseHandle(StoreLock.Stream.Handle);
 {$ENDIF}
   StoreLock.Stream.Free;
   StoreLock.Stream := nil;
@@ -783,7 +974,7 @@ begin
   Result.ErrorMessage := 'Invalid email or password';
   if not EmailAllowed(AEmail) then
     Exit;
-  StoreLock := AcquireStoreLock;
+  StoreLock := AcquireStoreLockWaiting;
   if StoreLock = nil then
   begin
     Result.ErrorCode := 'store_busy';
@@ -854,7 +1045,7 @@ begin
   Result.RefreshToken := '';
   Result.ErrorCode := 'invalid_code';
   Result.ErrorMessage := 'Invalid authentication code';
-  StoreLock := AcquireStoreLock;
+  StoreLock := AcquireStoreLockWaiting;
   if StoreLock = nil then
   begin
     Result.ErrorCode := 'store_busy';
@@ -1090,7 +1281,8 @@ begin
   ]);
 end;
 
-function TIdentityProvider.RotateRefresh(const ARefreshToken, AClientId: string): TIdentityLoginResult;
+function TIdentityProvider.RotateRefresh(const ARefreshToken, AClientId: string;
+  const AStillWanted: TFunc<Boolean>): TIdentityLoginResult;
 var
   StoreLock: TObject;
   Hash: string;
@@ -1112,9 +1304,19 @@ begin
   Hash := HashToken(ARefreshToken);
   StoreLock := nil;
   try
-    StoreLock := AcquireStoreLock;
+    StoreLock := AcquireStoreLock(AStillWanted);
     if StoreLock = nil then
+    begin
+      Result.ErrorCode := 'store_busy';
+      Result.ErrorMessage := 'Identity store is busy';
       Exit;
+    end;
+    if Assigned(AStillWanted) and (not AStillWanted()) then
+    begin
+      Result.ErrorCode := 'store_busy';
+      Result.ErrorMessage := 'Identity store is busy';
+      Exit;
+    end;
     Payload := '';
     if FStoreDirectory <> '' then
     begin
@@ -1164,10 +1366,12 @@ end;
 
 initialization
   StoreGates := TDictionary<string, TCriticalSection>.Create;
+  StoreWaiters := TDictionary<string, Integer>.Create;
   StoreGatesGuard := TCriticalSection.Create;
 
 finalization
   StoreGates.Free;
+  StoreWaiters.Free;
   StoreGatesGuard.Free;
 
 end.

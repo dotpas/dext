@@ -380,6 +380,8 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>True while the client connection is still open.</summary>
+    function IsConnected: Boolean;
     /// <summary>TLS version reported by Http.sys, or empty when the OS did not report it.</summary>
     function GetTlsVersion: string;
     /// <summary>TLS cipher reported by Http.sys, or empty when the OS did not report it.</summary>
@@ -2781,6 +2783,11 @@ end;
 function TDextHttpSysConnection.IsSecure: Boolean;
 begin
   Result := FSecure;
+end;
+
+function TDextHttpSysConnection.IsConnected: Boolean;
+begin
+  Result := FReqQueue <> 0;
 end;
 
 function TDextHttpSysConnection.GetTlsVersion: string;

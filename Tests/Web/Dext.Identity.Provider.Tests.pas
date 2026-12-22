@@ -76,6 +76,10 @@ type
     procedure Login_ParallelWrongPasswords_LockAcrossInstances;
     [Test]
     procedure DiskClient_SecretName_IsNotAClient;
+    [Test]
+    procedure Refresh_BusyLock_ReturnsBusyAndKeepsToken;
+    [Test]
+    procedure Refresh_AbandonedWait_DoesNotConsume;
   end;
 
 implementation
@@ -681,6 +685,88 @@ begin
     Should(Reader.ClientSecretMatches('svc', 'svc-secret')).BeTrue;
   finally
     Reader.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.Refresh_BusyLock_ReturnsBusyAndKeepsToken;
+var
+  Dir: string;
+  Idp: TIdentityProvider;
+  Login: TIdentityLoginResult;
+  Holder: TFileStream;
+  LockPath: string;
+  Rotated: TIdentityLoginResult;
+  Email: string;
+  BoundClient: string;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-busy-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Holder := nil;
+  try
+    Idp.RegisterUser('hold@example.com', 'password-1');
+    Login := Idp.Login('hold@example.com', 'password-1');
+    LockPath := TPath.Combine(Dir, 'idp.lock');
+    if not TFile.Exists(LockPath) then
+      TFile.WriteAllText(LockPath, 'lock');
+    Holder := TFileStream.Create(LockPath, fmOpenReadWrite or fmShareExclusive);
+{$IFDEF POSIX}
+    if posix_flock(Integer(Holder.Handle), LockExclusive) <> 0 then
+      raise Exception.Create('Cannot take the identity store lock');
+{$ENDIF}
+    Rotated := Idp.RotateRefresh(Login.RefreshToken);
+    Should(Rotated.Ok).BeFalse;
+    Should(Rotated.ErrorCode).Be('store_busy');
+    Should(Idp.InspectRefresh(Login.RefreshToken, Email, BoundClient)).BeTrue;
+  finally
+    Holder.Free;
+    Idp.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.Refresh_AbandonedWait_DoesNotConsume;
+var
+  Dir: string;
+  Idp: TIdentityProvider;
+  Login: TIdentityLoginResult;
+  Holder: TFileStream;
+  LockPath: string;
+  Rotated: TIdentityLoginResult;
+  Email: string;
+  BoundClient: string;
+  Started: UInt64;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-abandon-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Holder := nil;
+  try
+    Idp.RegisterUser('leave@example.com', 'password-1');
+    Login := Idp.Login('leave@example.com', 'password-1');
+    LockPath := TPath.Combine(Dir, 'idp.lock');
+    if not TFile.Exists(LockPath) then
+      TFile.WriteAllText(LockPath, 'lock');
+    Holder := TFileStream.Create(LockPath, fmOpenReadWrite or fmShareExclusive);
+{$IFDEF POSIX}
+    if posix_flock(Integer(Holder.Handle), LockExclusive) <> 0 then
+      raise Exception.Create('Cannot take the identity store lock');
+{$ENDIF}
+    Started := TThread.GetTickCount64;
+    Rotated := Idp.RotateRefresh(Login.RefreshToken, '',
+      function: Boolean
+      begin
+        Result := TThread.GetTickCount64 - Started < 200;
+      end);
+    Should(Rotated.Ok).BeFalse;
+    Should(Rotated.ErrorCode).Be('store_busy');
+    Should(Idp.InspectRefresh(Login.RefreshToken, Email, BoundClient)).BeTrue;
+  finally
+    Holder.Free;
+    Idp.Free;
     if TDirectory.Exists(Dir) then
       TDirectory.Delete(Dir, True);
   end;

@@ -214,6 +214,8 @@ type
     function GetLocalPort: Word;
     /// <summary>Returns True if the connection is running over HTTPS/TLS.</summary>
     function IsSecure: Boolean;
+    /// <summary>True while the client socket is still open.</summary>
+    function IsConnected: Boolean;
     /// <summary>Closes the client connection abruptly.</summary>
     procedure Close;
 

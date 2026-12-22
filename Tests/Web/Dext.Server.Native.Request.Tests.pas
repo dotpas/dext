@@ -62,6 +62,7 @@ type
     function GetRemotePort: Word;
     function GetLocalPort: Word;
     function IsSecure: Boolean;
+    function IsConnected: Boolean;
     procedure Close;
     function SupportsUpgrade: Boolean;
     function UpgradeToWebSocket: IDextWebSocketConnection;
@@ -113,6 +114,7 @@ function TFakeConnection.GetRemoteAddress: string; begin Result := '127.0.0.1'; 
 function TFakeConnection.GetRemotePort: Word; begin Result := 50000; end;
 function TFakeConnection.GetLocalPort: Word; begin Result := 80; end;
 function TFakeConnection.IsSecure: Boolean; begin Result := False; end;
+function TFakeConnection.IsConnected: Boolean; begin Result := True; end;
 procedure TFakeConnection.Close; begin end;
 function TFakeConnection.SupportsUpgrade: Boolean; begin Result := False; end;
 function TFakeConnection.UpgradeToWebSocket: IDextWebSocketConnection; begin Result := nil; end;
