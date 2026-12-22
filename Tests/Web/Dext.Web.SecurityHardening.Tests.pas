@@ -51,6 +51,10 @@ type
     [Test]
     procedure ChunkedBareLf_IsBadRequest;
     [Test]
+    procedure ChunkedExtensionBareLf_IsBadRequest;
+    [Test]
+    procedure ChunkedTrailerBareLf_IsBadRequest;
+    [Test]
     procedure Jwt_HeaderAlgMustMatchConfiguredAlgorithm;
     [Test]
     procedure Jwt_PemSecretIsRejectedForHs256;
@@ -131,6 +135,28 @@ var
   FramingEnd: Integer;
 begin
   Raw := TEncoding.ASCII.GetBytes('3'#10'abc'#10'0'#10#10);
+  Should(Ord(TDextHttpChunked.TryDecode(Raw, 0, Length(Raw), Decoded, FramingEnd)))
+    .Be(Ord(hcrBadRequest));
+end;
+
+procedure TSecurityHardeningTests.ChunkedExtensionBareLf_IsBadRequest;
+var
+  Raw: TBytes;
+  Decoded: TBytes;
+  FramingEnd: Integer;
+begin
+  Raw := TEncoding.ASCII.GetBytes('3;x'#10'y'#13#10'abc'#13#10'0'#13#10#13#10);
+  Should(Ord(TDextHttpChunked.TryDecode(Raw, 0, Length(Raw), Decoded, FramingEnd)))
+    .Be(Ord(hcrBadRequest));
+end;
+
+procedure TSecurityHardeningTests.ChunkedTrailerBareLf_IsBadRequest;
+var
+  Raw: TBytes;
+  Decoded: TBytes;
+  FramingEnd: Integer;
+begin
+  Raw := TEncoding.ASCII.GetBytes('0'#13#10'X: y'#10'Z: q'#13#10#13#10);
   Should(Ord(TDextHttpChunked.TryDecode(Raw, 0, Length(Raw), Decoded, FramingEnd)))
     .Be(Ord(hcrBadRequest));
 end;

@@ -1058,8 +1058,10 @@ begin
     raise EInvalidOp.Create('Headers already sent');
   FStatusCode := ACode;
   if AReason <> '' then
-    FReason := AReason
+    FReason := StripHeaderCtl(AReason)
   else
+    FReason := 'OK';
+  if FReason = '' then
     FReason := 'OK';
 end;
 

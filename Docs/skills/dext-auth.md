@@ -285,7 +285,7 @@ Services.AddAuthentication(procedure(Options: TAuthenticationOptions)
 ```
 
 ### Identity provider (`Dext.Identity.Provider`)
-Use `TIdentityProvider` when the application itself issues the login. Password alone cannot skip TOTP: `Login` returns `NeedsTwoFactor` and a pending ticket. Wrong passwords and wrong codes count toward lockout. `LinkExternal` requires `ConfirmEmail`. `RotateRefresh` consumes the presented token; share `StoreDirectory` across instances. `RedirectUriAllowed` is an exact match. Render login errors with `LoginPageHtml`, which HTML-encodes the text.
+Use `TIdentityProvider` when the application itself issues the login. Password alone cannot skip TOTP: `Login` returns `NeedsTwoFactor` and a pending ticket. A correct password does not clear the failure counter until TOTP succeeds. A used TOTP code is rejected on the next login. Wrong passwords and wrong codes count toward lockout. Reject emails that contain `|` or JSON-breaking characters. `LinkExternal` requires `ConfirmEmail`. `RotateRefresh` consumes the presented token; share `StoreDirectory` across instances and pass the same client id that received the token. A busy store lock waits and does not raise. POSIX store files are mode 0600. `RedirectUriAllowed` is an exact match. Render login errors with `LoginPageHtml`, which HTML-encodes the text.
 
 ### External Identity Providers (OIDC / OAuth2)
 Use plug-and-play middleware helpers:

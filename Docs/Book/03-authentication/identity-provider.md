@@ -21,13 +21,13 @@ begin
 end;
 ```
 
-Pass the same store directory to every process that shares users and refresh tokens. An empty directory keeps state in memory.
+Pass the same store directory to every process that shares users and refresh tokens. An empty directory keeps state in memory. On POSIX the store files are written with mode 0600.
 
 ## Login and two-factor
 
 `Login` checks the password. When TOTP is enabled with `EnableTwoFactor`, a correct password returns `NeedsTwoFactor` and a `PendingTicket`. `AccessToken` and `RefreshToken` stay empty until `CompleteTwoFactor` accepts the current code.
 
-Wrong passwords and wrong TOTP codes increment the same failure counter. After five failures the account locks for 15 minutes. A locked account cannot finish login with the password alone or with a later code.
+Wrong passwords and wrong TOTP codes increment the same failure counter. A correct password does not clear that counter while TOTP is still required. The counter clears only after the second factor succeeds. After five failures the account locks for 15 minutes. A locked account cannot finish login with the password alone or with a later code. A TOTP code that already completed a login cannot be used again.
 
 ## Account linking
 
@@ -35,7 +35,9 @@ Wrong passwords and wrong TOTP codes increment the same failure counter. After f
 
 ## Refresh rotation
 
-`RotateRefresh` consumes the presented refresh token and issues a new pair. A second use of the consumed token fails. Instances that share the store directory take an exclusive lock around that consume-and-issue step, so only one rotation wins.
+`RotateRefresh` consumes the presented refresh token and issues a new pair. A second use of the consumed token fails. Instances that share the store directory take a process-wide lock and an exclusive file lock around that consume-and-issue step, so only one rotation wins. A busy lock waits instead of raising. When login was issued for a client, pass that same client id to `RotateRefresh`. A refresh token bound to one client fails for any other client.
+
+`RegisterUser` rejects an email that contains `|`, a quote, a backslash, or another character that would break the store record or JSON.
 
 Refresh tokens and pending tickets come from `Dext.Security.Csprng`.
 

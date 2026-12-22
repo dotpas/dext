@@ -6,13 +6,13 @@ Os servidores nativos, o DataAPI, o handler JWT e o cliente HTTP passam a nascer
 
 `TServerEngineOptions.MaxRequestBodySize` vale **16 MiB** por padrão. IOCP, HttpSys e Epoll respondem **413 Content Too Large** quando o corpo passa desse limite. O Epoll usa o mesmo parser estrito do IOCP: espera o corpo inteiro do `Content-Length`, decodifica `Transfer-Encoding: chunked`, rejeita `Content-Length` com letra e rejeita `Content-Length` junto com `Transfer-Encoding`.
 
-Um corpo chunked cuja linha de tamanho ou trailer termina com LF sozinho (sem CR) recebe **400 Bad Request**.
+Um corpo chunked com LF sozinho ou CR sozinho na linha de tamanho, na extensão do chunk ou num trailer recebe **400 Bad Request**, mesmo quando um CRLF aparece depois.
 
 A query string guarda no máximo **64** pares. Uma chave ou valor decodificado com mais de **4096** caracteres interrompe a leitura dos pares seguintes.
 
 ## Cabeçalhos de resposta
 
-Um cabeçalho de resposta cujo nome ou valor contém CR, LF ou NUL é descartado. O nome de download em `Content-Disposition` perde aspas e separadores de caminho. O handshake WebSocket omite `Sec-WebSocket-Protocol` quando esse valor contém esses caracteres.
+Um cabeçalho de resposta cujo nome ou valor contém CR, LF ou NUL é descartado. `SetStatus` remove CR, LF e NUL da frase de motivo antes de escrever a linha de status. O nome de download em `Content-Disposition` perde aspas e separadores de caminho. O handshake WebSocket omite `Sec-WebSocket-Protocol` quando esse valor contém esses caracteres.
 
 Arquivos estáticos e `TFileResult` enviam `X-Content-Type-Options: nosniff`. `UseSecurityHeaders` continua opt-in e já inclui nosniff quando você o coloca no pipeline.
 

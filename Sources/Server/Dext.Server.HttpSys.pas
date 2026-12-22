@@ -1879,8 +1879,10 @@ begin
     raise EInvalidOp.Create('Headers already sent');
   FStatusCode := ACode;
   if AReason <> '' then
-    ReasonStr := AReason
+    ReasonStr := StripHeaderCtl(AReason)
   else
+    ReasonStr := 'OK';
+  if ReasonStr = '' then
     ReasonStr := 'OK';
 
   FReasonLen := WideCharToMultiByte(CP_UTF8, 0, PChar(ReasonStr), Length(ReasonStr), @FReasonBuffer[0], SizeOf(FReasonBuffer) - 1, nil, nil);
