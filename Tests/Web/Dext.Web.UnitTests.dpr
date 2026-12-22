@@ -58,7 +58,8 @@ uses
   Dext.Http.Safety in '..\..\Sources\Core\Dext.Http.Safety.pas',
   Dext.Web.Gateway in '..\..\Sources\Web\Dext.Web.Gateway.pas',
   Dext.Web in '..\..\Sources\Web\Dext.Web.pas',
-  Dext.Web.SecurityHardening.Tests in 'Dext.Web.SecurityHardening.Tests.pas';
+  Dext.Web.SecurityHardening.Tests in 'Dext.Web.SecurityHardening.Tests.pas',
+  Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -108,6 +109,7 @@ begin
         TS68FrameworkGapTests,
         TMapPatchTests,
         TSecurityHardeningTests,
+        TDotNetGapTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,

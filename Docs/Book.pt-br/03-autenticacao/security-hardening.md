@@ -28,7 +28,7 @@ O `[Authorize]` de uma classe base vale para o controller derivado.
 
 ## JWT
 
-O `alg` do cabeçalho do token precisa coincidir com o algoritmo configurado. HS256 rejeita PEM ou JWK usado como segredo HMAC. A comparação da assinatura HMAC é em tempo constante. RS256 aceita chave pública PEM via OpenSSL `libcrypto` no Windows e no Linux. A verificação RS256 com JWK permanece no CNG do Windows.
+O `alg` do cabeçalho do token precisa coincidir com o algoritmo configurado. HS256 rejeita PEM ou JWK usado como segredo HMAC. A comparação da assinatura HMAC é em tempo constante. RS256, ES256 e PS256 verificam chave pública PEM ou JWK via OpenSSL `libcrypto` no Windows e no Linux. Os mesmos algoritmos emitem token quando `PrivateKey` é uma chave privada PEM. A assinatura ES256 usa o formato bruto de 64 bytes. PS256 usa RSA-PSS com SHA-256 e salt do tamanho do digest.
 
 ## Cliente HTTP e gateway
 
@@ -42,13 +42,13 @@ O Gateway Lite **não** copia o `Authorization` de entrada para o upstream, a me
 
 `Dext.Security.Csprng` (`RandomBytes`, `RandomString`, `FillRandomBytes`) usa o CSPRNG do sistema. Os bits aleatórios do UUID v7 vêm dessa fonte.
 
-No HTTPS do Epoll, consulte `IDextTlsInfo` na conexão para versão, cipher e grupo negociados. O HttpSys expõe a mesma interface com strings vazias, porque `HTTP_SSL_INFO` não informa esses campos.
+No HTTPS do Epoll, no IOCP com Schannel e no HttpSys, consulte `IDextTlsInfo` na conexão para versão, cipher e grupo negociados. O HttpSys preenche esses campos quando o Windows informa `HttpRequestInfoTypeSslProtocol` ou a cipher de `HttpQueryRequestProperty`. Um campo fica vazio quando o sistema não informa o valor. O Schannel informa a força da troca de chaves como grupo quando o Windows não nomeia o grupo.
 
 `OnAcceptConnection` pode recusar um peer antes do TLS no IOCP e no Epoll. O HttpSys aplica o mesmo gancho no despacho e responde **403**.
 
 ## Timeouts
 
-`HeaderWaitTimeoutSec` e `EntityBodyTimeoutSec` permanecem **0**, o que mantém a espera anterior. Defina um valor diferente de zero em `TServerEngineOptions` quando quiser que o Http.sys limite a espera de cabeçalho e de corpo.
+No Http.sys, `HeaderWaitTimeoutSec` e `EntityBodyTimeoutSec` permanecem **0**, o que mantém o padrão do sistema. No IOCP e no Epoll, **0** usa os padrões do Kestrel: espera de cabeçalho de **30** segundos e taxa mínima de corpo de **240** bytes por segundo depois de **5** segundos de graça. Um valor positivo de espera de cabeçalho ou de taxa de corpo aumenta esse limite. Um valor negativo desliga essa checagem. Um `EntityBodyTimeoutSec` positivo é um prazo absoluto do corpo nos motores de socket. `WithSocketRequestTimeouts` define os quatro valores de socket juntos. `UseSecurityHeaders` continua opt-in. Arquivos estáticos e `TFileResult` continuam enviando `X-Content-Type-Options: nosniff`.
 
 ## Endereço de escuta
 

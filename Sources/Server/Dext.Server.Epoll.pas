@@ -44,6 +44,7 @@ uses
   Dext.Server.Engine.Types,
   Dext.Server.Iocp.HttpParser,
   Dext.Http.Safety,
+  Dext.Server.RequestTimeouts,
   Dext.Net.Security,
   Dext.Net.Security.OpenSSL,
   Dext.Web.ResponseWriter;
@@ -98,6 +99,7 @@ type
 
     // Keep-alive activity
     FLastActive: Int64;
+    FClock: TDextRequestClock;
 
     FConnection: IDextTransportConnection;
     FEngine: TObject; // Ref to TDextEpollEngine
@@ -569,6 +571,8 @@ begin
   FSendFileOffset := 0;
   FSendFileLen := 0;
   FLastActive := GetTickCount64;
+  FClock.Reset;
+  FClock.NoteHeadersStarted(FLastActive);
 end;
 
 procedure TDextEpollContext.InitializeTLS(
@@ -2104,6 +2108,14 @@ begin
     Info
   );
 
+  if AContext.FReadLen > 0 then
+    AContext.FClock.NoteHeadersStarted(GetTickCount64);
+  if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
+  begin
+    RejectAndClose(AContext, 408, 'Request Timeout');
+    Exit;
+  end;
+
   if Parse = hprIncomplete then
   begin
     if AContext.FReadLen >= MaxHeader then
@@ -2151,7 +2163,10 @@ begin
       AContext.FReadLen, DecodedBody, ConsumeLen) of
       hcrIncomplete:
         begin
-          if (MaxBody > 0) and ((AContext.FReadLen - BodyOffset) > (MaxBody + 65536)) then
+          AContext.FClock.NoteHeadersDone(GetTickCount64, AContext.FReadLen - BodyOffset);
+          if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
+            RejectAndClose(AContext, 408, 'Request Timeout')
+          else if (MaxBody > 0) and ((AContext.FReadLen - BodyOffset) > (MaxBody + 65536)) then
             RejectAndClose(AContext, 413, 'Content Too Large')
           else
             RearmRead(AContext);
@@ -2177,7 +2192,11 @@ begin
   begin
     if (ContentLength > 0) and ((AContext.FReadLen - BodyOffset) < ContentLength) then
     begin
-      RearmRead(AContext);
+      AContext.FClock.NoteHeadersDone(GetTickCount64, AContext.FReadLen - BodyOffset);
+      if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
+        RejectAndClose(AContext, 408, 'Request Timeout')
+      else
+        RearmRead(AContext);
       Exit;
     end;
     BodyLen := AContext.FReadLen - BodyOffset;
@@ -2186,6 +2205,13 @@ begin
     ConsumeLen := BodyOffset;
     if ContentLength > 0 then
       Inc(ConsumeLen, Integer(ContentLength));
+  end;
+
+  AContext.FClock.NoteHeadersDone(GetTickCount64, Max(0, AContext.FReadLen - BodyOffset));
+  if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
+  begin
+    RejectAndClose(AContext, 408, 'Request Timeout');
+    Exit;
   end;
 
   TInterlocked.Increment(FEngine.FTotalRequests);
@@ -2233,6 +2259,9 @@ begin
   else
     AContext.FReadLen := 0;
   AContext.FConsumedBytes := 0;
+  AContext.FClock.Reset;
+  if AContext.FReadLen > 0 then
+    AContext.FClock.NoteHeadersStarted(GetTickCount64);
 
   if FEngine.FProfileEnabled then
     FWorkerTotalReadParseTicks := FWorkerTotalReadParseTicks +
@@ -2369,6 +2398,8 @@ begin
               Context.FSendFileOffset := 0;
               Context.FSendFileLen := 0;
               Context.FLastActive := GetTickCount64;
+              Context.FClock.Reset;
+              Context.FClock.NoteHeadersStarted(Context.FLastActive);
               Context.FTLS := nil;
               Context.FTLSOutputBuffer := nil;
               Context.FTLSOutputStart := 0;
@@ -2710,7 +2741,8 @@ begin
         for j := FActiveContexts.Count - 1 downto 0 do
         begin
           Ctx := TDextEpollContext(FActiveContexts[j]);
-          if NowTicks - Ctx.FLastActive > 15000 then
+          if SocketRequestExpired(Ctx.FClock, FEngine.FOptions, NowTicks) or
+             (NowTicks - Ctx.FLastActive > 15000) then
           begin
             __close(Ctx.FFd);
             FActiveContexts.Delete(j);

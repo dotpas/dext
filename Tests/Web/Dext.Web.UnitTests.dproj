@@ -133,6 +133,7 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Web.Gateway.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Web.pas"/>
         <DCCReference Include="Dext.Web.SecurityHardening.Tests.pas"/>
+        <DCCReference Include="Dext.Web.DotNetGap.Tests.pas"/>
         <BuildConfiguration Include="Release">
             <Key>Cfg_2</Key>
             <CfgParent>Base</CfgParent>
