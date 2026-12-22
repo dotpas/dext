@@ -58,6 +58,7 @@ App.MapDataApisFromEntities<TMyContext>;
 - Ensure that `MapDataApisFromEntities` respects existing manual registrations (Manual takes precedence over Automatic).
 - Support for `[DataApiIgnore]` to explicitly hide an entity from discovery.
 - Generated write routes include PUT (full record) and PATCH (only the JSON fields present in the body).
+- `$ref` and `$value` are served only when the mapping describes the navigation foreign key or a single `TBytes` property. The related row is loaded before a link is returned or changed.
 
 ## 4. Acceptance Criteria
 - [ ] A developer can expose 10 tables as REST endpoints with a single line of code in `Program.pas`.

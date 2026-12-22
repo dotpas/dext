@@ -39,6 +39,8 @@ App.Configure(procedure(App: IApplicationBuilder)
 
 PATCH keeps a field that the body does not mention. PUT replaces the record from the body.
 
+A mapped navigation with a foreign key also answers `/{id}/{navigation}/$ref`. A mapping with exactly one `TBytes` property answers `/{id}/$value`.
+
 ## Advanced Features
 
 ### Pagination and Ordering

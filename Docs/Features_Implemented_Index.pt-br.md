@@ -373,6 +373,8 @@ Uma das features mais poderosas do Dext: **geração automática de APIs REST co
 | `PUT` | `/api/{entity}/{id}` | `HandlePut` — Atualiza registro existente |
 | `PATCH` | `/api/{entity}/{id}` | `HandlePatch` — Atualiza só os campos JSON presentes no corpo |
 | `DELETE` | `/api/{entity}/{id}` | `HandleDelete` — Remove registro |
+| `GET` `PUT` `POST` `DELETE` | `/api/{entity}/{id}/{navigation}/$ref` | `HandleRef` — Lê ou altera um vínculo de navegação mapeado depois de carregar a linha relacionada |
+| `GET` `PUT` | `/api/{entity}/{id}/$value` | `HandleValue` — Lê ou substitui a única propriedade `TBytes` mapeada |
 
 #### Dynamic Specification Mapping (Filtros via QueryString)
 - **11 operadores** parseados automaticamente da URL: `_eq`, `_neq`, `_gt`, `_gte`, `_lt`, `_lte`, `_cont` (LIKE %x%), `_sw` (LIKE x%), `_ew` (LIKE %x), `_in` (IN), `_null` (IS NULL).

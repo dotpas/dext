@@ -54,6 +54,8 @@ App.Builder.MapDataApi<TProduct>('/api/products',
 
 PATCH loads the row from the URL id and applies the JSON properties that are present. An omitted property keeps its stored value. A body id that differs from the URL returns 400.
 
+`/{id}/{navigation}/$ref` is served only for a mapped navigation with a foreign key. Load the related row before returning or changing the link. `/{id}/$value` is served only when the mapping has exactly one `TBytes` property. A name or blob the model does not describe returns 404. These routes use the same authentication as the entity.
+
 ## Query Parameters (Auto-Supported)
 
 ### Pagination & Ordering
