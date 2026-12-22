@@ -14,7 +14,7 @@ Focused instruction packages for writing correct, idiomatic **Dext** (Delphi mod
 | **dext-orm** | `dext-orm.md` | ORM entities, DbContext, querying, Smart Properties, CRUD, S54 hydration/direct field plans |
 | **dext-orm-advanced** | `dext-orm-advanced.md` | Relationships, eager loading, inheritance (TPH/TPT), Specifications, migrations, raw SQL, stored procedures, locking, multi-tenancy |
 | **dext-di** | `dext-di.md` | Service registration, lifetimes (Scoped/Singleton/Transient), constructor injection, `[Inject]` attribute |
-| **dext-auth** | `dext-auth.md` | JWT authentication, login endpoints, `[Authorize]`, claims, `TClaimsBuilder` |
+| **dext-auth** | `dext-auth.md` | JWT authentication, identity provider, login endpoints, `[Authorize]`, claims, `TClaimsBuilder` |
 | **dext-testing** | `dext-testing.md` | Unit tests, `Mock<T>`, fluent assertions (`Should`), `[TestFixture]`, snapshot testing, Test Explorer install, Win64x coverage |
 | **dext-collections** | `dext-collections.md` | `IList<T>`, `TCollections`, LINQ operations, ownership semantics, `IChannel<T>` |
 | **dext-json** | `dext-json.md` | JSON serialization (`TDextJson`), custom settings, DOM traversal, S54 direct codec plan behavior |

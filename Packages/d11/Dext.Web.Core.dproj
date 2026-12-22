@@ -104,6 +104,7 @@
         <DCCReference Include="..\..\Sources\Web\Dext.Auth.BasicAuth.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Auth.Identity.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Auth.JWT.pas"/>
+        <DCCReference Include="..\..\Sources\Web\Dext.Identity.Provider.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Auth.Middleware.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Caching.pas"/>
         <DCCReference Include="..\..\Sources\Web\Dext.Caching.Redis.pas"/>

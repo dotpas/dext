@@ -41,6 +41,7 @@
 - [Autenticação JWT](03-autenticacao/jwt-auth.md) - Auth baseada em tokens
 - [Claims Builder](03-autenticacao/claims-builder.md) - Claims de usuário
 - [Endurecimento de segurança](03-autenticacao/security-hardening.md) - Limites, JWT, cliente, DataAPI
+- [Provedor de identidade](03-autenticacao/identity-provider.md) - Login, TOTP, lockout, rotação de refresh
 
 #### [4. Recursos da API](04-recursos-api/README.md)
 

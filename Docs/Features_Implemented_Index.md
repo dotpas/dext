@@ -338,7 +338,10 @@ Dext features a native, high-performance security and identity engine based on i
 - **Role Validation** — Role-based access control evaluated dynamically inside the route execution and controller scanning dispatch flow.
 - **Policy Engine** — Runtime registration and evaluation of complex custom policies through the `TAuthorizationPolicyRegistry` (e.g., minimum age requirements or custom scope checks).
 
-### 3.7.4 External Identity Providers (OIDC)
+### 3.7.4 Identity provider (`Dext.Identity.Provider`)
+- **TIdentityProvider** — Register, confirm email, login, TOTP second factor, lockout, confirmed-email account linking, CSPRNG refresh tokens, refresh rotation under an exclusive store lock, HTML-encoded login errors, and exact redirect URI match.
+
+### 3.7.5 External Identity Providers (OIDC)
 - **Plug-and-Play Methods** — Middleware extensions for out-of-the-box configuration of third-party identity providers via OIDC: `UseGoogleAuthentication`, `UseEntraIdAuthentication` (Azure AD), and `UseKeycloakAuthentication`.
 
 ### 3.8 Real-time, Caching & Health

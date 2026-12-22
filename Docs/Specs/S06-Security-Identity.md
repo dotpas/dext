@@ -48,6 +48,7 @@ Establish a top-tier security layer for Dext applications. Provide native suppor
 - HTTP client does not follow redirects by default and does not ignore certificate errors. Gateway Lite copies `Authorization` upstream only with `ForwardAuthorization`.
 - Framework secrets and UUID v7 random bits use `Dext.Security.Csprng`.
 - Native servers enforce body size, strict chunked CRLF, query pair caps, and drop response headers that contain CR/LF.
+- `TIdentityProvider` issues login with mandatory TOTP when enabled, lockout on wrong passwords and codes, confirmed-email linking, CSPRNG refresh tokens, exclusive-lock refresh rotation, HTML-encoded login errors, and exact redirect URI match.
 
 ## 4. Acceptance Criteria
 - [ ] A developer can secure an API with 3 lines of code: `.AddAuthentication.AddJwtBearer(...)`.
