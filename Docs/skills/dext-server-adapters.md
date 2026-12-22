@@ -366,6 +366,9 @@ The Native Server Engine is a zero-dependency high-performance HTTP server engin
 - **Zero-Copy sendfile()**: Serves static files directly from the file descriptor to the socket descriptor inside the event loop using zero-copy `sendfile` system calls.
 - **Worker-Local Context Pooling**: Features a lock-free, zero-allocation pre-allocated connection context pool (`TDextEpollContext`) to mitigate heap allocations during high request rates.
 - **Graceful Linger & Sweeps**: Implements `SO_LINGER` connection teardown and active keep-alive idle connection sweeps (sweeping idle connections >15 seconds).
+- **Request limits**: `MaxRequestBodySize` defaults to 16 MiB; oversize bodies get 413. Epoll waits for the full body and decodes chunked transfer. Bare LF in chunked framing is 400.
+- **Timeouts**: `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` default to 0 (previous wait). Set a non-zero value to bound Http.sys waits.
+- **Accept hook**: `OnAcceptConnection` can refuse a peer before TLS on IOCP and Epoll. HttpSys applies it at dispatch (403).
 
 ### Native Bootstrap
 

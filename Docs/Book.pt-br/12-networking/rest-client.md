@@ -318,6 +318,10 @@ O cliente `Dext.Net` usa um pool de conexões de alto desempenho e thread-safe (
 
 ## Autenticação
 
+## Redirects e certificados
+
+O cliente não segue redirects HTTP por padrão. Erros de certificado são rejeitados, a menos que você chame `IgnoreCertificateErrors`. O TLS do Indy aceita apenas TLS 1.2.
+
 O cliente suporta provedores de autenticação plugáveis via `IAuthenticationProvider`.
 
 ```pascal

@@ -428,3 +428,10 @@ TWebRouteHelpers.HasApiVersion(App.GetApplicationBuilder, '2.0');
 | `[HttpGet('{id}')]` (no slash) | `[HttpGet('/{id}')]` |
 | Method named `Create` | Use `CreateUser`, `CreateOrder`, etc. |
 | `Results.Unauthorized` | `Results.StatusCode(401)` |
+
+## Hardening defaults
+
+- Query strings keep at most 64 pairs; decoded keys and values longer than 4096 characters are dropped.
+- Response headers with CR, LF, or NUL are dropped. Static files and `TFileResult` send `X-Content-Type-Options: nosniff`.
+- `UseSecurityHeaders` stays opt-in.
+- See `Docs/Book/03-authentication/security-hardening.md`.

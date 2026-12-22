@@ -233,3 +233,13 @@ end.
 curl --cacert ca.crt https://localhost:8443/ping
 # Resposta esperada: PONG over HTTPS (Linux epoll)
 ```
+
+## Limites da requisição e gancho de accept
+
+IOCP, HttpSys e Epoll aplicam `MaxRequestBodySize` (padrão 16 MiB) e respondem 413 quando o corpo é maior. O Epoll espera o corpo inteiro, decodifica chunked e usa as mesmas regras estritas de `Content-Length` do IOCP. Corpo chunked com LF sozinho recebe 400.
+
+`HeaderWaitTimeoutSec` e `EntityBodyTimeoutSec` valem 0 por padrão, então a espera anterior permanece. Defina um valor diferente de zero quando quiser que o Http.sys limite essas esperas.
+
+`OnAcceptConnection` pode recusar um peer antes do TLS no IOCP e no Epoll. O HttpSys aplica o gancho no despacho e responde 403. No HTTPS do Epoll, `IDextTlsInfo` informa versão, cipher e grupo TLS negociados.
+
+Veja [Endurecimento de segurança](../03-autenticacao/security-hardening.md).

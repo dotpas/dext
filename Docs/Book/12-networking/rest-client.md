@@ -326,6 +326,10 @@ The `Dext.Net` client uses a high-performance, thread-safe connection pool (`TCo
 - **Thread Safety**: The pool is fully thread-safe. You can share `TRestClient` instances or create new ones across multiple threads without manual locking.
 - **Automatic Cleanup**: Stale connections are automatically managed.
 
+## Redirects and certificates
+
+The client does not follow HTTP redirects by default. Certificate errors are rejected unless you call `IgnoreCertificateErrors`. Indy TLS allows TLS 1.2 only.
+
 ## Authentication
 
 The client supports pluggable authentication providers via `IAuthenticationProvider`.

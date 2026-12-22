@@ -63,6 +63,8 @@ Status | Task | Spec | Description
 ✅ | **WebSocket & SignalR** | [S40](Specs/S40-WebSocket-SignalR.md) | RFC 6455 protocol codec and SignalR-compatible Hub transport integration.
 ✅ | **HTTP/2 Framing** | [S41](Specs/S41-Http2-Framing.md) | HTTP/2 HPACK compression, frame codec, and stream multiplexing for gRPC.
 ✅ | **OAuth2 & OIDC** | [S06](Specs/S06-Security-Identity.md) | Native support for JWT, Google, and Microsoft Login.
+✅ | **HTTP and API hardening** | [S06](Specs/S06-Security-Identity.md) | Body limits and 413 on native engines, strict chunked CRLF, query caps, DataAPI auth default, JWT alg/PEM classification, client redirect and certificate defaults, CSPRNG.
+✅ | **Identity provider** | [S06](Specs/S06-Security-Identity.md) | Login, TOTP that password cannot skip, lockout, confirmed-email linking, refresh rotation with a shared store lock, HTML-encoded errors, exact redirect URI.
 ✅ | **Live Tracing (Core)** | [S03](Specs/S03-Live-Observability.md) | Real-time instrumentation infrastructure (TDiagnosticSource).
 🟡 | **Observability Hub (S78)** | [S78](Specs/S78-Observability-Hub.md) | Hub polish shipped (shared assets, Gantt, inspector/copy); Sidecar runtime import of shared JS still open.
 ✅ | **EntityDataSet Providers** | [S51](Specs/S51-EntityDataSet-Remote-Sync.md) | Pluggable providers (REST/gRPC) for EntityDataSet.
@@ -179,6 +181,8 @@ Status | Tarefa | Spec | Descrição
 ✅ | **WebSocket & SignalR** | [S40](Specs/S40-WebSocket-SignalR.md) | Codec do protocolo RFC 6455 e integração do transporte de Hub compatível com SignalR.
 ✅ | **HTTP/2 Framing** | [S41](Specs/S41-Http2-Framing.md) | Compressão HPACK HTTP/2, codec de frames e multiplexação de streams para gRPC.
 ✅ | **OAuth2 & OIDC** | [S06](Specs/S06-Security-Identity.md) | Suporte nativo a JWT, Google/Microsoft Login.
+✅ | **Endurecimento HTTP e API** | [S06](Specs/S06-Security-Identity.md) | Limite de corpo e 413 nos motores nativos, CRLF estrito no chunked, teto de query, autenticação padrão do DataAPI, classificação JWT, redirects e certificados do cliente, CSPRNG.
+✅ | **Provedor de identidade** | [S06](Specs/S06-Security-Identity.md) | Login, TOTP que a senha sozinha não pula, lockout, vínculo por e-mail confirmado, rotação de refresh com lock compartilhado, erros HTML-encoded, redirect URI exata.
 ✅ | **Live Tracing (Core)** | [S03](Specs/S03-Live-Observability.md) | Infraestrutura de instrumentação em tempo real.
 🟡 | **Dashboard Log Live** | - | Interface web para visualização de logs e SQL em tempo real.
 ✅ | **Provider de EntityDataSet** | [S51](Specs/S51-EntityDataSet-Remote-Sync.md) | Providers plugáveis (REST/gRPC) para o EntityDataSet.

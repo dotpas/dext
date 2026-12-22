@@ -16,7 +16,7 @@ O Dext Framework oferece um subsistema avançado de **Segurança SSL/TLS Nativo*
 5. **WebSocket Permessage-Deflate (RFC 7692)**: Compactação transparente de frames WebSocket via zlib com suporte a janela deslizante (sliding window) e negociação de extensões.
 6. **Protocolo Binário MessagePack para Hubs**: Serialização binária compacta de alta velocidade (`Dext.Web.Hubs.Protocol.MessagePack.pas`) compatível com SignalR.
 7. **Suporte SSL no Cliente Redis (`rediss://`)**: Conexão segura transparente para o `TDextRedisClient`.
-8. **REST Client com HTTPS Transparente**: Configuração fluente de SSL e suporte a callbacks de validação customizada (`IgnoreCertificateErrors`, `AllowSelfSigned`).
+8. **REST Client com HTTPS Transparente**: Configuração fluente de SSL e suporte a callbacks de validação customizada (`IgnoreCertificateErrors`, `AllowSelfSigned`). Erros de certificado são rejeitados por padrão. O TLS do Indy aceita apenas TLS 1.2.
 
 ---
 
