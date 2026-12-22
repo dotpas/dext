@@ -53,7 +53,13 @@ uses
   Dext.Web.NewFeatures.Tests in 'Dext.Web.NewFeatures.Tests.pas',
   Dext.Web.Idempotency.Tests in 'Dext.Web.Idempotency.Tests.pas',
   Dext.RateLimiting.Tests in 'Dext.RateLimiting.Tests.pas',
-  Dext.Web.MapPatch.Tests in 'Dext.Web.MapPatch.Tests.pas';
+  Dext.Web.MapPatch.Tests in 'Dext.Web.MapPatch.Tests.pas',
+  Dext.Security.Csprng in '..\..\Sources\Core\Dext.Security.Csprng.pas',
+  Dext.Http.Safety in '..\..\Sources\Core\Dext.Http.Safety.pas',
+  Dext.Web.Gateway in '..\..\Sources\Web\Dext.Web.Gateway.pas',
+  Dext.Web in '..\..\Sources\Web\Dext.Web.pas',
+  Dext.Web.SecurityHardening.Tests in 'Dext.Web.SecurityHardening.Tests.pas',
+  Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -102,6 +108,8 @@ begin
         TWebValidationTests,
         TS68FrameworkGapTests,
         TMapPatchTests,
+        TSecurityHardeningTests,
+        TDotNetGapTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,

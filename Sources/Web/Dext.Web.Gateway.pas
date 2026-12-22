@@ -89,6 +89,11 @@ type
     RequireJwt: Boolean;
     /// <summary>JWT validation options used when <see cref="RequireJwt"/> is True.</summary>
     Jwt: TJwtOptions;
+    /// <summary>
+    ///   When True, the inbound Authorization header is copied to the upstream
+    ///   request. Default False so a gateway does not forward credentials blindly.
+    /// </summary>
+    ForwardAuthorization: Boolean;
     class function Default: TGatewayOptions; static;
   end;
 
@@ -103,6 +108,8 @@ type
     /// <summary>Require a valid HS256 Bearer JWT on every matched route.</summary>
     function RequireJwt(const AOptions: TJwtOptions): TGatewayBuilder; overload;
     function RequireJwt(const ASecretKey: string): TGatewayBuilder; overload;
+    /// <summary>Allows the gateway to copy Authorization to the upstream.</summary>
+    function ForwardAuthorization(AValue: Boolean = True): TGatewayBuilder;
     function Map(const AName, APathPrefix, AUpstreamBaseUrl: string;
       APermitLimit: Integer = 0; AWindowSeconds: Integer = 60): TGatewayBuilder; overload;
     function Map(const ARoute: TGatewayRoute): TGatewayBuilder; overload;
@@ -207,6 +214,7 @@ begin
   Result.Upstream := nil;
   Result.RequireJwt := False;
   Result.Jwt := TJwtOptions.Create;
+  Result.ForwardAuthorization := False;
 end;
 
 { TGatewayBuilder }
@@ -239,6 +247,12 @@ end;
 function TGatewayBuilder.RequireJwt(const ASecretKey: string): TGatewayBuilder;
 begin
   Result := RequireJwt(TJwtOptions.Create(ASecretKey));
+end;
+
+function TGatewayBuilder.ForwardAuthorization(AValue: Boolean): TGatewayBuilder;
+begin
+  Result := Self;
+  Result.FOptions.ForwardAuthorization := AValue;
 end;
 
 function TGatewayBuilder.Map(const AName, APathPrefix, AUpstreamBaseUrl: string;
@@ -504,7 +518,8 @@ begin
 
   Headers := TCollections.CreateDictionary<string, string>;
   Headers.AddOrSetValue(FOptions.TraceHeaderName, ATraceId);
-  if AContext.Request.GetHeader('Authorization') <> '' then
+  if FOptions.ForwardAuthorization and
+     (AContext.Request.GetHeader('Authorization') <> '') then
     Headers.AddOrSetValue('Authorization', AContext.Request.GetHeader('Authorization'));
   if AContext.Request.GetHeader('Content-Type') <> '' then
     Headers.AddOrSetValue('Content-Type', AContext.Request.GetHeader('Content-Type'));

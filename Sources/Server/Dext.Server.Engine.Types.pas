@@ -103,13 +103,28 @@ type
     /// </summary>
     MaxBandwidth: Integer;
     /// <summary>
-    ///   Http.sys EntityBody timeout in seconds. 0 leaves the system default.
+    ///   Entity body timeout in seconds. On Http.sys, 0 leaves the system
+    ///   default. On IOCP and Epoll, 0 means no absolute body deadline and a
+    ///   positive value closes a request whose body is still incomplete.
     /// </summary>
     EntityBodyTimeoutSec: Integer;
     /// <summary>
-    ///   Http.sys HeaderWait timeout in seconds. 0 leaves the system default.
+    ///   Header wait in seconds. On Http.sys, 0 leaves the system default.
+    ///   On IOCP and Epoll, 0 uses the Kestrel default of 30 seconds, a
+    ///   positive value is the wait, and a negative value disables the wait.
     /// </summary>
     HeaderWaitTimeoutSec: Integer;
+    /// <summary>
+    ///   IOCP and Epoll minimum request-body rate in bytes per second.
+    ///   0 uses the Kestrel default of 240. A positive value is the rate.
+    ///   A negative value disables the rate check. Http.sys ignores this field.
+    /// </summary>
+    MinRequestBodyDataRate: Integer;
+    /// <summary>
+    ///   Seconds of grace before the IOCP and Epoll body rate is measured.
+    ///   0 uses the Kestrel default of 5 seconds.
+    /// </summary>
+    MinRequestBodyDataRateGraceSec: Integer;
     /// <summary>
     ///   Http.sys RequestQueue timeout in seconds. 0 leaves the system default.
     /// </summary>
@@ -150,6 +165,11 @@ type
     ValidateSslBinding: Boolean;
     /// <summary>Base path prefix (e.g. '/myapp').</summary>
     PathBase: string;
+    /// <summary>
+    ///   Optional accept hook. Return False to close the socket before TLS or
+    ///   a worker sees the connection. Nil accepts every peer.
+    /// </summary>
+    OnAcceptConnection: TFunc<string, Word, Boolean>;
 
     /// <summary>Creates a default configuration options record.</summary>
     class function Default: TServerEngineOptions; static;
@@ -206,11 +226,23 @@ type
       AHeaderWaitSec: Integer = 0; ARequestQueueSec: Integer = 0;
       ADrainEntityBodySec: Integer = 0;
       AMinSendRate: Integer = 0): TServerEngineOptions;
+    /// <summary>
+    ///   Configures IOCP and Epoll request timeouts. 0 selects the Kestrel
+    ///   default. A negative header wait or body rate disables that check.
+    /// </summary>
+    function WithSocketRequestTimeouts(AHeaderWaitSec, AEntityBodySec,
+      AMinBodyDataRate, AGraceSec: Integer): TServerEngineOptions;
     /// <summary>Configures native request header and body size limits.</summary>
     function WithRequestSizeLimits(AHeaderBytes: Integer;
       ABodyBytes: Int64): TServerEngineOptions;
     /// <summary>Configures the base path prefix (e.g. '/myapp').</summary>
     function WithPathBase(const APathBase: string): TServerEngineOptions;
+    /// <summary>
+    ///   Sets the accept hook. Return False from AHook to close the socket
+    ///   before TLS or a worker sees the connection.
+    /// </summary>
+    function WithOnAcceptConnection(
+      const AHook: TFunc<string, Word, Boolean>): TServerEngineOptions;
   end;
 
   /// <summary>
@@ -254,6 +286,8 @@ begin
   Result.MaxBandwidth := 0;
   Result.EntityBodyTimeoutSec := 0;
   Result.HeaderWaitTimeoutSec := 0;
+  Result.MinRequestBodyDataRate := 0;
+  Result.MinRequestBodyDataRateGraceSec := 0;
   Result.RequestQueueTimeoutSec := 0;
   Result.DrainEntityBodyTimeoutSec := 0;
   Result.MinSendRate := 0;
@@ -265,6 +299,7 @@ begin
   Result.HttpSysAppId := TGUID.Empty;
   Result.ValidateSslBinding := True;
   Result.PathBase := '';
+  Result.OnAcceptConnection := nil;
 end;
 
 function ServerEngineOptions: TServerEngineOptions;
@@ -402,6 +437,17 @@ begin
   Result := Self;
 end;
 
+function TServerEngineOptionsHelper.WithSocketRequestTimeouts(
+  AHeaderWaitSec, AEntityBodySec, AMinBodyDataRate,
+  AGraceSec: Integer): TServerEngineOptions;
+begin
+  Self.HeaderWaitTimeoutSec := AHeaderWaitSec;
+  Self.EntityBodyTimeoutSec := AEntityBodySec;
+  Self.MinRequestBodyDataRate := AMinBodyDataRate;
+  Self.MinRequestBodyDataRateGraceSec := AGraceSec;
+  Result := Self;
+end;
+
 function TServerEngineOptionsHelper.WithRequestSizeLimits(
   AHeaderBytes: Integer; ABodyBytes: Int64): TServerEngineOptions;
 begin
@@ -414,6 +460,13 @@ function TServerEngineOptionsHelper.WithPathBase(
   const APathBase: string): TServerEngineOptions;
 begin
   Self.PathBase := APathBase;
+  Result := Self;
+end;
+
+function TServerEngineOptionsHelper.WithOnAcceptConnection(
+  const AHook: TFunc<string, Word, Boolean>): TServerEngineOptions;
+begin
+  Self.OnAcceptConnection := AHook;
   Result := Self;
 end;
 

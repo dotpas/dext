@@ -119,6 +119,10 @@ if Ctx.User.IsInRole('admin') then
   // Lógica de admin
 ```
 
+## Validação do token
+
+O middleware `UseAuthentication` confere a assinatura, a expiração, o issuer e a audience quando configurados. O `alg` do cabeçalho precisa coincidir com o algoritmo configurado. HS256 rejeita PEM ou JWK usado como segredo. A comparação HMAC é em tempo constante. RS256, ES256 e PS256 verificam chave pública PEM ou JWK com OpenSSL `libcrypto` no Windows e no Linux. Defina `PrivateKey` com uma chave privada PEM para emitir esses tokens. Veja [Endurecimento de segurança](security-hardening.md).
+
 ---
 
 [← Autenticação Basic](basic-auth.md) | [Próximo: Claims Builder →](claims-builder.md)

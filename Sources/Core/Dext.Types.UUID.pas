@@ -33,7 +33,8 @@ interface
 uses
   System.SysUtils,
   System.DateUtils,
-  System.Math;
+  System.Math,
+  Dext.Security.Csprng;
 
 type
   /// <summary>
@@ -140,16 +141,14 @@ end;
 class function TUUID.NewV7: TUUID;
 var
   UnixTimeMs: Int64;
-  RandomBits: array[0..9] of Byte;
-  I: Integer;
+  RandomBits: TBytes;
 begin
   // 1. Get Unix timestamp in milliseconds (UTC)
   UnixTimeMs := DateTimeToUnix(TTimeZone.Local.ToUniversalTime(Now), False) * 1000 + MillisecondOf(Now);
 
-  // 2. Generate random bytes for the rest
-  Randomize;
-  for I := 0 to 9 do
-    RandomBits[I] := Random(256);
+  // 2. Generate random bytes for the rest from the OS CSPRNG
+  SetLength(RandomBits, 10);
+  FillRandomBytes(RandomBits);
 
   // 3. Fill timestamp (48 bits, Big-Endian)
   Result.FBytes[0] := (UnixTimeMs shr 40) and $FF;

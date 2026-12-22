@@ -40,6 +40,7 @@ uses
 
 type
   IDextServerConnection = interface;
+  IDextTlsInfo = interface;
   IDextRawRequest = interface;
   IDextRawResponse = interface;
   IDextWebSocketConnection = interface;
@@ -225,6 +226,24 @@ type
     property RemoteAddress: string read GetRemoteAddress;
     property RemotePort: Word read GetRemotePort;
     property LocalPort: Word read GetLocalPort;
+  end;
+
+  /// <summary>
+  ///   Optional TLS details for a connection. Query with Supports on
+  ///   IDextServerConnection. Empty strings mean the engine could not expose
+  ///   that field.
+  /// </summary>
+  IDextTlsInfo = interface
+    ['{B7E2C1A0-4D53-4F18-9A6E-2C8F0D1B4A77}']
+    /// <summary>Negotiated TLS version, for example TLSv1.2 or TLSv1.3.</summary>
+    function GetTlsVersion: string;
+    /// <summary>Negotiated cipher suite name.</summary>
+    function GetTlsCipher: string;
+    /// <summary>Negotiated key-exchange group, when the library reports it.</summary>
+    function GetTlsGroup: string;
+    property TlsVersion: string read GetTlsVersion;
+    property TlsCipher: string read GetTlsCipher;
+    property TlsGroup: string read GetTlsGroup;
   end;
 
   /// <summary>

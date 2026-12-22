@@ -29,7 +29,8 @@ uses
   System.SysUtils,
   System.Hash,
   System.NetEncoding,
-  Dext.Server.Engine.Interfaces;
+  Dext.Server.Engine.Interfaces,
+  Dext.Http.Safety;
 
 type
   TWebSocketHandshake = class
@@ -158,7 +159,7 @@ begin
             'Upgrade: websocket' + #13#10 +
             'Connection: Upgrade' + #13#10 +
             'Sec-WebSocket-Accept: ' + AcceptKey + #13#10;
-  if AProtocol <> '' then
+  if (AProtocol <> '') and (not HeaderHasCtl('Sec-WebSocket-Protocol', AProtocol)) then
     Result := Result + 'Sec-WebSocket-Protocol: ' + AProtocol + #13#10;
   Result := Result + #13#10;
 end;

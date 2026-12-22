@@ -21,7 +21,8 @@ App.UseGateway(
 - Limite FixedWindow por rota (`PermitLimit` / `WindowSeconds`); `0` = ilimitado
 - Cria ou encaminha `X-Trace-Id` (configurável via `TraceHeader`)
 - Header de resposta `X-Gateway-Route` nomeia a rota
-- `RequireJwt` valida `Authorization: Bearer` com `TJwtTokenHandler`, preenche `IHttpContext.User` e reencaminha o header
+- `RequireJwt` valida `Authorization: Bearer` com `TJwtTokenHandler` e preenche `IHttpContext.User`
+- O header `Authorization` de entrada só é copiado para o upstream depois de `.ForwardAuthorization`
 
 ## Teste com upstream fake
 

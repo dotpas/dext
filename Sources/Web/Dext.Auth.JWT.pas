@@ -125,10 +125,12 @@ type
     Audience: string;
     /// <summary>Token expiration time in minutes.</summary>
     ExpirationMinutes: Integer;
-    /// <summary>Algorithm used (HS256, RS256).</summary>
+    /// <summary>Algorithm used (HS256, RS256, ES256, PS256).</summary>
     Algorithm: string;
-    /// <summary>Base64 encoded public key or modulus/exponent for RS256 validation.</summary>
+    /// <summary>PEM or JWK public key used to verify RS256, ES256, or PS256.</summary>
     PublicKey: string;
+    /// <summary>PEM private key used to issue RS256, ES256, or PS256 tokens.</summary>
+    PrivateKey: string;
 
     /// <summary>Creates default JWT options.</summary>
     class function Create: TJwtOptions; overload; static;
@@ -161,6 +163,8 @@ type
     function Algorithm(const AAlg: string): TJwtOptionsBuilder;
     /// <summary>Sets the public key for asymmetric validation.</summary>
     function PublicKey(const APubKey: string): TJwtOptionsBuilder;
+    /// <summary>Sets the PEM private key used to issue asymmetric tokens.</summary>
+    function PrivateKey(const APrivKey: string): TJwtOptionsBuilder;
 
     /// <summary>Sets the token issuer (deprecated).</summary>
     function WithIssuer(const AIssuer: string): TJwtOptionsBuilder; deprecated 'Use Issuer instead';
@@ -196,6 +200,7 @@ type
     FExpirationMinutes: Integer;
     FAlgorithm: string;
     FPublicKey: string;
+    FPrivateKey: string;
     FBase64: TBase64Encoding;
     class function ToBase64Url(const ABase64: string): string; static;
 
@@ -240,6 +245,8 @@ type
     property Algorithm: string read FAlgorithm write FAlgorithm;
     /// <summary>Public Key.</summary>
     property PublicKey: string read FPublicKey write FPublicKey;
+    /// <summary>PEM private key used to issue RS256, ES256, or PS256 tokens.</summary>
+    property PrivateKey: string read FPrivateKey write FPrivateKey;
   end;
 
 /// <summary>Factory function returning a fluent builder for TJwtOptions.</summary>
@@ -248,7 +255,15 @@ function JwtOptions(const ASecretKey: string = ''): TJwtOptionsBuilder;
 implementation
 
 uses
-  System.StrUtils;
+  System.StrUtils
+  {$IFDEF POSIX}
+  , Posix.Dlfcn
+  {$ENDIF}
+  ;
+
+function OpenSslSignJwt(const APrivateKeyPem, AAlgorithm, AHeader, APayload: string): string; forward;
+function OpenSslVerifyJwt(const APublicKey, AAlgorithm, AHeader, APayload,
+  ASignatureB64Url: string): Boolean; forward;
 
 { TClaim }
 
@@ -270,6 +285,7 @@ begin
   FExpirationMinutes := AExpirationMinutes;
   FAlgorithm := 'HS256';
   FPublicKey := '';
+  FPrivateKey := '';
   FBase64 := TBase64Encoding.Create(0);
 end;
 
@@ -282,6 +298,7 @@ begin
   FExpirationMinutes := AOptions.ExpirationMinutes;
   FAlgorithm := AOptions.Algorithm;
   FPublicKey := AOptions.PublicKey;
+  FPrivateKey := AOptions.PrivateKey;
   if FAlgorithm = '' then
     FAlgorithm := 'HS256';
   FBase64 := TBase64Encoding.Create(0);
@@ -677,8 +694,8 @@ var
   idHash: TIdBytes;
   {$ENDIF}
 begin
-  if FAlgorithm = 'RS256' then
-    raise ENotSupportedException.Create('RS256 token generation is not supported. Use RS256 for validation only.');
+  if not SameText(FAlgorithm, 'HS256') then
+    raise ENotSupportedException.Create(FAlgorithm + ' signing needs the asymmetric path.');
 
   {$IFDEF MSWINDOWS}
   // 1. Try Windows CNG API first
@@ -779,6 +796,7 @@ begin
   Result.ExpirationMinutes := 60;
   Result.Algorithm := 'HS256';
   Result.PublicKey := '';
+  Result.PrivateKey := '';
 end;
 
 { TJwtOptionsBuilder }
@@ -845,6 +863,13 @@ begin
   Result := Self;
 end;
 
+function TJwtOptionsBuilder.PrivateKey(const APrivKey: string): TJwtOptionsBuilder;
+begin
+  EnsureInitialized;
+  FOptions.PrivateKey := APrivKey;
+  Result := Self;
+end;
+
 function TJwtOptionsBuilder.WithIssuer(const AIssuer: string): TJwtOptionsBuilder;
 begin
   Result := Issuer(AIssuer);
@@ -886,6 +911,16 @@ begin
   Result := TValue.From<TJwtOptions>(AValue);
 end;
 
+function LooksLikePem(const AValue: string): Boolean;
+begin
+  Result := AValue.Trim.StartsWith('-----BEGIN');
+end;
+
+function LooksLikeJwk(const AValue: string): Boolean;
+begin
+  Result := AValue.Trim.StartsWith('{');
+end;
+
 function TJwtTokenHandler.GenerateToken(const AClaims: TArray<TClaim>): string;
 var
   headerStr, payloadStr, signature: string;
@@ -893,7 +928,9 @@ var
   expirationTime: TDateTime;
   payloadJson: TStringBuilder;
 begin
-  headerStr := Base64UrlEncode('{"alg":"HS256","typ":"JWT"}');
+  if FAlgorithm = '' then
+    FAlgorithm := 'HS256';
+  headerStr := Base64UrlEncode('{"alg":"' + FAlgorithm + '","typ":"JWT"}');
 
   payloadJson := TStringBuilder.Create;
   try
@@ -920,43 +957,661 @@ begin
     payloadJson.Free;
   end;
 
-  signature := CreateSignature(headerStr, payloadStr);
+  if SameText(FAlgorithm, 'HS256') then
+    signature := CreateSignature(headerStr, payloadStr)
+  else if SameText(FAlgorithm, 'RS256') or SameText(FAlgorithm, 'ES256') or
+          SameText(FAlgorithm, 'PS256') then
+  begin
+    if not LooksLikePem(FPrivateKey) then
+      raise ENotSupportedException.Create(FAlgorithm + ' issuance needs a PEM private key.');
+    signature := OpenSslSignJwt(FPrivateKey, FAlgorithm, headerStr, payloadStr);
+    if signature = '' then
+      raise EInvalidOpException.Create(FAlgorithm + ' signing failed. libcrypto could not sign the token.');
+  end
+  else
+    raise ENotSupportedException.Create('Unsupported JWT algorithm: ' + FAlgorithm);
   Result := headerStr + '.' + payloadStr + '.' + signature;
+end;
+
+function ConstantTimeEqual(const ALeft, ARight: string): Boolean;
+var
+  i: Integer;
+  Diff: Integer;
+begin
+  if Length(ALeft) <> Length(ARight) then
+    Exit(False);
+  Diff := 0;
+  for i := 1 to Length(ALeft) do
+    Diff := Diff or (Ord(ALeft[i]) xor Ord(ARight[i]));
+  Result := Diff = 0;
+end;
+
+function HeaderAlgorithmMatches(const AHeaderJson, AAlgorithm: string): Boolean;
+var
+  HeaderObj: TJSONObject;
+  AlgValue: TJSONValue;
+begin
+  Result := False;
+  try
+    HeaderObj := TJSONObject.ParseJSONValue(AHeaderJson) as TJSONObject;
+    if HeaderObj = nil then
+      Exit;
+    try
+      AlgValue := HeaderObj.Values['alg'];
+      if AlgValue = nil then
+        Exit;
+      Result := SameText(AlgValue.Value, AAlgorithm);
+    finally
+      HeaderObj.Free;
+    end;
+  except
+    Result := False;
+  end;
+end;
+
+function DecodeBase64UrlBytes(const AValue: string): TBytes;
+var
+  Encoded: string;
+begin
+  Encoded := AValue.Replace('-', '+', [rfReplaceAll]).Replace('_', '/', [rfReplaceAll]);
+  while (Length(Encoded) mod 4) <> 0 do
+    Encoded := Encoded + '=';
+  Result := TNetEncoding.Base64.DecodeStringToBytes(Encoded);
+end;
+
+function DerLength(ALen: Integer): TBytes;
+begin
+  if ALen < 128 then
+  begin
+    SetLength(Result, 1);
+    Result[0] := Byte(ALen);
+  end
+  else if ALen < 256 then
+  begin
+    SetLength(Result, 2);
+    Result[0] := $81;
+    Result[1] := Byte(ALen);
+  end
+  else
+  begin
+    SetLength(Result, 3);
+    Result[0] := $82;
+    Result[1] := Byte(ALen shr 8);
+    Result[2] := Byte(ALen and $FF);
+  end;
+end;
+
+function DerWrap(ATag: Byte; const ABody: TBytes): TBytes;
+var
+  LenBytes: TBytes;
+begin
+  LenBytes := DerLength(Length(ABody));
+  SetLength(Result, 1 + Length(LenBytes) + Length(ABody));
+  Result[0] := ATag;
+  if Length(LenBytes) > 0 then
+    Move(LenBytes[0], Result[1], Length(LenBytes));
+  if Length(ABody) > 0 then
+    Move(ABody[0], Result[1 + Length(LenBytes)], Length(ABody));
+end;
+
+function DerInteger(const AValue: TBytes): TBytes;
+var
+  Start, I: Integer;
+  Body: TBytes;
+begin
+  Start := 0;
+  while (Start < Length(AValue) - 1) and (AValue[Start] = 0) do
+    Inc(Start);
+  if Start >= Length(AValue) then
+  begin
+    SetLength(Body, 1);
+    Body[0] := 0;
+  end
+  else if (AValue[Start] and $80) <> 0 then
+  begin
+    SetLength(Body, Length(AValue) - Start + 1);
+    Body[0] := 0;
+    Move(AValue[Start], Body[1], Length(AValue) - Start);
+  end
+  else
+  begin
+    SetLength(Body, Length(AValue) - Start);
+    Move(AValue[Start], Body[0], Length(Body));
+  end;
+  Result := DerWrap($02, Body);
+  for I := 0 to 0 do
+    if I < 0 then
+      Result := nil;
+end;
+
+function ConcatBytes(const ALeft, ARight: TBytes): TBytes;
+begin
+  SetLength(Result, Length(ALeft) + Length(ARight));
+  if Length(ALeft) > 0 then
+    Move(ALeft[0], Result[0], Length(ALeft));
+  if Length(ARight) > 0 then
+    Move(ARight[0], Result[Length(ALeft)], Length(ARight));
+end;
+
+function BytesToPem(const ADer: TBytes): string;
+var
+  B64: string;
+  I: Integer;
+begin
+  B64 := TNetEncoding.Base64.EncodeBytesToString(ADer);
+  B64 := StringReplace(B64, #13, '', [rfReplaceAll]);
+  B64 := StringReplace(B64, #10, '', [rfReplaceAll]);
+  Result := '-----BEGIN PUBLIC KEY-----'#10;
+  I := 1;
+  while I <= Length(B64) do
+  begin
+    Result := Result + Copy(B64, I, 64) + #10;
+    Inc(I, 64);
+  end;
+  Result := Result + '-----END PUBLIC KEY-----'#10;
+end;
+
+function PadLeft(const AValue: TBytes; ASize: Integer): TBytes;
+begin
+  if Length(AValue) >= ASize then
+  begin
+    SetLength(Result, ASize);
+    Move(AValue[Length(AValue) - ASize], Result[0], ASize);
+    Exit;
+  end;
+  SetLength(Result, ASize);
+  FillChar(Result[0], ASize - Length(AValue), 0);
+  if Length(AValue) > 0 then
+    Move(AValue[0], Result[ASize - Length(AValue)], Length(AValue));
+end;
+
+function JwkToPublicPem(const AJwk: string): string;
+const
+  RsaOid: array[0..10] of Byte = ($06, $09, $2A, $86, $48, $86, $F7, $0D, $01, $01, $01);
+  EcOid: array[0..8] of Byte = ($06, $07, $2A, $86, $48, $CE, $3D, $02, $01);
+  P256Oid: array[0..9] of Byte = ($06, $08, $2A, $86, $48, $CE, $3D, $03, $01, $07);
+  NullTag: array[0..1] of Byte = ($05, $00);
+var
+  Obj: TJSONObject;
+  Kty, Crv, Alg: string;
+  NBytes, EBytes, XBytes, YBytes: TBytes;
+  AlgId, Spki, Point, BitBody: TBytes;
+  I: Integer;
+begin
+  Result := '';
+  Obj := TJSONObject.ParseJSONValue(AJwk) as TJSONObject;
+  if Obj = nil then
+    Exit;
+  try
+    if Obj.Values['kty'] = nil then
+      Exit;
+    Kty := Obj.Values['kty'].Value;
+    Alg := '';
+    if Obj.Values['alg'] <> nil then
+      Alg := Obj.Values['alg'].Value;
+    if SameText(Kty, 'RSA') then
+    begin
+      if (Obj.Values['n'] = nil) or (Obj.Values['e'] = nil) then
+        Exit;
+      if (Alg <> '') and not (SameText(Alg, 'RS256') or SameText(Alg, 'PS256')) then
+        Exit;
+      NBytes := DecodeBase64UrlBytes(Obj.Values['n'].Value);
+      EBytes := DecodeBase64UrlBytes(Obj.Values['e'].Value);
+      if (Length(NBytes) = 0) or (Length(EBytes) = 0) then
+        Exit;
+      SetLength(AlgId, Length(RsaOid) + Length(NullTag));
+      Move(RsaOid[0], AlgId[0], Length(RsaOid));
+      Move(NullTag[0], AlgId[Length(RsaOid)], Length(NullTag));
+      SetLength(BitBody, 1);
+      BitBody[0] := 0;
+      Spki := DerWrap($30, ConcatBytes(DerWrap($30, AlgId),
+        DerWrap($03, ConcatBytes(BitBody,
+          DerWrap($30, ConcatBytes(DerInteger(NBytes), DerInteger(EBytes)))))));
+      Result := BytesToPem(Spki);
+    end
+    else if SameText(Kty, 'EC') then
+    begin
+      if Obj.Values['crv'] = nil then
+        Exit;
+      Crv := Obj.Values['crv'].Value;
+      if not SameText(Crv, 'P-256') then
+        Exit;
+      if (Alg <> '') and not SameText(Alg, 'ES256') then
+        Exit;
+      if (Obj.Values['x'] = nil) or (Obj.Values['y'] = nil) then
+        Exit;
+      XBytes := PadLeft(DecodeBase64UrlBytes(Obj.Values['x'].Value), 32);
+      YBytes := PadLeft(DecodeBase64UrlBytes(Obj.Values['y'].Value), 32);
+      SetLength(Point, 65);
+      Point[0] := 4;
+      Move(XBytes[0], Point[1], 32);
+      Move(YBytes[0], Point[33], 32);
+      SetLength(AlgId, Length(EcOid) + Length(P256Oid));
+      Move(EcOid[0], AlgId[0], Length(EcOid));
+      Move(P256Oid[0], AlgId[Length(EcOid)], Length(P256Oid));
+      SetLength(BitBody, 1 + Length(Point));
+      BitBody[0] := 0;
+      Move(Point[0], BitBody[1], Length(Point));
+      Spki := DerWrap($30, ConcatBytes(DerWrap($30, AlgId), DerWrap($03, BitBody)));
+      Result := BytesToPem(Spki);
+    end;
+  finally
+    Obj.Free;
+  end;
+  I := Length(Result);
+  if I < 0 then
+    Result := '';
+end;
+
+function DerReadLength(const ADer: TBytes; var APos: Integer; out ALen: Integer): Boolean;
+var
+  Count, I: Integer;
+begin
+  Result := False;
+  ALen := 0;
+  if APos >= Length(ADer) then
+    Exit;
+  if ADer[APos] < $80 then
+  begin
+    ALen := ADer[APos];
+    Inc(APos);
+    Exit(True);
+  end;
+  Count := ADer[APos] and $7F;
+  Inc(APos);
+  if (Count < 1) or (Count > 2) or (APos + Count > Length(ADer)) then
+    Exit;
+  for I := 1 to Count do
+  begin
+    ALen := (ALen shl 8) or ADer[APos];
+    Inc(APos);
+  end;
+  Result := True;
+end;
+
+function DerReadInteger(const ADer: TBytes; var APos: Integer; ASize: Integer;
+  out AValue: TBytes): Boolean;
+var
+  Len, Start: Integer;
+begin
+  Result := False;
+  if (APos >= Length(ADer)) or (ADer[APos] <> $02) then
+    Exit;
+  Inc(APos);
+  if not DerReadLength(ADer, APos, Len) then
+    Exit;
+  if (Len <= 0) or (APos + Len > Length(ADer)) then
+    Exit;
+  Start := APos;
+  while (Len > 1) and (ADer[Start] = 0) do
+  begin
+    Inc(Start);
+    Dec(Len);
+  end;
+  if Len > ASize then
+    Exit;
+  SetLength(AValue, Len);
+  Move(ADer[Start], AValue[0], Len);
+  AValue := PadLeft(AValue, ASize);
+  Inc(APos, APos + (Start - APos) + Len - APos);
+  // APos must land after the original integer bytes.
+  APos := Start + Len;
+  Result := True;
+end;
+
+function EcdsaDerToRaw(const ADer: TBytes): TBytes;
+var
+  Pos, Len: Integer;
+  R, S: TBytes;
+begin
+  Result := nil;
+  Pos := 0;
+  if (Length(ADer) < 8) or (ADer[0] <> $30) then
+    Exit;
+  Inc(Pos);
+  if not DerReadLength(ADer, Pos, Len) then
+    Exit;
+  if not DerReadInteger(ADer, Pos, 32, R) then
+    Exit;
+  if not DerReadInteger(ADer, Pos, 32, S) then
+    Exit;
+  Result := ConcatBytes(R, S);
+end;
+
+function EcdsaRawToDer(const ARaw: TBytes): TBytes;
+var
+  R, S: TBytes;
+begin
+  Result := nil;
+  if Length(ARaw) <> 64 then
+    Exit;
+  SetLength(R, 32);
+  SetLength(S, 32);
+  Move(ARaw[0], R[0], 32);
+  Move(ARaw[32], S[0], 32);
+  Result := DerWrap($30, ConcatBytes(DerInteger(R), DerInteger(S)));
+end;
+
+function OpenSslSignJwt(const APrivateKeyPem, AAlgorithm, AHeader, APayload: string): string;
+var
+  Lib: Pointer;
+  BIO_new_mem_buf: function(const buf: Pointer; len: Integer): Pointer; cdecl;
+  BIO_free: function(b: Pointer): Integer; cdecl;
+  PEM_read_bio_PrivateKey: function(bp: Pointer; x: Pointer; cb: Pointer; u: Pointer): Pointer; cdecl;
+  EVP_PKEY_free: procedure(pkey: Pointer); cdecl;
+  EVP_MD_CTX_new: function: Pointer; cdecl;
+  EVP_MD_CTX_free: procedure(ctx: Pointer); cdecl;
+  EVP_sha256: function: Pointer; cdecl;
+  EVP_DigestSignInit: function(ctx: Pointer; pctx: PPointer; typ: Pointer;
+    e: Pointer; pkey: Pointer): Integer; cdecl;
+  EVP_DigestSignUpdate: function(ctx: Pointer; const d: Pointer; cnt: NativeUInt): Integer; cdecl;
+  EVP_DigestSignFinal: function(ctx: Pointer; sig: PByte; var siglen: NativeUInt): Integer; cdecl;
+  EVP_PKEY_CTX_set_rsa_padding: function(ctx: Pointer; pad: Integer): Integer; cdecl;
+  EVP_PKEY_CTX_set_rsa_pss_saltlen: function(ctx: Pointer; saltlen: Integer): Integer; cdecl;
+  Bio, Key, Ctx, Pctx: Pointer;
+  PemBytes, DataBytes, SigBytes, RawSig: TBytes;
+  Data, SigB64: string;
+  SigLen: NativeUInt;
+
+  function LoadCrypto: Pointer;
+  begin
+    {$IFDEF MSWINDOWS}
+    Result := Pointer(LoadLibrary('libcrypto-3-x64.dll'));
+    if Result = nil then
+      Result := Pointer(LoadLibrary('libcrypto-3.dll'));
+    if Result = nil then
+      Result := Pointer(LoadLibrary('libeay32.dll'));
+    {$ELSE}
+    Result := Pointer(dlopen('libcrypto.so.3', RTLD_LAZY));
+    if Result = nil then
+      Result := Pointer(dlopen('libcrypto.so.1.1', RTLD_LAZY));
+    {$ENDIF}
+  end;
+
+  function CryptoProc(const AName: PAnsiChar): Pointer;
+  begin
+    {$IFDEF MSWINDOWS}
+    Result := GetProcAddress(HMODULE(Lib), AName);
+    {$ELSE}
+    Result := Pointer(dlsym(NativeUInt(Lib), AName));
+    {$ENDIF}
+  end;
+
+begin
+  Result := '';
+  Lib := LoadCrypto;
+  if Lib = nil then
+    Exit;
+  try
+    @BIO_new_mem_buf := CryptoProc('BIO_new_mem_buf');
+    @BIO_free := CryptoProc('BIO_free');
+    @PEM_read_bio_PrivateKey := CryptoProc('PEM_read_bio_PrivateKey');
+    @EVP_PKEY_free := CryptoProc('EVP_PKEY_free');
+    @EVP_MD_CTX_new := CryptoProc('EVP_MD_CTX_new');
+    @EVP_MD_CTX_free := CryptoProc('EVP_MD_CTX_free');
+    @EVP_sha256 := CryptoProc('EVP_sha256');
+    @EVP_DigestSignInit := CryptoProc('EVP_DigestSignInit');
+    @EVP_DigestSignUpdate := CryptoProc('EVP_DigestSignUpdate');
+    @EVP_DigestSignFinal := CryptoProc('EVP_DigestSignFinal');
+    @EVP_PKEY_CTX_set_rsa_padding := CryptoProc('EVP_PKEY_CTX_set_rsa_padding');
+    @EVP_PKEY_CTX_set_rsa_pss_saltlen := CryptoProc('EVP_PKEY_CTX_set_rsa_pss_saltlen');
+    if not Assigned(BIO_new_mem_buf) or not Assigned(BIO_free) or
+       not Assigned(PEM_read_bio_PrivateKey) or not Assigned(EVP_PKEY_free) or
+       not Assigned(EVP_MD_CTX_new) or not Assigned(EVP_MD_CTX_free) or
+       not Assigned(EVP_sha256) or not Assigned(EVP_DigestSignInit) or
+       not Assigned(EVP_DigestSignUpdate) or not Assigned(EVP_DigestSignFinal) then
+      Exit;
+
+    PemBytes := TEncoding.UTF8.GetBytes(APrivateKeyPem);
+    if Length(PemBytes) = 0 then
+      Exit;
+    Bio := BIO_new_mem_buf(@PemBytes[0], Length(PemBytes));
+    if Bio = nil then
+      Exit;
+    try
+      Key := PEM_read_bio_PrivateKey(Bio, nil, nil, nil);
+    finally
+      BIO_free(Bio);
+    end;
+    if Key = nil then
+      Exit;
+    try
+      Data := AHeader + '.' + APayload;
+      DataBytes := TEncoding.UTF8.GetBytes(Data);
+      Ctx := EVP_MD_CTX_new;
+      if Ctx = nil then
+        Exit;
+      try
+        Pctx := nil;
+        if EVP_DigestSignInit(Ctx, @Pctx, EVP_sha256, nil, Key) <> 1 then
+          Exit;
+        if SameText(AAlgorithm, 'PS256') then
+        begin
+          if not Assigned(EVP_PKEY_CTX_set_rsa_padding) or
+             not Assigned(EVP_PKEY_CTX_set_rsa_pss_saltlen) then
+            Exit;
+          if EVP_PKEY_CTX_set_rsa_padding(Pctx, 6) <= 0 then
+            Exit;
+          if EVP_PKEY_CTX_set_rsa_pss_saltlen(Pctx, -1) <= 0 then
+            Exit;
+        end;
+        if (Length(DataBytes) > 0) and
+           (EVP_DigestSignUpdate(Ctx, @DataBytes[0], Length(DataBytes)) <> 1) then
+          Exit;
+        SigLen := 0;
+        if EVP_DigestSignFinal(Ctx, nil, SigLen) <> 1 then
+          Exit;
+        SetLength(SigBytes, SigLen);
+        if EVP_DigestSignFinal(Ctx, @SigBytes[0], SigLen) <> 1 then
+          Exit;
+        SetLength(SigBytes, SigLen);
+        if SameText(AAlgorithm, 'ES256') then
+        begin
+          RawSig := EcdsaDerToRaw(SigBytes);
+          if Length(RawSig) <> 64 then
+            Exit;
+          SigBytes := RawSig;
+        end;
+        SigB64 := TNetEncoding.Base64.EncodeBytesToString(SigBytes);
+        Result := TJwtTokenHandler.ToBase64Url(SigB64);
+      finally
+        EVP_MD_CTX_free(Ctx);
+      end;
+    finally
+      EVP_PKEY_free(Key);
+    end;
+  finally
+    {$IFDEF MSWINDOWS}
+    FreeLibrary(HMODULE(Lib));
+    {$ELSE}
+    dlclose(NativeUInt(Lib));
+    {$ENDIF}
+  end;
+end;
+
+function OpenSslVerifyJwt(const APublicKey, AAlgorithm, AHeader, APayload,
+  ASignatureB64Url: string): Boolean;
+var
+  Lib: Pointer;
+  BIO_new_mem_buf: function(const buf: Pointer; len: Integer): Pointer; cdecl;
+  BIO_free: function(b: Pointer): Integer; cdecl;
+  PEM_read_bio_PUBKEY: function(bp: Pointer; x: Pointer; cb: Pointer; u: Pointer): Pointer; cdecl;
+  EVP_PKEY_free: procedure(pkey: Pointer); cdecl;
+  EVP_MD_CTX_new: function: Pointer; cdecl;
+  EVP_MD_CTX_free: procedure(ctx: Pointer); cdecl;
+  EVP_sha256: function: Pointer; cdecl;
+  EVP_DigestVerifyInit: function(ctx: Pointer; pctx: PPointer; typ: Pointer;
+    e: Pointer; pkey: Pointer): Integer; cdecl;
+  EVP_DigestVerifyUpdate: function(ctx: Pointer; const d: Pointer; cnt: NativeUInt): Integer; cdecl;
+  EVP_DigestVerifyFinal: function(ctx: Pointer; const sig: PByte; siglen: NativeUInt): Integer; cdecl;
+  EVP_PKEY_CTX_set_rsa_padding: function(ctx: Pointer; pad: Integer): Integer; cdecl;
+  EVP_PKEY_CTX_set_rsa_pss_saltlen: function(ctx: Pointer; saltlen: Integer): Integer; cdecl;
+  Bio, Key, Ctx, Pctx: Pointer;
+  Pem, PemText: string;
+  PemBytes, DataBytes, SigBytes, DerSig: TBytes;
+  Data: string;
+
+  function LoadCrypto: Pointer;
+  begin
+    {$IFDEF MSWINDOWS}
+    Result := Pointer(LoadLibrary('libcrypto-3-x64.dll'));
+    if Result = nil then
+      Result := Pointer(LoadLibrary('libcrypto-3.dll'));
+    if Result = nil then
+      Result := Pointer(LoadLibrary('libeay32.dll'));
+    {$ELSE}
+    Result := Pointer(dlopen('libcrypto.so.3', RTLD_LAZY));
+    if Result = nil then
+      Result := Pointer(dlopen('libcrypto.so.1.1', RTLD_LAZY));
+    {$ENDIF}
+  end;
+
+  function CryptoProc(const AName: PAnsiChar): Pointer;
+  begin
+    {$IFDEF MSWINDOWS}
+    Result := GetProcAddress(HMODULE(Lib), AName);
+    {$ELSE}
+    Result := Pointer(dlsym(NativeUInt(Lib), AName));
+    {$ENDIF}
+  end;
+
+begin
+  Result := False;
+  if LooksLikeJwk(APublicKey) then
+    PemText := JwkToPublicPem(APublicKey)
+  else if LooksLikePem(APublicKey) then
+    PemText := APublicKey
+  else
+    Exit;
+  if PemText = '' then
+    Exit;
+
+  Lib := LoadCrypto;
+  if Lib = nil then
+    Exit;
+  try
+    @BIO_new_mem_buf := CryptoProc('BIO_new_mem_buf');
+    @BIO_free := CryptoProc('BIO_free');
+    @PEM_read_bio_PUBKEY := CryptoProc('PEM_read_bio_PUBKEY');
+    @EVP_PKEY_free := CryptoProc('EVP_PKEY_free');
+    @EVP_MD_CTX_new := CryptoProc('EVP_MD_CTX_new');
+    @EVP_MD_CTX_free := CryptoProc('EVP_MD_CTX_free');
+    @EVP_sha256 := CryptoProc('EVP_sha256');
+    @EVP_DigestVerifyInit := CryptoProc('EVP_DigestVerifyInit');
+    @EVP_DigestVerifyUpdate := CryptoProc('EVP_DigestVerifyUpdate');
+    @EVP_DigestVerifyFinal := CryptoProc('EVP_DigestVerifyFinal');
+    @EVP_PKEY_CTX_set_rsa_padding := CryptoProc('EVP_PKEY_CTX_set_rsa_padding');
+    @EVP_PKEY_CTX_set_rsa_pss_saltlen := CryptoProc('EVP_PKEY_CTX_set_rsa_pss_saltlen');
+    if not Assigned(BIO_new_mem_buf) or not Assigned(BIO_free) or
+       not Assigned(PEM_read_bio_PUBKEY) or not Assigned(EVP_PKEY_free) or
+       not Assigned(EVP_MD_CTX_new) or not Assigned(EVP_MD_CTX_free) or
+       not Assigned(EVP_sha256) or not Assigned(EVP_DigestVerifyInit) or
+       not Assigned(EVP_DigestVerifyUpdate) or not Assigned(EVP_DigestVerifyFinal) then
+      Exit;
+
+    PemBytes := TEncoding.UTF8.GetBytes(PemText);
+    Bio := BIO_new_mem_buf(@PemBytes[0], Length(PemBytes));
+    if Bio = nil then
+      Exit;
+    try
+      Key := PEM_read_bio_PUBKEY(Bio, nil, nil, nil);
+    finally
+      BIO_free(Bio);
+    end;
+    if Key = nil then
+      Exit;
+    try
+      SigBytes := DecodeBase64UrlBytes(ASignatureB64Url);
+      if Length(SigBytes) = 0 then
+        Exit;
+      if SameText(AAlgorithm, 'ES256') then
+      begin
+        DerSig := EcdsaRawToDer(SigBytes);
+        if Length(DerSig) = 0 then
+          Exit;
+        SigBytes := DerSig;
+      end;
+      Data := AHeader + '.' + APayload;
+      DataBytes := TEncoding.UTF8.GetBytes(Data);
+      Ctx := EVP_MD_CTX_new;
+      if Ctx = nil then
+        Exit;
+      try
+        Pctx := nil;
+        if EVP_DigestVerifyInit(Ctx, @Pctx, EVP_sha256, nil, Key) <> 1 then
+          Exit;
+        if SameText(AAlgorithm, 'PS256') then
+        begin
+          if not Assigned(EVP_PKEY_CTX_set_rsa_padding) or
+             not Assigned(EVP_PKEY_CTX_set_rsa_pss_saltlen) then
+            Exit;
+          if EVP_PKEY_CTX_set_rsa_padding(Pctx, 6) <= 0 then
+            Exit;
+          if EVP_PKEY_CTX_set_rsa_pss_saltlen(Pctx, -1) <= 0 then
+            Exit;
+        end;
+        if (Length(DataBytes) > 0) and
+           (EVP_DigestVerifyUpdate(Ctx, @DataBytes[0], Length(DataBytes)) <> 1) then
+          Exit;
+        Result := EVP_DigestVerifyFinal(Ctx, @SigBytes[0], Length(SigBytes)) = 1;
+      finally
+        EVP_MD_CTX_free(Ctx);
+      end;
+    finally
+      EVP_PKEY_free(Key);
+    end;
+  finally
+    {$IFDEF MSWINDOWS}
+    FreeLibrary(HMODULE(Lib));
+    {$ELSE}
+    dlclose(NativeUInt(Lib));
+    {$ENDIF}
+  end;
+  Pem := PemText;
+  if Pem = '' then
+    Result := False;
 end;
 
 function TJwtTokenHandler.VerifySignature(const AToken: string): Boolean;
 var
   dot1, dot2: Integer;
-  header, payload, signature: string;
+  header, payload,   signature: string;
   expectedSignature: string;
+  headerJson: string;
 begin
+  Result := False;
   dot1 := AToken.IndexOf('.');
   if dot1 < 0 then
-    Exit(False);
+    Exit;
   
   dot2 := AToken.IndexOf('.', dot1 + 1);
   if dot2 < 0 then
-    Exit(False);
+    Exit;
     
   if AToken.IndexOf('.', dot2 + 1) >= 0 then
-    Exit(False);
+    Exit;
 
   header := AToken.Substring(0, dot1);
   payload := AToken.Substring(dot1 + 1, dot2 - dot1 - 1);
   signature := AToken.Substring(dot2 + 1);
+
+  headerJson := Base64UrlDecode(header);
+  if not HeaderAlgorithmMatches(headerJson, FAlgorithm) then
+    Exit;
   
-  if FAlgorithm = 'RS256' then
+  if SameText(FAlgorithm, 'RS256') or SameText(FAlgorithm, 'ES256') or
+     SameText(FAlgorithm, 'PS256') then
   begin
-    {$IFDEF MSWINDOWS}
-    Result := BCryptVerifyRS256(FPublicKey, header, payload, signature);
-    {$ELSE}
-    raise ENotSupportedException.Create('RS256 validation is only supported on Windows CNG currently.');
-    {$ENDIF}
+    if not (LooksLikePem(FPublicKey) or LooksLikeJwk(FPublicKey)) then
+      Exit;
+    Result := OpenSslVerifyJwt(FPublicKey, FAlgorithm, header, payload, signature);
   end
-  else
+  else if SameText(FAlgorithm, 'HS256') then
   begin
+    if LooksLikePem(FSecretKey) or LooksLikeJwk(FSecretKey) then
+      Exit;
     expectedSignature := CreateSignature(header, payload);
-    Result := signature = expectedSignature;
+    Result := ConstantTimeEqual(signature, expectedSignature);
   end;
 end;
 

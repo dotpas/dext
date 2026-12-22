@@ -92,6 +92,8 @@ A key differentiator of Dext's Data API is its **high-performance JSON engine**.
 
 ## Security Policies
 
+`RequireAuthentication` defaults to **True**. A public DataAPI needs `.RequireAuth(False)`. `PUT` rejects a body whose key does not match the URL id. Failures answer `Internal Server Error` without the exception text.
+
 You can restrict access by operation or by role:
 
 ```pascal

@@ -190,6 +190,8 @@ Client.Get('/data')
 
 No configuration needed; pooling is on by default.
 
+The client does not follow redirects by default and does not ignore certificate errors. Call `IgnoreCertificateErrors` only for a known development certificate.
+
 ## Legacy Delphi Compatibility & Indy Fallback
 
 When compiling on legacy Delphi compilers (Delphi XE2 to XE7), `Dext.Net` replaces the native `THttpClient` engine with an Indy-based `TIdHTTP` engine (`TDextIndyHttpEngine`) automatically.

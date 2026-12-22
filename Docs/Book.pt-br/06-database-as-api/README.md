@@ -92,6 +92,8 @@ Um diferencial chave do Data API do Dext é seu **motor JSON de alta performance
 
 ## Políticas de Segurança
 
+`RequireAuthentication` vale **True** por padrão. Um DataAPI público precisa de `.RequireAuth(False)`. O `PUT` rejeita um corpo cuja chave não coincide com o id da URL. Falhas respondem `Internal Server Error` sem o texto da exceção.
+
 Você pode restringir acesso por operação ou por cargo (role):
 
 ```pascal

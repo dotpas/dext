@@ -54,6 +54,7 @@ contains
   Dext.Net.Redis in '..\..\Sources\Net\Dext.Net.Redis.pas',
   Dext.Net.Security in '..\..\Sources\Net\Dext.Net.Security.pas',
   Dext.Net.Security.OpenSSL in '..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas',
+  Dext.Net.Security.Schannel in '..\..\Sources\Net\Dext.Net.Security.Schannel.pas',
   Dext.Net.Download in '..\..\Sources\Net\Dext.Net.Download.pas',
   Dext.Search.Attributes in '..\..\Sources\Search\Dext.Search.Attributes.pas',
   Dext.Search.Core in '..\..\Sources\Search\Dext.Search.Core.pas',

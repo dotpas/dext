@@ -116,7 +116,7 @@ Instead of a single thread accepting connections and dispatching them to worker 
    - **TCP Fast Open (TFO)**: Allows incoming SYN packets to carry HTTP request payloads, saving one RTT for recurring clients.
    - **Zero-Copy File Transmission (sendfile)**: Serving static files via `sendfile()` streams the file descriptor data directly into the network socket at the kernel level, skipping user-space heap allocations.
    - **Context Pooling**: Workers reuse pre-allocated connection contexts (`TDextEpollContext`) to avoid heap fragmentation and Garbage Collector overhead.
-   - **Keep-Alive & Timeout Drainage**: Integrated socket Keep-Alive configurations alongside an active worker sweep that automatically terminates idle connections (>15s) under high descriptor pressure.
+   - **Keep-Alive & Timeout Drainage**: The worker sweep closes an in-flight request when the header wait, body rate, or body deadline expires, and closes an idle keep-alive connection after `KeepAliveTimeoutSec`. A negative header wait leaves a silent client open.
    - **SO_LINGER Graceful Close**: Avoids dropping packets on termination by enforcing socket lingering.
 
 ## Windows Processor Groups Scaling
@@ -233,3 +233,13 @@ end.
 curl --cacert ca.crt https://localhost:8443/ping
 # Expected Response: PONG over HTTPS (Linux epoll)
 ```
+
+## Request limits and accept hook
+
+IOCP, HttpSys, and Epoll enforce `MaxRequestBodySize` (default 16 MiB) and answer 413 when the body is larger. Epoll waits for the full body, decodes chunked transfer, and uses the same strict `Content-Length` rules as IOCP. A chunked body with a bare LF is 400.
+
+On Http.sys, `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` default to 0, which leaves the system default. On IOCP and Epoll, 0 uses a 30 second header wait. `MinRequestBodyDataRate` 0 uses 240 bytes per second after 5 seconds. A negative header wait or `MinRequestBodyDataRate` disables that check. A positive `EntityBodyTimeoutSec` closes a socket request whose body is still incomplete.
+
+`OnAcceptConnection` can refuse a peer before TLS on IOCP and Epoll. HttpSys applies the hook at dispatch and answers 403. On Epoll HTTPS, IOCP with Schannel, and HttpSys, `IDextTlsInfo` reports the negotiated TLS version, cipher, and group when the provider or the OS reports them.
+
+See [Security hardening](../03-authentication/security-hardening.md).

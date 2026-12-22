@@ -32,7 +32,8 @@ uses
   Dext.Web.Interfaces,
   Dext.Web.Builder,
   Dext.OpenAPI.Generator,
-  Dext.OpenAPI.Types;
+  Dext.OpenAPI.Types,
+  Dext.Http.Safety;
 
 type
   /// <summary>
@@ -127,7 +128,7 @@ begin
     '<head>' + sLineBreak +
     '  <meta charset="UTF-8">' + sLineBreak +
     '  <meta name="viewport" content="width=device-width, initial-scale=1.0">' + sLineBreak +
-    '  <title>' + FOptions.Title + ' - Swagger UI</title>' + sLineBreak +
+    '  <title>' + HtmlEncode(FOptions.Title) + ' - Swagger UI</title>' + sLineBreak +
     '  <link rel="stylesheet" type="text/css" href="https://unpkg.com/swagger-ui-dist@5.10.0/swagger-ui.css" />' + sLineBreak +
     '  <style>' + sLineBreak +
     '    html { box-sizing: border-box; overflow: -moz-scrollbars-vertical; overflow-y: scroll; }' + sLineBreak +
@@ -142,7 +143,7 @@ begin
     '  <script>' + sLineBreak +
     '    window.onload = function() {' + sLineBreak +
     '      window.ui = SwaggerUIBundle({' + sLineBreak +
-    '        url: "' + AJsonUrl + '",' + sLineBreak +
+    '        url: "' + JsEncode(AJsonUrl) + '",' + sLineBreak +
     '        dom_id: "#swagger-ui",' + sLineBreak +
     '        deepLinking: true,' + sLineBreak +
     '        presets: [' + sLineBreak +

@@ -43,6 +43,8 @@ uses
   Dext.Server.Engine.Interfaces,
   Dext.Server.Engine.Types,
   Dext.Server.Iocp.HttpParser,
+  Dext.Http.Safety,
+  Dext.Server.RequestTimeouts,
   Dext.Net.Security,
   Dext.Net.Security.OpenSSL,
   Dext.Web.ResponseWriter;
@@ -51,14 +53,8 @@ type
   {$IFDEF LINUX}
   TDextEpollEngine = class;
 
-  THeaderSegment = record
-    KeyStart: Integer;
-    KeyLen: Integer;
-    ValueStart: Integer;
-    ValueLen: Integer;
-  end;
-
-  THeaderSegments = TArray<THeaderSegment>;
+  THeaderSegment = Dext.Server.Iocp.HttpParser.THeaderSegment;
+  THeaderSegments = Dext.Server.Iocp.HttpParser.THeaderSegments;
 
   TDextEpollHttpParser = record
   private
@@ -103,6 +99,7 @@ type
 
     // Keep-alive activity
     FLastActive: Int64;
+    FClock: TDextRequestClock;
 
     FConnection: IDextTransportConnection;
     FEngine: TObject; // Ref to TDextEpollEngine
@@ -139,14 +136,18 @@ type
   /// <summary>
   ///   Raw connection implementation wrapper for epoll sockets.
   /// </summary>
-  TDextEpollConnection = class(TInterfacedObject, IDextServerConnection, IDextTransportConnection)
+  TDextEpollConnection = class(TInterfacedObject, IDextServerConnection,
+    IDextTransportConnection, IDextTlsInfo)
   private
     FSocket: Integer;
     FConnectionId: UInt64;
+    FTLS: IDextTLSEngine;
   public
     /// <summary>Initializes a new epoll connection wrapper.</summary>
     /// <param name="ASocket">The raw socket descriptor.</param>
-    constructor Create(ASocket: Integer);
+    constructor Create(ASocket: Integer); overload;
+    /// <summary>Initializes a connection that can report negotiated TLS details.</summary>
+    constructor Create(ASocket: Integer; const ATLS: IDextTLSEngine); overload;
     /// <summary>Cleans up the connection resources.</summary>
     destructor Destroy; override;
     
@@ -160,6 +161,12 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>Negotiated TLS version, or empty when the socket is plain.</summary>
+    function GetTlsVersion: string;
+    /// <summary>Negotiated TLS cipher, or empty when the socket is plain.</summary>
+    function GetTlsCipher: string;
+    /// <summary>Negotiated TLS group, or empty when unavailable.</summary>
+    function GetTlsGroup: string;
     /// <summary>Closes the connection.</summary>
     procedure Close;
  
@@ -214,7 +221,9 @@ type
       ABody: TBytes;
       ABodyOffset, ABodyLen: Integer;
       AContentLength: Int64;
-      APathOffset, APathLength, AQueryOffset, AQueryLength: Integer
+      APathOffset, APathLength, AQueryOffset, AQueryLength: Integer;
+      const APath: string = '';
+      const AQuery: string = ''
     );
     /// <summary>Cleans up the request resources.</summary>
     destructor Destroy; override;
@@ -313,6 +322,9 @@ type
     procedure RecycleTask(ATask: TDextEpollTask);
     function AcquireTask: TDextEpollTask;
     procedure ProcessBuffer(AContext: TDextEpollContext);
+    procedure RearmRead(AContext: TDextEpollContext);
+    procedure RejectAndClose(AContext: TDextEpollContext; ACode: Integer;
+      const AReason: string);
     procedure CreateLocalReactor;
     procedure CloseLocalReactor;
     procedure ReleaseContext(AContext: TDextEpollContext);
@@ -559,6 +571,8 @@ begin
   FSendFileOffset := 0;
   FSendFileLen := 0;
   FLastActive := GetTickCount64;
+  FClock.Reset;
+  FClock.NoteHeadersStarted(FLastActive);
 end;
 
 procedure TDextEpollContext.InitializeTLS(
@@ -825,9 +839,15 @@ end;
 
 constructor TDextEpollConnection.Create(ASocket: Integer);
 begin
+  Create(ASocket, nil);
+end;
+
+constructor TDextEpollConnection.Create(ASocket: Integer; const ATLS: IDextTLSEngine);
+begin
   inherited Create;
   FSocket := ASocket;
   FConnectionId := UInt64(ASocket);
+  FTLS := ATLS;
 end;
 
 destructor TDextEpollConnection.Destroy;
@@ -899,7 +919,31 @@ end;
 
 function TDextEpollConnection.IsSecure: Boolean;
 begin
-  Result := False;
+  Result := FTLS <> nil;
+end;
+
+function TDextEpollConnection.GetTlsVersion: string;
+begin
+  if FTLS <> nil then
+    Result := FTLS.GetNegotiatedVersion
+  else
+    Result := '';
+end;
+
+function TDextEpollConnection.GetTlsCipher: string;
+begin
+  if FTLS <> nil then
+    Result := FTLS.GetNegotiatedCipher
+  else
+    Result := '';
+end;
+
+function TDextEpollConnection.GetTlsGroup: string;
+begin
+  if FTLS <> nil then
+    Result := FTLS.GetNegotiatedGroup
+  else
+    Result := '';
 end;
 
 function TDextEpollConnection.SupportsUpgrade: Boolean;
@@ -931,13 +975,15 @@ constructor TDextEpollRequest.Create(
   ABody: TBytes;
   ABodyOffset, ABodyLen: Integer;
   AContentLength: Int64;
-  APathOffset, APathLength, AQueryOffset, AQueryLength: Integer
+  APathOffset, APathLength, AQueryOffset, AQueryLength: Integer;
+  const APath: string;
+  const AQuery: string
 );
 begin
   inherited Create;
   FMethod := AMethod;
-  FPath := '';
-  FQuery := '';
+  FPath := APath;
+  FQuery := AQuery;
   FPathOffset := APathOffset;
   FPathLength := APathLength;
   FQueryOffset := AQueryOffset;
@@ -1416,6 +1462,8 @@ begin
   if FContext.FGeneration <> FGeneration then Exit;
   if FHeadersSent then
     raise EInvalidOp.Create('Headers already sent');
+  if HeaderHasCtl(AName, AValue) then
+    Exit;
 
   if SameText(AName, 'Set-Cookie') then
     FCookies.Add(AValue)
@@ -1976,102 +2024,256 @@ begin
   end;
 end;
 
-procedure TDextEpollWorker.ProcessBuffer(AContext: TDextEpollContext);
+procedure TDextEpollWorker.RearmRead(AContext: TDextEpollContext);
 var
-  Method: string;
-  PathOffset: Integer;
-  PathLen: Integer;
-  QueryOffset: Integer;
-  QueryLen: Integer;
-  HeaderSegments: THeaderSegments;
-  BodyOffset: Integer;
-  ContentLength: Int64;
-  Connection: IDextServerConnection;
-  RawRequest: IDextRawRequest;
-  RawResponse: IDextRawResponse;
   Event: epoll_event;
-  Parsed: Boolean;
-  StartParse: Int64;
 begin
-  if AContext.FReadLen > 0 then
-  begin
-    StartParse := 0;
-    if FEngine.FOptions.MaxRequestHeaderSize <= 0 then
-      FEngine.FOptions.MaxRequestHeaderSize := 8192;
-
-    if FEngine.FProfileEnabled then
-      StartParse := TStopwatch.GetTimeStamp;
-
-    Parsed := TDextEpollHttpParser.TryParseRequest(
-      AContext.FReadBuffer,
-      AContext.FReadLen,
-      Method,
-      PathOffset,
-      PathLen,
-      QueryOffset,
-      QueryLen,
-      HeaderSegments,
-      BodyOffset,
-      ContentLength
-    );
-
-    if Parsed then
-    begin
-      TInterlocked.Increment(FEngine.FTotalRequests);
-      AContext.FConsumedBytes := BodyOffset + ContentLength;
-
-      Connection := TDextEpollConnection.Create(AContext.FFd);
-      RawRequest := TDextEpollRequest.Create(
-        Method,
-        HeaderSegments,
-        AContext.FReadBuffer,
-        BodyOffset,
-        Max(0, AContext.FReadLen - BodyOffset),
-        ContentLength,
-        PathOffset,
-        PathLen,
-        QueryOffset,
-        QueryLen
-      );
-      RawResponse := TDextEpollResponse.Create(AContext);
-
-      if (AContext.FConsumedBytes > 0) and (AContext.FConsumedBytes < AContext.FReadLen) then
-      begin
-        var Remaining: Integer := AContext.FReadLen - AContext.FConsumedBytes;
-        Move(AContext.FReadBuffer[AContext.FConsumedBytes], AContext.FReadBuffer[0], Remaining);
-        AContext.FReadLen := Remaining;
-      end
-      else
-        AContext.FReadLen := 0;
-      AContext.FConsumedBytes := 0;
-
-      if FEngine.FProfileEnabled then
-        FWorkerTotalReadParseTicks := FWorkerTotalReadParseTicks +
-          (TStopwatch.GetTimeStamp - StartParse);
-
-      ProcessRequestAsync(AContext, Connection, RawRequest, RawResponse);
-      Exit;
-    end;
-
-    // Proteção contra tamanho excessivo de cabeçalho
-    if AContext.FReadLen >= FEngine.FOptions.MaxRequestHeaderSize then
-    begin
-      __close(AContext.FFd);
-      AContext.FFd := -1;
-      FActiveContexts.Remove(AContext);
-      ReleaseContext(AContext);
-      TInterlocked.Decrement(FEngine.FActiveConnections);
-      Exit;
-    end;
-  end;
-
-  // Se incompleto, rearma no Epoll para leitura
   FillChar(Event, SizeOf(Event), 0);
   Event.events := EPOLLIN or EPOLLONESHOT;
   if AContext.FTLSOutputEnd > AContext.FTLSOutputStart then
     Event.events := Event.events or EPOLLOUT;
   Event.data.ptr := AContext;
   epoll_ctl(FEpollFd, EPOLL_CTL_MOD, AContext.FFd, @Event);
+end;
+
+procedure TDextEpollWorker.RejectAndClose(AContext: TDextEpollContext;
+  ACode: Integer; const AReason: string);
+var
+  Response: IDextRawResponse;
+begin
+  Response := TDextEpollResponse.Create(AContext);
+  try
+    Response.SetStatus(ACode, AReason);
+    Response.SetHeader('Connection', 'close');
+    Response.Close;
+  finally
+    Response := nil;
+  end;
+  if AContext.FFd >= 0 then
+    __close(AContext.FFd);
+  AContext.FFd := -1;
+  FActiveContexts.Remove(AContext);
+  ReleaseContext(AContext);
+  TInterlocked.Decrement(FEngine.FActiveConnections);
+end;
+
+procedure TDextEpollWorker.ProcessBuffer(AContext: TDextEpollContext);
+var
+  Method: string;
+  Path: string;
+  Query: string;
+  HeaderSegments: THeaderSegments;
+  BodyOffset: Integer;
+  ContentLength: Int64;
+  Connection: IDextServerConnection;
+  RawRequest: IDextRawRequest;
+  RawResponse: IDextRawResponse;
+  Parse: TDextHttpParseResult;
+  Info: TDextHttpRequestInfo;
+  DecodedBody: TBytes;
+  ConsumeLen: Integer;
+  BodyLen: Integer;
+  Remaining: Integer;
+  MaxHeader: Integer;
+  MaxBody: Int64;
+  StartParse: Int64;
+  StatusCode: Integer;
+  Reason: string;
+begin
+  if AContext.FReadLen <= 0 then
+  begin
+    RearmRead(AContext);
+    Exit;
+  end;
+
+  StartParse := 0;
+  MaxHeader := FEngine.FOptions.MaxRequestHeaderSize;
+  if MaxHeader <= 0 then
+    MaxHeader := 8192;
+  MaxBody := FEngine.FOptions.MaxRequestBodySize;
+
+  if FEngine.FProfileEnabled then
+    StartParse := TStopwatch.GetTimeStamp;
+
+  Parse := TDextIocpHttpParser.TryParseRequestEx(
+    AContext.FReadBuffer,
+    AContext.FReadLen,
+    MaxHeader,
+    Method,
+    Path,
+    Query,
+    HeaderSegments,
+    BodyOffset,
+    ContentLength,
+    Info
+  );
+
+  if AContext.FReadLen > 0 then
+    AContext.FClock.NoteHeadersStarted(GetTickCount64);
+  if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
+  begin
+    RejectAndClose(AContext, 408, 'Request Timeout');
+    Exit;
+  end;
+
+  if Parse = hprIncomplete then
+  begin
+    if AContext.FReadLen >= MaxHeader then
+    begin
+      RejectAndClose(AContext, 431, 'Request Header Fields Too Large');
+      Exit;
+    end;
+    RearmRead(AContext);
+    Exit;
+  end;
+
+  if Parse <> hprOk then
+  begin
+    StatusCode := 400;
+    Reason := 'Bad Request';
+    if Parse = hprHeadersTooLarge then
+    begin
+      StatusCode := 431;
+      Reason := 'Request Header Fields Too Large';
+    end
+    else if Parse = hprVersionNotSupported then
+    begin
+      StatusCode := 505;
+      Reason := 'HTTP Version Not Supported';
+    end
+    else if Parse = hprNotImplemented then
+    begin
+      StatusCode := 501;
+      Reason := 'Not Implemented';
+    end;
+    RejectAndClose(AContext, StatusCode, Reason);
+    Exit;
+  end;
+
+  if (MaxBody > 0) and (ContentLength > MaxBody) then
+  begin
+    RejectAndClose(AContext, 413, 'Content Too Large');
+    Exit;
+  end;
+
+  DecodedBody := nil;
+  if Info.Chunked then
+  begin
+    case TDextHttpChunked.TryDecode(AContext.FReadBuffer, BodyOffset,
+      AContext.FReadLen, DecodedBody, ConsumeLen) of
+      hcrIncomplete:
+        begin
+          if AContext.FClock.BodyStartedTick = 0 then
+            AContext.FClock.NoteHeadersDone(GetTickCount64, AContext.FReadLen - BodyOffset)
+          else
+            AContext.FClock.NoteBodyBytes(AContext.FReadLen - BodyOffset);
+          if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
+            RejectAndClose(AContext, 408, 'Request Timeout')
+          else if (MaxBody > 0) and ((AContext.FReadLen - BodyOffset) > (MaxBody + 65536)) then
+            RejectAndClose(AContext, 413, 'Content Too Large')
+          else
+            RearmRead(AContext);
+          Exit;
+        end;
+      hcrBadRequest:
+        begin
+          RejectAndClose(AContext, 400, 'Bad Request');
+          Exit;
+        end;
+      hcrOk:
+        ;
+    end;
+    ContentLength := Length(DecodedBody);
+    if (MaxBody > 0) and (ContentLength > MaxBody) then
+    begin
+      RejectAndClose(AContext, 413, 'Content Too Large');
+      Exit;
+    end;
+    BodyLen := ContentLength;
+  end
+  else
+  begin
+    if (ContentLength > 0) and ((AContext.FReadLen - BodyOffset) < ContentLength) then
+    begin
+      if AContext.FClock.BodyStartedTick = 0 then
+        AContext.FClock.NoteHeadersDone(GetTickCount64, AContext.FReadLen - BodyOffset)
+      else
+        AContext.FClock.NoteBodyBytes(AContext.FReadLen - BodyOffset);
+      if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
+        RejectAndClose(AContext, 408, 'Request Timeout')
+      else
+        RearmRead(AContext);
+      Exit;
+    end;
+    BodyLen := AContext.FReadLen - BodyOffset;
+    if (ContentLength >= 0) and (BodyLen > ContentLength) then
+      BodyLen := Integer(ContentLength);
+    ConsumeLen := BodyOffset;
+    if ContentLength > 0 then
+      Inc(ConsumeLen, Integer(ContentLength));
+  end;
+
+  AContext.FClock.NoteHeadersDone(GetTickCount64, Max(0, AContext.FReadLen - BodyOffset));
+  if SocketRequestExpired(AContext.FClock, FEngine.FOptions, GetTickCount64) then
+  begin
+    RejectAndClose(AContext, 408, 'Request Timeout');
+    Exit;
+  end;
+
+  TInterlocked.Increment(FEngine.FTotalRequests);
+  AContext.FConsumedBytes := ConsumeLen;
+
+      Connection := TDextEpollConnection.Create(AContext.FFd, AContext.FTLS);
+  if Info.Chunked then
+    RawRequest := TDextEpollRequest.Create(
+      Method,
+      HeaderSegments,
+      DecodedBody,
+      0,
+      BodyLen,
+      ContentLength,
+      0,
+      0,
+      0,
+      0,
+      Path,
+      Query
+    )
+  else
+    RawRequest := TDextEpollRequest.Create(
+      Method,
+      HeaderSegments,
+      AContext.FReadBuffer,
+      BodyOffset,
+      Max(0, BodyLen),
+      ContentLength,
+      0,
+      0,
+      0,
+      0,
+      Path,
+      Query
+    );
+  RawResponse := TDextEpollResponse.Create(AContext);
+
+  if (AContext.FConsumedBytes > 0) and (AContext.FConsumedBytes < AContext.FReadLen) then
+  begin
+    Remaining := AContext.FReadLen - AContext.FConsumedBytes;
+    Move(AContext.FReadBuffer[AContext.FConsumedBytes], AContext.FReadBuffer[0], Remaining);
+    AContext.FReadLen := Remaining;
+  end
+  else
+    AContext.FReadLen := 0;
+  AContext.FConsumedBytes := 0;
+  AContext.FClock.Reset;
+  if AContext.FReadLen > 0 then
+    AContext.FClock.NoteHeadersStarted(GetTickCount64);
+
+  if FEngine.FProfileEnabled then
+    FWorkerTotalReadParseTicks := FWorkerTotalReadParseTicks +
+      (TStopwatch.GetTimeStamp - StartParse);
+
+  ProcessRequestAsync(AContext, Connection, RawRequest, RawResponse);
 end;
 
 procedure TDextEpollWorker.Execute;
@@ -2153,6 +2355,15 @@ begin
               Break;
             end;
 
+            if Assigned(FEngine.FOptions.OnAcceptConnection) and
+               (not FEngine.FOptions.OnAcceptConnection(
+                 string(AnsiString(inet_ntoa(Addr.sin_addr))),
+                 ntohs(Addr.sin_port))) then
+            begin
+              __close(ClientFd);
+              Continue;
+            end;
+
             // Non-blocking
             fcntl(ClientFd, F_SETFL, O_NONBLOCK);
 
@@ -2193,6 +2404,8 @@ begin
               Context.FSendFileOffset := 0;
               Context.FSendFileLen := 0;
               Context.FLastActive := GetTickCount64;
+              Context.FClock.Reset;
+              Context.FClock.NoteHeadersStarted(Context.FLastActive);
               Context.FTLS := nil;
               Context.FTLSOutputBuffer := nil;
               Context.FTLSOutputStart := 0;
@@ -2534,7 +2747,12 @@ begin
         for j := FActiveContexts.Count - 1 downto 0 do
         begin
           Ctx := TDextEpollContext(FActiveContexts[j]);
-          if NowTicks - Ctx.FLastActive > 15000 then
+          if SocketRequestExpired(Ctx.FClock, FEngine.FOptions, NowTicks) or
+             ((Ctx.FClock.HeaderStartedTick = 0) and
+              (FEngine.FOptions.KeepAliveTimeoutSec > 0) and
+              (NowTicks >= Ctx.FLastActive) and
+              ((NowTicks - Ctx.FLastActive) >=
+                Int64(FEngine.FOptions.KeepAliveTimeoutSec) * 1000)) then
           begin
             __close(Ctx.FFd);
             FActiveContexts.Delete(j);

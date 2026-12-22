@@ -248,8 +248,9 @@ type
 constructor TDextIndyHttpEngine.Create;
 begin
   inherited Create;
+  FIgnoreCertErrors := False;
   FIdHttp := TIdHTTP.Create(nil);
-  FIdHttp.HandleRedirects := True;
+  FIdHttp.HandleRedirects := False;
 end;
 
 destructor TDextIndyHttpEngine.Destroy;
@@ -297,7 +298,10 @@ end;
 function TDextIndyHttpEngine.VerifyPeer(ACertificate: TIdX509; AOk: Boolean;
   ADepth, AError: Integer): Boolean;
 begin
-  Result := True;
+  if FIgnoreCertErrors then
+    Result := True
+  else
+    Result := AOk;
 end;
 
 procedure TDextIndyHttpEngine.PrepareRequest(const AUrl: string; const AHeaders: TDextNetHeaders);
@@ -324,7 +328,7 @@ begin
     begin
       SSLIOHandler := TIdSSLIOHandlerSocketOpenSSL.Create(FIdHttp);
       SSLIOHandler.SSLOptions.Method := sslvTLSv1_2;
-      SSLIOHandler.SSLOptions.SSLVersions := [sslvTLSv1, sslvTLSv1_1, sslvTLSv1_2];
+      SSLIOHandler.SSLOptions.SSLVersions := [sslvTLSv1_2];
       SSLIOHandler.SSLOptions.Mode := sslmClient;
       SSLIOHandler.OnVerifyPeer := VerifyPeer;
       FIdHttp.IOHandler := SSLIOHandler;
@@ -542,8 +546,9 @@ type
 constructor TDextNetHttpEngine.Create;
 begin
   inherited Create;
-  FIgnoreCertErrors := True;
+  FIgnoreCertErrors := False;
   FClient := THTTPClient.Create;
+  FClient.HandleRedirects := False;
   FClient.OnValidateServerCertificate := ValidateServerCertificate;
 end;
 

@@ -20,6 +20,7 @@ interface
 
 uses
   System.SysUtils,
+  System.Classes,
   System.SyncObjs,
   System.Threading,
   Dext.Collections;

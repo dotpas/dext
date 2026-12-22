@@ -41,6 +41,8 @@ type
     [Test]
     procedure Builder_RequireJwt_SetsOptions;
     [Test]
+    procedure Builder_ForwardAuthorization_DefaultsOff;
+    [Test]
     procedure Middleware_ProxiesMatchedPath_AndSkipsOthers;
     [Test]
     procedure Middleware_AppliesPerRouteRateLimit;
@@ -121,6 +123,14 @@ begin
   Dext.Assertions.Should(Options.Routes[0].PathPrefix).Be('/orders');
   Dext.Assertions.Should(Options.Routes[0].PermitLimit).Be(10);
   Dext.Assertions.Should(Options.TraceHeaderName).Be('X-Request-Id');
+end;
+
+procedure TDextGatewayTests.Builder_ForwardAuthorization_DefaultsOff;
+var
+  Options: TGatewayOptions;
+begin
+  Options := TGatewayBuilder.Create.Build;
+  Dext.Assertions.Should(Options.ForwardAuthorization).BeFalse;
 end;
 
 procedure TDextGatewayTests.Builder_RequireJwt_SetsOptions;

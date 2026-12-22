@@ -364,7 +364,8 @@ implementation
 
 uses
   Dext.Logging.Global,
-  Dext.Utils;
+  Dext.Utils,
+  Dext.Http.Safety;
 
 function UrlDecode(const AStr: string): string;
 var
@@ -569,9 +570,11 @@ function TDextNativeHttpRequest.ParseQueryString(const AQuery: string): IStringD
 var
   P, EndP: PChar;
   Key, Value: string;
+  DecodedKey, DecodedValue: string;
   Len: Integer;
   EqP, AmpP: PChar;
   CleanQuery: string;
+  PairCount: Integer;
 begin
   Result := TCollections.CreateStringDictionary(True);
   CleanQuery := AQuery;
@@ -583,6 +586,7 @@ begin
   P := PChar(CleanQuery);
   Len := Length(CleanQuery);
   EndP := P + Len;
+  PairCount := 0;
 
   while P < EndP do
   begin
@@ -596,13 +600,24 @@ begin
     begin
       SetString(Key, P, EqP - P);
       SetString(Value, EqP + 1, AmpP - (EqP + 1));
-      Result.SetItem(UrlDecode(Key), UrlDecode(Value));
+      DecodedKey := UrlDecode(Key);
+      DecodedValue := UrlDecode(Value);
+      if QueryPairRejected(PairCount, DecodedKey, DecodedValue) then
+        Break;
+      Result.SetItem(DecodedKey, DecodedValue);
+      Inc(PairCount);
     end
     else
     begin
       SetString(Key, P, AmpP - P);
       if Key <> '' then
-        Result.SetItem(UrlDecode(Key), '');
+      begin
+        DecodedKey := UrlDecode(Key);
+        if QueryPairRejected(PairCount, DecodedKey, '') then
+          Break;
+        Result.SetItem(DecodedKey, '');
+        Inc(PairCount);
+      end;
     end;
 
     P := AmpP + 1;
@@ -718,6 +733,8 @@ procedure TDextNativeHttpResponse.AddHeader(const AName, AValue: string);
 var
   I: Integer;
 begin
+  if HeaderHasCtl(AName, AValue) then
+    Exit;
   FRawResponse.SetHeader(AName, AValue);
   if FHeaders = nil then
   begin
@@ -1241,7 +1258,7 @@ begin
         begin
           AResponse.SetStatus(500);
           AResponse.SetHeader('Content-Type', 'text/plain; charset=utf-8');
-          AResponse.Write(TEncoding.UTF8.GetBytes('Internal Server Error: ' + E.Message), 0, Length(E.Message) + 23);
+          AResponse.Write(TEncoding.UTF8.GetBytes('Internal Server Error'), 0, 21);
         end;
       end;
     end

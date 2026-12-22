@@ -33,6 +33,7 @@ type
   end;
 
 // In Startup Configure — maps all 5 CRUD endpoints
+// RequireAuthentication defaults to True. Use .RequireAuth(False) only for a public API.
 App.Builder.MapDataApi<TProduct>('/api/products', 
   DataApiOptions
     .DbContext<TAppDbContext>

@@ -81,6 +81,8 @@ uses
   Dext.Specifications.Types,
   Dext.Threading.Async,
   Dext.Types.UUID,
+  Dext.Security.Csprng,
+  Dext.Http.Safety,
   Dext.Validation,
   Dext.Yaml,
   Dext.Core.Activator,

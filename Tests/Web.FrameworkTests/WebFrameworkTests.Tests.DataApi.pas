@@ -140,11 +140,12 @@ begin
         AB := AppBuilder.Create(App);
 
         // Use the new fluent syntax
-        AB.MapDataApi<TTestItem>('/api/test-items');
+        AB.MapDataApi<TTestItem>('/api/test-items',
+          DataApiOptions.RequireAuth(False));
 
         // Multi-Mapping test endpoint
         AB.MapDataApi<TItemWithCategoryDTO>('/api/composed-items',
-          DataApiOptions.UseSql('SELECT Id, Name, "Category A" as Category_Name FROM TestItems')
+          DataApiOptions.RequireAuth(False).UseSql('SELECT Id, Name, "Category A" as Category_Name FROM TestItems')
         );
     end);
 end;

@@ -344,10 +344,13 @@ type
   /// <summary>
   ///   Raw connection implementation wrapper for Windows http.sys.
   /// </summary>
-  TDextHttpSysConnection = class(TInterfacedObject, IDextServerConnection)
+  TDextHttpSysConnection = class(TInterfacedObject, IDextServerConnection, IDextTlsInfo)
   private
     FConnectionId: HTTP_CONNECTION_ID;
     FSecure: Boolean;
+    FTlsVersion: string;
+    FTlsCipher: string;
+    FTlsGroup: string;
     FLocalPort: Word;
     FRemotePort: Word;
     FRemoteAddress: string;
@@ -377,6 +380,12 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>TLS version reported by Http.sys, or empty when the OS did not report it.</summary>
+    function GetTlsVersion: string;
+    /// <summary>TLS cipher reported by Http.sys, or empty when the OS did not report it.</summary>
+    function GetTlsCipher: string;
+    /// <summary>TLS group reported by Http.sys, or empty when the OS did not report it.</summary>
+    function GetTlsGroup: string;
     /// <summary>Closes the connection.</summary>
     procedure Close;
 
@@ -399,6 +408,7 @@ type
     FConnectionCache: TDextHttpSysConnection;
     procedure DispatchRequest(AContext: TDextHttpSysContext);
     procedure PostBodyReceive(AContext: TDextHttpSysContext);
+    procedure RejectPayloadTooLarge(AContext: TDextHttpSysContext);
   protected
     procedure Execute; override;
   public
@@ -514,7 +524,8 @@ uses
   Dext.WebSocket.Handshake,
   Dext.WebSocket.Protocol,
   Dext.Core.Span,
-  Dext.Utils;
+  Dext.Utils,
+  Dext.Http.Safety;
 
 const
   FILE_SKIP_COMPLETION_PORT_ON_SUCCESS = $1;
@@ -1779,6 +1790,8 @@ var
 begin
   if FHeadersSent then
     raise EInvalidOp.Create('Headers already sent');
+  if HeaderHasCtl(AName, AValue) then
+    Exit;
 
   if (not SameText(AName, 'Set-Cookie')) and
      KnownResponseHeadersMapGlobal.TryGetValue(AName, Index) then
@@ -2571,6 +2584,97 @@ begin
   Init(AEngine, ARequest, AReqQueue);
 end;
 
+function TlsProtocolName(AProtocol: ULONG): string;
+begin
+  if (AProtocol and $00003000) <> 0 then
+    Result := 'TLSv1.3'
+  else if (AProtocol and $00000C00) <> 0 then
+    Result := 'TLSv1.2'
+  else if (AProtocol and $00000300) <> 0 then
+    Result := 'TLSv1.1'
+  else if (AProtocol and $000000C0) <> 0 then
+    Result := 'TLSv1.0'
+  else if (AProtocol and $00000030) <> 0 then
+    Result := 'SSLv3'
+  else
+    Result := '';
+end;
+
+function TlsCipherName(ACipher: ULONG; AStrength: ULONG): string;
+begin
+  case ACipher of
+    $6610: Result := 'AES_256';
+    $660E: Result := 'AES_128';
+    $6603: Result := '3DES';
+    $6601: Result := 'DES';
+    $6801: Result := 'RC4';
+    $6602: Result := 'RC2';
+  else
+    if ACipher = 0 then
+      Result := ''
+    else
+      Result := 'ALG_' + IntToHex(ACipher, 4);
+  end;
+  if (Result <> '') and (AStrength > 0) then
+    Result := Result + '_' + IntToStr(AStrength);
+end;
+
+/// <summary>
+///   Fills TLS version, cipher, and group from the Http.sys request when
+///   Windows reports them. A field stays empty when the query is unavailable.
+/// </summary>
+procedure ReadHttpSysTls(const ARequest: HTTP_REQUEST; AReqQueue: THandle;
+  out AVersion, ACipher, AGroup: string);
+var
+  I: Integer;
+  Info: PHTTP_REQUEST_INFO;
+  Ssl: PHTTP_SSL_PROTOCOL_INFO;
+  CipherInfo: HTTP_TLS_CIPHER_INFO;
+  Status: ULONG;
+  Suite: string;
+begin
+  AVersion := '';
+  ACipher := '';
+  AGroup := '';
+
+  if (ARequest.RequestInfoCount > 0) and (ARequest.pRequestInfo <> nil) then
+  begin
+    Info := PHTTP_REQUEST_INFO(ARequest.pRequestInfo);
+    for I := 0 to ARequest.RequestInfoCount - 1 do
+    begin
+      if (Info^.InfoType = HttpRequestInfoTypeSslProtocol) and (Info^.pInfo <> nil) then
+      begin
+        Ssl := PHTTP_SSL_PROTOCOL_INFO(Info^.pInfo);
+        AVersion := TlsProtocolName(Ssl^.Protocol);
+        ACipher := TlsCipherName(Ssl^.CipherType, Ssl^.CipherStrength);
+        Break;
+      end;
+      Inc(Info);
+    end;
+  end;
+
+  FillChar(CipherInfo, SizeOf(CipherInfo), 0);
+  try
+    Status := HttpQueryRequestProperty(AReqQueue, ARequest.RequestId,
+      HttpRequestPropertyTlsCipherInfo, nil, 0, @CipherInfo, SizeOf(CipherInfo),
+      nil, nil);
+  except
+    Exit;
+  end;
+  if Status <> ERROR_SUCCESS then
+    Exit;
+
+  if AVersion = '' then
+    AVersion := TlsProtocolName(CipherInfo.dwProtocol);
+  Suite := string(CipherInfo.szCipherSuite);
+  if Suite <> '' then
+    ACipher := Suite
+  else if (ACipher = '') and (CipherInfo.szCipher[0] <> #0) then
+    ACipher := string(CipherInfo.szCipher);
+  if CipherInfo.szExchange[0] <> #0 then
+    AGroup := string(CipherInfo.szExchange);
+end;
+
 /// <summary>
 ///   Reads the textual address and the port of a SOCKADDR filled by http.sys
 ///   (HTTP_REQUEST.Address). Returns False, with an empty address and a zero
@@ -2618,6 +2722,11 @@ begin
   FEngine := AEngine;
   FConnectionId := ARequest.ConnectionId;
   FSecure := ARequest.pSslInfo <> nil;
+  FTlsVersion := '';
+  FTlsCipher := '';
+  FTlsGroup := '';
+  if FSecure then
+    ReadHttpSysTls(ARequest, AReqQueue, FTlsVersion, FTlsCipher, FTlsGroup);
   TryReadSockAddr(ARequest.Address.pRemoteAddress, FRemoteAddress, FRemotePort);
   TryReadSockAddr(ARequest.Address.pLocalAddress, LocalAddress, FLocalPort);
   FReqQueue := AReqQueue;
@@ -2670,6 +2779,21 @@ end;
 function TDextHttpSysConnection.IsSecure: Boolean;
 begin
   Result := FSecure;
+end;
+
+function TDextHttpSysConnection.GetTlsVersion: string;
+begin
+  Result := FTlsVersion;
+end;
+
+function TDextHttpSysConnection.GetTlsCipher: string;
+begin
+  Result := FTlsCipher;
+end;
+
+function TDextHttpSysConnection.GetTlsGroup: string;
+begin
+  Result := FTlsGroup;
 end;
 
 function TDextHttpSysConnection.SupportsUpgrade: Boolean;
@@ -2900,6 +3024,25 @@ begin
   end;
 end;
 
+procedure TDextHttpSysWorker.RejectPayloadTooLarge(AContext: TDextHttpSysContext);
+var
+  RawResponse: IDextRawResponse;
+begin
+  AContext.FResponse := FEngine.FResponsePool.Acquire(FEngine, FReqQueue,
+    AContext.FRequestId, AContext);
+  RawResponse := AContext.FResponse;
+  try
+    RawResponse.SetStatus(413, 'Content Too Large');
+    RawResponse.SetHeader('Connection', 'close');
+    RawResponse.Close;
+  finally
+    RawResponse := nil;
+    AContext.FResponse := nil;
+    TInterlocked.Decrement(FEngine.FActiveConnections);
+    FEngine.ReleaseContext(AContext);
+  end;
+end;
+
 procedure TDextHttpSysWorker.DispatchRequest(AContext: TDextHttpSysContext);
 var
   Connection: IDextServerConnection;
@@ -2921,7 +3064,14 @@ begin
   RawResponse := AContext.FResponse;
   try
     try
-      if Assigned(FEngine.FOnRequest) then
+      if Assigned(FEngine.FOptions.OnAcceptConnection) and
+         (not FEngine.FOptions.OnAcceptConnection(Connection.RemoteAddress,
+           Connection.RemotePort)) then
+      begin
+        RawResponse.SetStatus(403, 'Forbidden');
+        RawResponse.SetHeader('Connection', 'close');
+      end
+      else if Assigned(FEngine.FOnRequest) then
         FEngine.FOnRequest(Connection, RawRequest, RawResponse);
     except
       on E: Exception do
@@ -3050,7 +3200,10 @@ begin
             Inc(BodyChunk);
           end;
 
-          if (PHTTP_REQUEST(@Context.FBuffer[0]).Flags and
+          if (FEngine.FOptions.MaxRequestBodySize > 0) and
+             (Context.FPrefetchedBody.Size > FEngine.FOptions.MaxRequestBodySize) then
+            RejectPayloadTooLarge(Context)
+          else if (PHTTP_REQUEST(@Context.FBuffer[0]).Flags and
               HTTP_REQUEST_FLAG_MORE_ENTITY_BODY_EXISTS) <> 0 then
             PostBodyReceive(Context)
           else
@@ -3068,8 +3221,7 @@ begin
                (Context.FPrefetchedBody.Size + Transferred >
                 FEngine.FOptions.MaxRequestBodySize) then
             begin
-              TInterlocked.Decrement(FEngine.FActiveConnections);
-              FEngine.ReleaseContext(Context);
+              RejectPayloadTooLarge(Context);
               Continue;
             end;
             Context.FPrefetchedBody.WriteBuffer(Context.FBodyBuffer[0],

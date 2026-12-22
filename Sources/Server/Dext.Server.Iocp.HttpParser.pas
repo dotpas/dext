@@ -439,7 +439,16 @@ begin
   begin
     LineEnd := TDextHttpParserCommon.FindCRLF(ABuffer, Pos, ALength);
     if LineEnd < 0 then
+    begin
+      // A bare LF (no CR) is not a chunk-size terminator (RFC 9112). Reject
+      // instead of waiting forever, so a front-end that accepts LF cannot
+      // desync this decoder.
+      for I := Pos to ALength - 1 do
+        if ABuffer[I] = 10 then
+          if (I = Pos) or (ABuffer[I - 1] <> 13) then
+            Exit(hcrBadRequest);
       Exit(hcrIncomplete);
+    end;
 
     // Parse hex chunk-size (ignore chunk-ext after ';')
     ChunkSize := 0;
@@ -480,7 +489,13 @@ begin
       begin
         LineEnd := TDextHttpParserCommon.FindCRLF(ABuffer, Pos, ALength);
         if LineEnd < 0 then
+        begin
+          for I := Pos to ALength - 1 do
+            if ABuffer[I] = 10 then
+              if (I = Pos) or (ABuffer[I - 1] <> 13) then
+                Exit(hcrBadRequest);
           Exit(hcrIncomplete);
+        end;
         if LineEnd = Pos then
         begin
           AFramingEnd := Pos + 2;
