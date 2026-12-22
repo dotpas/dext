@@ -314,8 +314,8 @@ Endpoints em classes no estilo MVC, descobertos via RTTI — o par das Minimal A
 - **Otimizações de Pré-Aceitação**: Uso de `TCP_DEFER_ACCEPT` no socket servidor para evitar desperdício de wake-ups e `TCP_FASTOPEN` (TFO) para suportar envio de dados no handshake SYN.
 - **Transmissão Zero-Copy via sendfile**: Transmissão direta de arquivos em sockets não-bloqueantes usando a chamada de sistema do kernel `sendfile`, eliminando buffers e cópias em espaço do usuário.
 - **Pool de Contexto Zero-Allocation**: Reutilização de descritores de conexões (`TDextEpollContext`) por meio de pools locais de cada thread de trabalho, evitando fragmentação do heap sob alta concorrência.
-- **Varredura Ativa de Keep-Alive**: Monitoramento ativo de inatividade de descritores fechando conexões ociosas (>15s) e configuração refinada de keep-alive a nível de kernel com opção de fechamento limpo via `SO_LINGER`.
-- **Enquadramento estrito**: o Epoll usa o parser do IOCP, espera o corpo inteiro, decodifica chunked, rejeita CL+TE e responde 413 quando `MaxRequestBodySize` é excedido. LF sozinho no chunked recebe 400. `IDextTlsInfo` informa versão, cipher e grupo TLS. IOCP e Epoll usam por padrão espera de cabeçalho de 30 segundos e taxa mínima de corpo de 240 bytes/s.
+- **Varredura Ativa de Keep-Alive**: A varredura fecha a requisição em andamento quando a espera de cabeçalho, a taxa do corpo ou o prazo do corpo expira, e fecha a conexão keep-alive ociosa depois de `KeepAliveTimeoutSec`, com fechamento limpo via `SO_LINGER`.
+- **Enquadramento estrito**: o Epoll usa o parser do IOCP, espera o corpo inteiro, decodifica chunked, rejeita CL+TE e responde 413 quando `MaxRequestBodySize` é excedido. LF sozinho no chunked recebe 400. `IDextTlsInfo` informa versão, cipher e grupo TLS. IOCP e Epoll usam por padrão espera de cabeçalho de 30 segundos. `MinRequestBodyDataRate` 0 usa taxa mínima de corpo de 240 bytes/s.
 
 ### 3.7 Segurança, Identidade & Autorização (S06)
 - **IClaimsPrincipal** — Autenticação JWT, Basic Auth (RFC 7617) e Cookies.
