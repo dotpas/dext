@@ -52,3 +52,26 @@ Parts := TOdataBatch.ParseSimple(RequestBody);
 ```
 
 Parses a simple multipart-style batch body into parts so handlers can fan out. Full OData batch response framing and OpenAPI OData annotations remain follow-ups — see [S84](../../Specs/S84-OData-DataAPI.md).
+
+## `$ref` and `$value`
+
+DataAPI publishes association and blob routes only when the entity mapping describes them.
+
+```http
+GET /api/invoices/1/Client/$ref
+PUT /api/invoices/1/Client/$ref
+{"@odata.id":"/api/refclient/2"}
+DELETE /api/invoices/1/Client/$ref
+GET /api/clients/1/Invoices/$ref
+POST /api/clients/1/Invoices/$ref
+{"@odata.id":"/api/refinvoice/2"}
+DELETE /api/clients/1/Invoices/$ref?$id=/api/refinvoice/2
+GET /api/invoices/1/$value
+PUT /api/invoices/1/$value
+```
+
+`/{id}/{navigation}/$ref` is answered only when `navigation` is a mapped navigation with a foreign key. A many-to-one or one-to-one link uses GET, PUT, and DELETE. A one-to-many link uses GET, POST, and DELETE. The related row is loaded before the link is returned or changed. A missing related row returns 404 and leaves the stored link unchanged. A name the mapping does not describe returns 404.
+
+`/{id}/$value` is answered only when the mapping has exactly one `TBytes` property. GET returns those bytes. PUT replaces them. An entity with no `TBytes` property, or with more than one, returns 404.
+
+Both routes use the same DataAPI authentication as the entity. When authentication is required, an anonymous request returns 401. PATCH `/{id}` is unchanged.

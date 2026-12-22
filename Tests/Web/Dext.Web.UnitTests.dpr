@@ -54,7 +54,8 @@ uses
   Dext.Web.Idempotency.Tests in 'Dext.Web.Idempotency.Tests.pas',
   Dext.RateLimiting.Tests in 'Dext.RateLimiting.Tests.pas',
   Dext.Web.MapPatch.Tests in 'Dext.Web.MapPatch.Tests.pas',
-  Dext.Web.DataApi.Patch.Tests in 'Dext.Web.DataApi.Patch.Tests.pas';
+  Dext.Web.DataApi.Patch.Tests in 'Dext.Web.DataApi.Patch.Tests.pas',
+  Dext.Web.DataApi.Ref.Tests in 'Dext.Web.DataApi.Ref.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -104,6 +105,7 @@ begin
         TS68FrameworkGapTests,
         TMapPatchTests,
         TDataApiPatchTests,
+        TDataApiRefTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,

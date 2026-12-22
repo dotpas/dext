@@ -230,6 +230,17 @@ type
     /// </summary>
     procedure HandlePatch(const Context: IHttpContext; var Result: IResult);
     function HandleDelete(const Context: IHttpContext): IResult;
+    /// <summary>
+    ///   Reads or changes a navigation link named by the route. The mapping
+    ///   must describe that navigation. The related row is loaded before the
+    ///   link is returned or changed.
+    /// </summary>
+    function HandleRef(const Context: IHttpContext): IResult;
+    /// <summary>
+    ///   Reads or replaces the single TBytes property of the row. The route
+    ///   is refused when the mapping does not describe exactly one TBytes property.
+    /// </summary>
+    function HandleValue(const Context: IHttpContext): IResult;
 
     class procedure Map(const ABuilder: IApplicationBuilder; const AClass: TClass; const APath: string = ''; ADbContext: TDbContext = nil; AOptions: TDataApiOptions = nil);
   end;
@@ -751,7 +762,8 @@ begin
   Result := nil;
   if not FOptions.RequireAuthentication then Exit;
 
-  if not Context.User.Identity.IsAuthenticated then
+  if (Context.User = nil) or (Context.User.Identity = nil) or
+     (not Context.User.Identity.IsAuthenticated) then
     Exit(Results.StatusCode(401, '{"error":"Unauthorized"}'));
 
   RequiredRoles := IfThen(AIsWrite, FOptions.RolesForWrite, FOptions.RolesForRead);
@@ -926,6 +938,29 @@ begin
         HandleDelete(C).Execute(C);
       end);
   end;
+
+  // Association and blob routes. The handler answers 404 when the mapping
+  // does not describe the navigation or a single TBytes property.
+  if amGet in FOptions.AllowedMethods then
+  begin
+    ABuilder.MapGet(CleanPath + '/{id}/{navigation}/$ref',
+      procedure(C: IHttpContext) begin HandleRef(C).Execute(C); end);
+    ABuilder.MapGet(CleanPath + '/{id}/$value',
+      procedure(C: IHttpContext) begin HandleValue(C).Execute(C); end);
+  end;
+  if amPut in FOptions.AllowedMethods then
+  begin
+    ABuilder.MapPut(CleanPath + '/{id}/{navigation}/$ref',
+      procedure(C: IHttpContext) begin HandleRef(C).Execute(C); end);
+    ABuilder.MapPut(CleanPath + '/{id}/$value',
+      procedure(C: IHttpContext) begin HandleValue(C).Execute(C); end);
+  end;
+  if amPost in FOptions.AllowedMethods then
+    ABuilder.MapPost(CleanPath + '/{id}/{navigation}/$ref',
+      procedure(C: IHttpContext) begin HandleRef(C).Execute(C); end);
+  if amDelete in FOptions.AllowedMethods then
+    ABuilder.MapDelete(CleanPath + '/{id}/{navigation}/$ref',
+      procedure(C: IHttpContext) begin HandleRef(C).Execute(C); end);
 end;
 
 class procedure TDataApiHandler.Map(const ABuilder: IApplicationBuilder; const AClass: TClass; const APath: string; ADbContext: TDbContext; AOptions: TDataApiOptions);
@@ -1279,6 +1314,471 @@ begin
     on E: Exception do
     begin
       Log.Error(E, 'DataApi: Error deleting {0}', [FEntityClass.ClassName]);
+      Result := Results.StatusCode(500, E.Message);
+    end;
+  end;
+end;
+
+function DataApiClassFromTypeName(const ATypeName: string): TClass; forward;
+
+function DataApiRelatedClass(AMap: TPropertyMap): TClass;
+var
+  Info: PTypeInfo;
+  Meta: TTypeMetadata;
+  Candidate: TClass;
+begin
+  Result := nil;
+  if (AMap = nil) or (AMap.PropertyType = nil) then
+    Exit;
+  Meta := TReflection.GetMetadata(AMap.PropertyType);
+  if (Meta <> nil) and (Meta.InnerType <> nil) and (Meta.InnerType.Kind = tkClass) then
+    Info := Meta.InnerType
+  else
+    Info := AMap.PropertyType;
+  if (Info <> nil) and (Info.Kind = tkClass) then
+  begin
+    Candidate := GetTypeData(Info)^.ClassType;
+    if (Candidate <> nil) and Candidate.InheritsFrom(TObject) and
+       (Candidate <> TObject) then
+      Exit(Candidate);
+  end;
+  if AMap.Prop <> nil then
+    Result := DataApiClassFromTypeName(AMap.Prop.PropertyType.Name);
+end;
+
+function DataApiClassFromTypeName(const ATypeName: string): TClass;
+var
+  InnerName: string;
+  Mark: Integer;
+  RttiType: TRttiType;
+  Candidate: TRttiType;
+begin
+  Result := nil;
+  InnerName := ATypeName;
+  Mark := InnerName.IndexOf('<');
+  if (Mark >= 0) and InnerName.EndsWith('>') then
+    InnerName := InnerName.Substring(Mark + 1, InnerName.Length - Mark - 2).Trim;
+  RttiType := TReflection.Context.FindType(InnerName);
+  if RttiType = nil then
+    RttiType := TReflection.Context.FindType('System.' + InnerName);
+  if RttiType = nil then
+    for Candidate in TReflection.Context.GetTypes do
+      if Candidate.IsInstance and SameText(Candidate.Name, InnerName) then
+      begin
+        RttiType := Candidate;
+        Break;
+      end;
+  if (RttiType <> nil) and RttiType.IsInstance then
+    Result := RttiType.AsInstance.MetaclassType;
+end;
+
+function DataApiPropertyForKey(AMap: TEntityMap; const AKey: string): string;
+var
+  PropMap: TPropertyMap;
+begin
+  Result := AKey;
+  if (AMap = nil) or (AKey = '') then
+    Exit;
+  if AMap.Properties.ContainsKey(AKey) then
+    Exit;
+  for PropMap in AMap.GetOrderedProperties do
+    if SameText(PropMap.ColumnName, AKey) or SameText(PropMap.PropertyName, AKey) then
+      Exit(PropMap.PropertyName);
+end;
+
+function DataApiIsCollection(AMap: TPropertyMap): Boolean;
+begin
+  Result := (AMap <> nil) and
+    ((AMap.Relationship = rtOneToMany) or (AMap.Relationship = rtManyToMany));
+end;
+
+function DataApiFindNavigation(AMap: TEntityMap; const AName: string): TPropertyMap;
+var
+  PropMap: TPropertyMap;
+begin
+  Result := nil;
+  if AMap = nil then
+    Exit;
+  for PropMap in AMap.GetOrderedProperties do
+    if PropMap.IsNavigation and SameText(PropMap.PropertyName, AName) then
+      Exit(PropMap);
+end;
+
+function DataApiBytesProperty(AMap: TEntityMap): TPropertyMap;
+var
+  PropMap: TPropertyMap;
+  Found: Integer;
+begin
+  Result := nil;
+  Found := 0;
+  if AMap = nil then
+    Exit;
+  for PropMap in AMap.GetOrderedProperties do
+    if (not PropMap.IsNavigation) and
+       (((PropMap.PropertyType <> nil) and (PropMap.PropertyType = TypeInfo(TBytes))) or
+        ((PropMap.Prop <> nil) and (PropMap.Prop.PropertyType.Handle = TypeInfo(TBytes)))) then
+    begin
+      Inc(Found);
+      Result := PropMap;
+    end;
+  if Found <> 1 then
+    Result := nil;
+end;
+
+function DataApiKeyName(AMap: TEntityMap): string;
+begin
+  Result := '';
+  if (AMap <> nil) and (AMap.Keys <> nil) and (AMap.Keys.Count > 0) then
+    Result := AMap.Keys[0];
+end;
+
+function DataApiReadKey(AEntity: TObject; AMap: TEntityMap): string;
+var
+  Ctx: TRttiContext;
+  Prop: TRttiProperty;
+  KeyName: string;
+begin
+  Result := '';
+  KeyName := DataApiKeyName(AMap);
+  if (AEntity = nil) or (KeyName = '') then
+    Exit;
+  Ctx := TRttiContext.Create;
+  try
+    Prop := Ctx.GetType(AEntity.ClassType).GetProperty(KeyName);
+    if Prop <> nil then
+      Result := Prop.GetValue(AEntity).ToString;
+  finally
+    Ctx.Free;
+  end;
+end;
+
+function DataApiReadText(AEntity: TObject; const APropName: string): string;
+var
+  Ctx: TRttiContext;
+  Prop: TRttiProperty;
+begin
+  Result := '';
+  if (AEntity = nil) or (APropName = '') then
+    Exit;
+  Ctx := TRttiContext.Create;
+  try
+    Prop := Ctx.GetType(AEntity.ClassType).GetProperty(APropName);
+    if Prop <> nil then
+      Result := Prop.GetValue(AEntity).ToString;
+  finally
+    Ctx.Free;
+  end;
+end;
+
+procedure DataApiWriteText(AEntity: TObject; const APropName, AValue: string);
+var
+  Ctx: TRttiContext;
+  Prop: TRttiProperty;
+begin
+  if (AEntity = nil) or (APropName = '') then
+    Exit;
+  Ctx := TRttiContext.Create;
+  try
+    Prop := Ctx.GetType(AEntity.ClassType).GetProperty(APropName);
+    if Prop = nil then
+      Exit;
+    if Prop.PropertyType.Handle.Kind in [tkInteger, tkInt64] then
+      Prop.SetValue(AEntity, TValue.From<Integer>(StrToIntDef(AValue, 0)))
+    else
+      Prop.SetValue(AEntity, TValue.From<string>(AValue));
+  finally
+    Ctx.Free;
+  end;
+end;
+
+function DataApiChildForeignKey(AChildMap, AParentMap: TEntityMap; AParentClass: TClass): string;
+var
+  PropMap: TPropertyMap;
+  Related: TClass;
+begin
+  Result := '';
+  if (AChildMap = nil) or (AParentClass = nil) then
+    Exit;
+  for PropMap in AChildMap.GetOrderedProperties do
+  begin
+    if not PropMap.IsNavigation then
+      Continue;
+    Related := DataApiRelatedClass(PropMap);
+    if (Related = AParentClass) and (PropMap.ForeignKeyColumn <> '') then
+      Exit(DataApiPropertyForKey(AChildMap, PropMap.ForeignKeyColumn));
+  end;
+end;
+
+function DataApiRefId(const ABody: string): string;
+var
+  Marker: string;
+  StartAt, EndAt: Integer;
+  Link: string;
+  Slash: Integer;
+begin
+  Result := '';
+  Marker := '"@odata.id"';
+  StartAt := Pos(Marker, ABody);
+  if StartAt = 0 then
+    Marker := '"@odata.id"';
+  if StartAt = 0 then
+    Exit;
+  StartAt := Pos(':', Copy(ABody, StartAt, MaxInt));
+  if StartAt = 0 then
+    Exit;
+  Link := Trim(Copy(ABody, Pos(Marker, ABody) + Length(Marker), MaxInt));
+  StartAt := Pos('"', Link);
+  if StartAt = 0 then
+    Exit;
+  Link := Copy(Link, StartAt + 1, MaxInt);
+  EndAt := Pos('"', Link);
+  if EndAt > 0 then
+    Link := Copy(Link, 1, EndAt - 1);
+  Slash := LastDelimiter('/', Link);
+  if Slash > 0 then
+    Result := Copy(Link, Slash + 1, MaxInt)
+  else
+    Result := Link;
+end;
+
+function DataApiReadBody(const Context: IHttpContext): string;
+var
+  Stream: TStream;
+  Bytes: TBytes;
+begin
+  Result := '';
+  Stream := Context.Request.Body;
+  if (Stream = nil) or (Stream.Size <= 0) then
+    Exit;
+  Stream.Position := 0;
+  SetLength(Bytes, Stream.Size);
+  Stream.ReadBuffer(Bytes[0], Length(Bytes));
+  Result := TEncoding.UTF8.GetString(Bytes);
+end;
+
+function TDataApiHandler.HandleRef(const Context: IHttpContext): IResult;
+var
+  Auth: IResult;
+  DbCtx: TDbContext;
+  Binder: IModelBinder;
+  Map: TEntityMap;
+  Nav: TPropertyMap;
+  Parent: TObject;
+  RelatedClass: TClass;
+  RelatedMap: TEntityMap;
+  Related: TObject;
+  IdStr, NavName, RelatedId, FkName, ParentKey, Json, Method: string;
+  PKValue, RelatedPk: Variant;
+  Children: IList<TObject>;
+  Child: TObject;
+  Spec: ISpecification;
+  IsWrite: Boolean;
+begin
+  Method := Context.Request.Method;
+  IsWrite := not SameText(Method, 'GET');
+  try
+    Auth := CheckAuthorization(Context, IsWrite);
+    if Auth <> nil then
+      Exit(Auth);
+
+    if not Context.Request.RouteParams.TryGetValue('id', IdStr) then
+      Exit(Results.BadRequest('Missing id'));
+    if not Context.Request.RouteParams.TryGetValue('navigation', NavName) then
+      Exit(Results.NotFound);
+
+    DbCtx := GetDbContext(Context);
+    Map := DbCtx.GetMapping(FEntityClass.ClassInfo) as TEntityMap;
+    Nav := DataApiFindNavigation(Map, NavName);
+    RelatedClass := DataApiRelatedClass(Nav);
+    if (Nav = nil) or (RelatedClass = nil) then
+      Exit(Results.NotFound);
+
+    Binder := TDextServices.GetService<IModelBinder>(Context.Services);
+    PKValue := TEntityIdResolver.Resolve(Map, IdStr, Binder);
+    Parent := DbCtx.DataSet(FEntityClass.ClassInfo).FindObject(PKValue);
+    if Parent = nil then
+      Exit(Results.NotFound);
+
+    RelatedMap := DbCtx.GetMapping(RelatedClass.ClassInfo) as TEntityMap;
+    ParentKey := DataApiReadKey(Parent, Map);
+
+    if DataApiIsCollection(Nav) then
+    begin
+      if Nav.Relationship = rtManyToMany then
+        Exit(Results.NotFound);
+      FkName := DataApiChildForeignKey(RelatedMap, Map, FEntityClass);
+      if FkName = '' then
+        Exit(Results.NotFound);
+
+      if SameText(Method, 'GET') then
+      begin
+        Spec := TSpecification<TObject>.Create;
+        Spec.Where(TStringExpressionParser.Parse(FkName + ' = ' + ParentKey));
+        Children := DbCtx.DataSet(RelatedClass.ClassInfo).ListObjects(Spec);
+        Json := '{"value":[';
+        for Child in Children do
+        begin
+          Related := DbCtx.DataSet(RelatedClass.ClassInfo).FindObject(
+            DataApiReadKey(Child, RelatedMap));
+          if Related = nil then
+            Continue;
+          if Json[Length(Json)] <> '[' then
+            Json := Json + ',';
+          Json := Json + '{"@odata.id":"' + TDataApiNaming.GetDefaultPath(RelatedClass.ClassInfo) +
+            '/' + DataApiReadKey(Related, RelatedMap) + '"}';
+        end;
+        Json := Json + ']}';
+        Exit(Results.Json(Json, 200));
+      end;
+
+      if SameText(Method, 'POST') or SameText(Method, 'DELETE') then
+      begin
+        if SameText(Method, 'POST') then
+          RelatedId := DataApiRefId(DataApiReadBody(Context))
+        else
+          RelatedId := Context.Request.GetQueryParam('$id');
+        if RelatedId = '' then
+          Exit(Results.BadRequest('Missing related id'));
+        if Pos('/', RelatedId) > 0 then
+          RelatedId := Copy(RelatedId, LastDelimiter('/', RelatedId) + 1, MaxInt);
+        RelatedPk := TEntityIdResolver.Resolve(RelatedMap, RelatedId, Binder);
+        Related := DbCtx.DataSet(RelatedClass.ClassInfo).FindObject(RelatedPk);
+        if Related = nil then
+          Exit(Results.NotFound);
+        if SameText(Method, 'DELETE') and
+           (DataApiReadText(Related, FkName) <> ParentKey) then
+          Exit(Results.NotFound);
+        if SameText(Method, 'POST') then
+          DataApiWriteText(Related, FkName, ParentKey)
+        else
+          DataApiWriteText(Related, FkName, '0');
+        DbCtx.DataSet(RelatedClass.ClassInfo).Update(Related);
+        DbCtx.SaveChanges;
+        Exit(Results.StatusCode(204));
+      end;
+      Exit(Results.StatusCode(405));
+    end;
+
+    FkName := DataApiPropertyForKey(Map, Nav.ForeignKeyColumn);
+    if FkName = '' then
+      Exit(Results.NotFound);
+
+    if SameText(Method, 'GET') then
+    begin
+      RelatedId := DataApiReadText(Parent, FkName);
+      if (RelatedId = '') or (RelatedId = '0') then
+        Exit(Results.NotFound);
+      RelatedPk := TEntityIdResolver.Resolve(RelatedMap, RelatedId, Binder);
+      Related := DbCtx.DataSet(RelatedClass.ClassInfo).FindObject(RelatedPk);
+      if Related = nil then
+        Exit(Results.NotFound);
+      Exit(Results.Json('{"@odata.id":"' + TDataApiNaming.GetDefaultPath(RelatedClass.ClassInfo) +
+        '/' + DataApiReadKey(Related, RelatedMap) + '"}', 200));
+    end;
+
+    if SameText(Method, 'PUT') then
+    begin
+      RelatedId := DataApiRefId(DataApiReadBody(Context));
+      if RelatedId = '' then
+        Exit(Results.BadRequest('Missing @odata.id'));
+      RelatedPk := TEntityIdResolver.Resolve(RelatedMap, RelatedId, Binder);
+      Related := DbCtx.DataSet(RelatedClass.ClassInfo).FindObject(RelatedPk);
+      if Related = nil then
+        Exit(Results.NotFound);
+      DataApiWriteText(Parent, FkName, DataApiReadKey(Related, RelatedMap));
+      DbCtx.DataSet(FEntityClass.ClassInfo).Update(Parent);
+      DbCtx.SaveChanges;
+      Exit(Results.StatusCode(204));
+    end;
+
+    if SameText(Method, 'DELETE') then
+    begin
+      DataApiWriteText(Parent, FkName, '0');
+      DbCtx.DataSet(FEntityClass.ClassInfo).Update(Parent);
+      DbCtx.SaveChanges;
+      Exit(Results.StatusCode(204));
+    end;
+
+    Result := Results.StatusCode(405);
+  except
+    on E: Exception do
+    begin
+      Log.Error(E, 'DataApi: Error on $ref for {0}', [FEntityClass.ClassName]);
+      Result := Results.StatusCode(500, E.Message);
+    end;
+  end;
+end;
+
+function TDataApiHandler.HandleValue(const Context: IHttpContext): IResult;
+var
+  Auth: IResult;
+  DbCtx: TDbContext;
+  Binder: IModelBinder;
+  Map: TEntityMap;
+  BytesProp: TPropertyMap;
+  Entity: TObject;
+  IdStr, Method: string;
+  PKValue: Variant;
+  Ctx: TRttiContext;
+  Prop: TRttiProperty;
+  Bytes: TBytes;
+  Stream: TBytesStream;
+  Body: TStream;
+begin
+  Method := Context.Request.Method;
+  try
+    Auth := CheckAuthorization(Context, not SameText(Method, 'GET'));
+    if Auth <> nil then
+      Exit(Auth);
+    if not Context.Request.RouteParams.TryGetValue('id', IdStr) then
+      Exit(Results.BadRequest('Missing id'));
+
+    DbCtx := GetDbContext(Context);
+    Map := DbCtx.GetMapping(FEntityClass.ClassInfo) as TEntityMap;
+    BytesProp := DataApiBytesProperty(Map);
+    if BytesProp = nil then
+      Exit(Results.NotFound);
+
+    Binder := TDextServices.GetService<IModelBinder>(Context.Services);
+    PKValue := TEntityIdResolver.Resolve(Map, IdStr, Binder);
+    Entity := DbCtx.DataSet(FEntityClass.ClassInfo).FindObject(PKValue);
+    if Entity = nil then
+      Exit(Results.NotFound);
+
+    Ctx := TRttiContext.Create;
+    try
+      Prop := Ctx.GetType(Entity.ClassType).GetProperty(BytesProp.PropertyName);
+      if Prop = nil then
+        Exit(Results.NotFound);
+      if SameText(Method, 'GET') then
+      begin
+        Bytes := Prop.GetValue(Entity).AsType<TBytes>;
+        Stream := TBytesStream.Create(Bytes);
+        Exit(Results.Stream(Stream, 'application/octet-stream', 200));
+      end;
+      if SameText(Method, 'PUT') then
+      begin
+        Body := Context.Request.Body;
+        SetLength(Bytes, 0);
+        if (Body <> nil) and (Body.Size > 0) then
+        begin
+          Body.Position := 0;
+          SetLength(Bytes, Body.Size);
+          Body.ReadBuffer(Bytes[0], Length(Bytes));
+        end;
+        Prop.SetValue(Entity, TValue.From<TBytes>(Bytes));
+        DbCtx.DataSet(FEntityClass.ClassInfo).Update(Entity);
+        DbCtx.SaveChanges;
+        Exit(Results.StatusCode(204));
+      end;
+    finally
+      Ctx.Free;
+    end;
+    Result := Results.StatusCode(405);
+  except
+    on E: Exception do
+    begin
+      Log.Error(E, 'DataApi: Error on $value for {0}', [FEntityClass.ClassName]);
       Result := Results.StatusCode(500, E.Message);
     end;
   end;

@@ -61,6 +61,8 @@ The Data API follows modern conventions to minimize configuration:
 
 PATCH loads the row named by the URL and writes the properties that the JSON object contains. A property omitted from the body keeps the value already stored. PUT still expects the full record. If the body includes the id and it differs from the URL, PATCH returns 400 and leaves the row unchanged.
 
+When the mapping describes a navigation with a foreign key, DataAPI also serves `/{id}/{navigation}/$ref`. When the mapping has exactly one `TBytes` property, it serves `/{id}/$value`. A navigation or blob the model does not describe returns 404. The related row is loaded before a link is returned or changed. See [OData on DataAPI](../04-api-features/odata-dataapi.md).
+
 ## Features
 
 - **Automatic Pagination**: `?_limit=20&_offset=40`

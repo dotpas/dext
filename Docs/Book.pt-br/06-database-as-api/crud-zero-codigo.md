@@ -39,6 +39,8 @@ App.Configure(procedure(App: IApplicationBuilder)
 
 O PATCH mantém o campo que o corpo não menciona. O PUT substitui o registro a partir do corpo.
 
+Uma navegação mapeada com chave estrangeira também responde `/{id}/{navigation}/$ref`. Um mapeamento com exatamente uma propriedade `TBytes` responde `/{id}/$value`.
+
 ## Recursos Avançados
 
 ### Paginação e Ordenação

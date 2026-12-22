@@ -61,6 +61,8 @@ O Data API segue convenções modernas para minimizar a configuração:
 
 O PATCH carrega a linha indicada pela URL e grava as propriedades que o objeto JSON contém. Uma propriedade omitida no corpo mantém o valor já gravado. O PUT continua esperando o registro completo. Se o corpo traz o id e ele difere da URL, o PATCH devolve 400 e deixa a linha como estava.
 
+Quando o mapeamento descreve uma navegação com chave estrangeira, o DataAPI também serve `/{id}/{navigation}/$ref`. Quando o mapeamento tem exatamente uma propriedade `TBytes`, serve `/{id}/$value`. Navegação ou blob que o modelo não descreve devolve 404. A linha relacionada é carregada antes de o vínculo ser devolvido ou alterado. Veja [OData no DataAPI](../04-recursos-api/odata-dataapi.md).
+
 ## Recursos
 
 - **Paginação Automática**: `?_limit=20&_offset=40`

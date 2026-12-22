@@ -413,3 +413,5 @@ PATCH /api/customers/7
 ```
 
 PATCH writes the fields in the body and keeps the others. PUT `/api/customers/7` still replaces the record from the body.
+
+`$ref` reads or changes a navigation the mapping describes with a foreign key. `$value` reads or replaces the single `TBytes` property. Do not call either route for a name or blob the model does not describe. Authorize the request, and load the related row before changing a link.

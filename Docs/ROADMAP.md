@@ -16,6 +16,7 @@ Status | Task | Spec | Description
 ✅ | **DataAPI Conventions** | [S04](Specs/S04-DataApi-Conventions.md) | Auto-discovery, 'T' prefix stripping, and Smart Attributes.
 ✅ | **DataAPI Observability** | - | CRUD diagnostic logs and mapping tracking.
 ✅ | **DataAPI PATCH** | [S04](Specs/S04-DataApi-Conventions.md) | PATCH `/{id}` updates only the JSON fields present in the body.
+✅ | **DataAPI $ref and $value** | [S84](Specs/S84-OData-DataAPI.md) | `/{id}/{navigation}/$ref` for a mapped foreign key, and `/{id}/$value` for a single TBytes property.
 🟡 | **Examples Roadmap** | [Ref](roadmap/EXAMPLES_ROADMAP.md) | Create high-fidelity examples for existing features.
 🟡 | **Agent Guidelines** | [AI](CONTRIBUTING_AI.md) | Finalize `CONTRIBUTING_AI.md` and related Workflows.
 
@@ -140,6 +141,7 @@ Status | Tarefa | Spec | Descrição
 ✅ | **Convenções DataAPI** | [S04](Specs/S04-DataApi-Conventions.md) | Auto-discovery, remover prefixo 'T' e Smart Attributes.
 ✅ | **Observabilidade DataAPI** | - | Logs de diagnóstico CRUD e rastreamento de mapeamento.
 ✅ | **PATCH no DataAPI** | [S04](Specs/S04-DataApi-Conventions.md) | PATCH `/{id}` atualiza só os campos JSON presentes no corpo.
+✅ | **$ref e $value no DataAPI** | [S84](Specs/S84-OData-DataAPI.md) | `/{id}/{navigation}/$ref` para chave estrangeira mapeada, e `/{id}/$value` para uma única propriedade TBytes.
 🟡 | **Roadmap de Exemplos** | [Ref](roadmap/EXAMPLES_ROADMAP.md) | Criar exemplos de alta fidelidade para features existentes.
 🟡 | **Agent Guidelines** | [AI](CONTRIBUTING_AI.md) | Finalizar o `CONTRIBUTING_AI.md` e Workflows.
 
