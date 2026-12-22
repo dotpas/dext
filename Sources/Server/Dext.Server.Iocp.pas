@@ -43,7 +43,10 @@ uses
   Dext.Server.Iocp.HttpParser,
   Dext.Collections.Dict,
   Dext.Core.Span,
-  Dext.Http.Safety;
+  Dext.Http.Safety,
+  Dext.Net.Security,
+  Dext.Net.Security.Schannel,
+  Dext.Server.RequestTimeouts;
 
 
 type
@@ -55,13 +58,15 @@ type
   /// <summary>
   ///   Raw connection implementation wrapper for IOCP sockets.
   /// </summary>
-  TDextIocpConnection = class(TInterfacedObject, IDextServerConnection, IDextTransportConnection)
+  TDextIocpConnection = class(TInterfacedObject, IDextServerConnection,
+    IDextTransportConnection, IDextTlsInfo)
   private
     FConnectionId: UInt64;
     FSocket: TSocket;
     FRemoteAddress: string;
     FRemotePort: Word;
     FLocalPort: Word;
+    FTLS: IDextTLSEngine;
   public
     /// <summary>Initializes a new IOCP connection wrapper.</summary>
     /// <param name="ASocket">The raw socket descriptor.</param>
@@ -83,6 +88,14 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>Negotiated TLS version, or empty when the socket is plain.</summary>
+    function GetTlsVersion: string;
+    /// <summary>Negotiated TLS cipher, or empty when the socket is plain.</summary>
+    function GetTlsCipher: string;
+    /// <summary>Negotiated group or key-exchange strength, or empty when unavailable.</summary>
+    function GetTlsGroup: string;
+    /// <summary>Attaches the Schannel engine after the handshake starts.</summary>
+    procedure SetTls(const ATls: IDextTLSEngine);
     /// <summary>Closes the connection.</summary>
     procedure Close;
 
@@ -163,6 +176,7 @@ type
   TDextIocpResponse = class(TInterfacedObject, IDextRawResponse)
   private
     FSocket: TSocket;
+    FSession: TDextIocpSession;
     FHeadersSent: Boolean;
     FFailed: Boolean;
     FStatusCode: Integer;
@@ -178,6 +192,7 @@ type
     /// <param name="ASocket">The raw socket descriptor.</param>
     constructor Create(ASocket: TSocket);
     procedure Init(ASocket: TSocket);
+    procedure BindSession(ASession: TDextIocpSession);
     /// <summary>Cleans up response resources.</summary>
     destructor Destroy; override;
 
@@ -266,7 +281,14 @@ type
     FClosing: Boolean;       // FIN sent after the last response: the rest is discarded
     FContinueSent: Boolean;  // 100 Continue already sent for the current request
     FDecodedBody: TBytes;    // chunked TE decoded entity (owned by session)
+    FClock: TDextRequestClock;
+    FTLS: IDextTLSEngine;
+    FTlsRecv: TBytes;
+    FTlsPlain: TBytes;
     procedure SendRaw(const AText: string);
+    function FeedTls: Boolean;
+    procedure FlushTls;
+    function EncryptPlain(const AData: TBytes): TBytes;
     procedure Reject(AResult: TDextHttpParseResult; AStatus: Integer = 0);
     procedure BeginClose;
   public
@@ -289,6 +311,8 @@ type
     property Accum: TBytes read FAccum write FAccum;
     property ConnIntf: IDextServerConnection read FConnIntf;
     property IsClosed: Boolean read FClosed;
+    property Clock: TDextRequestClock read FClock;
+    function TimedOut(ANowTick: UInt64): Boolean;
   end;
 
   /// <summary>
@@ -333,8 +357,14 @@ type
     FTotalRequests: Int64;
 
     FWorkers: TList;
+    FSessions: TList;
+    FSessionLock: TCriticalSection;
+    FTLSProvider: IDextTLSContextProvider;
     procedure LoadExtensions;
     procedure QueueAccept;
+    procedure RegisterSession(ASession: TDextIocpSession);
+    procedure UnregisterSession(ASession: TDextIocpSession);
+    procedure SweepTimeouts;
   public
     /// <summary>Initializes a new IOCP server engine.</summary>
     /// <param name="AOptions">The engine configuration options.</param>
@@ -476,6 +506,12 @@ begin
   FRemotePort := ARemotePort;
   FLocalPort := ALocalPort;
   FConnectionId := UInt64(ASocket);
+  FTLS := nil;
+end;
+
+procedure TDextIocpConnection.SetTls(const ATls: IDextTLSEngine);
+begin
+  FTLS := ATls;
 end;
 
 destructor TDextIocpConnection.Destroy;
@@ -527,7 +563,31 @@ end;
 
 function TDextIocpConnection.IsSecure: Boolean;
 begin
-  Result := False; // Phase 1/3 does not implement SSL yet
+  Result := FTLS <> nil;
+end;
+
+function TDextIocpConnection.GetTlsVersion: string;
+begin
+  if FTLS <> nil then
+    Result := FTLS.GetNegotiatedVersion
+  else
+    Result := '';
+end;
+
+function TDextIocpConnection.GetTlsCipher: string;
+begin
+  if FTLS <> nil then
+    Result := FTLS.GetNegotiatedCipher
+  else
+    Result := '';
+end;
+
+function TDextIocpConnection.GetTlsGroup: string;
+begin
+  if FTLS <> nil then
+    Result := FTLS.GetNegotiatedGroup
+  else
+    Result := '';
 end;
 
 function TDextIocpConnection.SupportsUpgrade: Boolean;
@@ -743,6 +803,7 @@ end;
 procedure TDextIocpResponse.Init(ASocket: TSocket);
 begin
   FSocket := ASocket;
+  FSession := nil;
   FHeadersSent := False;
   FFailed := False;
   FStatusCode := 200;
@@ -753,6 +814,11 @@ begin
     FHeaders := TDictionary<string, string>.Create
   else
     FHeaders.Clear;
+end;
+
+procedure TDextIocpResponse.BindSession(ASession: TDextIocpSession);
+begin
+  FSession := ASession;
 end;
 
 destructor TDextIocpResponse.Destroy;
@@ -767,6 +833,7 @@ var
   WsaBuf: TWsaBuf;
   Bytes: DWORD;
   Ret: Integer;
+  Encrypted: TBytes;
 begin
   if FFailed or (Length(AData) = 0) then Exit;
   if FSocket = INVALID_SOCKET then
@@ -777,15 +844,30 @@ begin
 
   New(O);
   FillChar(O^, SizeOf(TIocpOverlapped), 0);
-  GetMem(O^.Data, Length(AData));
-  Move(AData[0], O^.Data^, Length(AData));
-  O^.DataLen := Length(AData);
+  if (FSession <> nil) and (FSession.FTLS <> nil) then
+  begin
+    Encrypted := FSession.EncryptPlain(AData);
+    if Length(Encrypted) = 0 then
+    begin
+      FFailed := True;
+      Exit;
+    end;
+    GetMem(O^.Data, Length(Encrypted));
+    Move(Encrypted[0], O^.Data^, Length(Encrypted));
+    O^.DataLen := Length(Encrypted);
+  end
+  else
+  begin
+    GetMem(O^.Data, Length(AData));
+    Move(AData[0], O^.Data^, Length(AData));
+    O^.DataLen := Length(AData);
+  end;
   O^.OpType := ioWrite;
   O^.Socket := FSocket;
   O^.Connection := nil;
 
   WsaBuf.buf := PAnsiChar(O^.Data);
-  WsaBuf.len := Length(AData);
+  WsaBuf.len := O^.DataLen;
   Bytes := 0;
 
   {$IF CompilerVersion > 35.0}
@@ -815,11 +897,22 @@ var
   Count: DWORD;
   Bytes: DWORD;
   Ret: Integer;
+  Plain: TBytes;
 begin
   if FFailed or (AHeaderLen = 0) then Exit;
   if FSocket = INVALID_SOCKET then
   begin
     FFailed := True;
+    Exit;
+  end;
+
+  if (FSession <> nil) and (FSession.FTLS <> nil) then
+  begin
+    SetLength(Plain, AHeaderLen + Length(FBuffer));
+    Move(FHeaderBuffer[0], Plain[0], AHeaderLen);
+    if Length(FBuffer) > 0 then
+      Move(FBuffer[0], Plain[AHeaderLen], Length(FBuffer));
+    InternalSend(Plain);
     Exit;
   end;
 
@@ -1023,11 +1116,22 @@ begin
   FOverlapped^.Connection := Self;
   FAccum := nil;
   FClosed := False;
+  FClock.Reset;
+  FClock.NoteHeadersStarted(GetTickCount64);
   FConnIntf := TDextIocpConnection.Create(FSocket, FRemoteAddress, FRemotePort, FLocalPort);
+  if AEngine.FTLSProvider <> nil then
+  begin
+    FTLS := AEngine.FTLSProvider.CreateEngine(tlsmServer);
+    TDextIocpConnection(FConnIntf).SetTls(FTLS);
+    SetLength(FTlsRecv, 16 * 1024);
+  end;
+  AEngine.RegisterSession(Self);
 end;
 
 destructor TDextIocpSession.Destroy;
 begin
+  if Assigned(FEngine) then
+    FEngine.UnregisterSession(Self);
   CloseSession;
   FReqIntf := nil;
   FRespIntf := nil;
@@ -1079,20 +1183,29 @@ begin
   FOverlapped^.Socket := FSocket;
   FOverlapped^.Connection := Self;
 
-  // The read goes straight into the accumulator, after the bytes still in use
-  // (no copy from a separate receive buffer). It grows here, never while a
-  // read is pending: there is at most one read per connection.
-  if Length(FAccum) - FAccumLen < IOCP_RECV_MIN_FREE then
+  // Plain sockets read straight into the accumulator. TLS sockets read the
+  // encrypted bytes into FTlsRecv and decrypt them into the accumulator.
+  if FTLS <> nil then
   begin
-    NewLen := Length(FAccum) * 2;
-    if NewLen < IOCP_RECV_INITIAL then
-      NewLen := IOCP_RECV_INITIAL;
-    while NewLen - FAccumLen < IOCP_RECV_MIN_FREE do
-      NewLen := NewLen * 2;
-    SetLength(FAccum, NewLen);
+    if Length(FTlsRecv) < IOCP_RECV_INITIAL then
+      SetLength(FTlsRecv, IOCP_RECV_INITIAL);
+    WsaBuf.buf := PAnsiChar(@FTlsRecv[0]);
+    WsaBuf.len := Length(FTlsRecv);
+  end
+  else
+  begin
+    if Length(FAccum) - FAccumLen < IOCP_RECV_MIN_FREE then
+    begin
+      NewLen := Length(FAccum) * 2;
+      if NewLen < IOCP_RECV_INITIAL then
+        NewLen := IOCP_RECV_INITIAL;
+      while NewLen - FAccumLen < IOCP_RECV_MIN_FREE do
+        NewLen := NewLen * 2;
+      SetLength(FAccum, NewLen);
+    end;
+    WsaBuf.buf := PAnsiChar(@FAccum[FAccumLen]);
+    WsaBuf.len := Length(FAccum) - FAccumLen;
   end;
-  WsaBuf.buf := PAnsiChar(@FAccum[FAccumLen]);
-  WsaBuf.len := Length(FAccum) - FAccumLen;
   Bytes := 0;
   Flags := 0;
 
@@ -1114,6 +1227,92 @@ begin
     Result := True;
 end;
 
+function TDextIocpSession.TimedOut(ANowTick: UInt64): Boolean;
+begin
+  Result := (not FClosed) and SocketRequestExpired(FClock, FEngine.FOptions, ANowTick);
+end;
+
+procedure TDextIocpSession.FlushTls;
+var
+  Temp: array[0..8191] of Byte;
+  Written: Integer;
+  Sent: Integer;
+  Offset: Integer;
+begin
+  if FTLS = nil then
+    Exit;
+  repeat
+    Written := FTLS.EncryptedOutgoing(@Temp[0], Length(Temp));
+    if Written <= 0 then
+      Break;
+    Offset := 0;
+    while Offset < Written do
+    begin
+      Sent := Winapi.WinSock2.send(FSocket, Temp[Offset], Written - Offset, 0);
+      if Sent <= 0 then
+        Exit;
+      Inc(Offset, Sent);
+    end;
+  until Written < Length(Temp);
+end;
+
+function TDextIocpSession.FeedTls: Boolean;
+var
+  Status: TDextTLSEngineStatus;
+  ReadCount: Integer;
+begin
+  Result := False;
+  if FTLS = nil then
+    Exit(True);
+  Status := FTLS.DoHandshake;
+  FlushTls;
+  if Status = tlsError then
+    Exit;
+  if not FTLS.IsHandshakeCompleted then
+    Exit(True);
+  TDextIocpConnection(FConnIntf).SetTls(FTLS);
+  repeat
+    if Length(FTlsPlain) < 8192 then
+      SetLength(FTlsPlain, 8192);
+    ReadCount := FTLS.PlaintextRead(@FTlsPlain[0], Length(FTlsPlain));
+    if ReadCount > 0 then
+    begin
+      if Length(FAccum) < FAccumLen + ReadCount then
+        SetLength(FAccum, FAccumLen + ReadCount + IOCP_RECV_MIN_FREE);
+      Move(FTlsPlain[0], FAccum[FAccumLen], ReadCount);
+      Inc(FAccumLen, ReadCount);
+    end;
+  until ReadCount <= 0;
+  Result := True;
+end;
+
+function TDextIocpSession.EncryptPlain(const AData: TBytes): TBytes;
+var
+  Temp: array[0..8191] of Byte;
+  Written, Offset, Total: Integer;
+begin
+  Result := nil;
+  if (FTLS = nil) or (Length(AData) = 0) then
+    Exit(AData);
+  Offset := 0;
+  while Offset < Length(AData) do
+  begin
+    Written := FTLS.PlaintextWrite(@AData[Offset], Length(AData) - Offset);
+    if Written <= 0 then
+      Exit(nil);
+    Inc(Offset, Written);
+  end;
+  Total := 0;
+  repeat
+    Written := FTLS.EncryptedOutgoing(@Temp[0], Length(Temp));
+    if Written <= 0 then
+      Break;
+    SetLength(Result, Total + Written);
+    Move(Temp[0], Result[Total], Written);
+    Inc(Total, Written);
+  until Written < Length(Temp);
+end;
+
 procedure TDextIocpSession.SendRaw(const AText: string);
 var
   Resp: TDextIocpResponse;
@@ -1121,6 +1320,7 @@ begin
   Resp := TDextIocpResponse.Create(FSocket);
   try
     Resp.FSkip := FSkip;
+    Resp.BindSession(Self);
     Resp.InternalSend(TEncoding.ASCII.GetBytes(AText));
   finally
     Resp.Free;
@@ -1214,8 +1414,9 @@ var
 begin
   ApplyGroupAffinityToThread(GetCurrentThread, FAffinity);
   Idle := DextWorkerIdle;
-  WaitMs := INFINITE;
-  if Assigned(Idle) and (DextWorkerIdleMs > 0) then
+  // Wake once a second so header, body, and rate timeouts can close a slow request.
+  WaitMs := 1000;
+  if Assigned(Idle) and (DextWorkerIdleMs > 0) and (DextWorkerIdleMs < WaitMs) then
     WaitMs := DextWorkerIdleMs;
   Worked := False;
 
@@ -1243,7 +1444,8 @@ begin
     // wait is INFINITE otherwise).
     if (not Ret) and (IocpOverlapped = nil) and (GetLastError = WAIT_TIMEOUT) then
     begin
-      if Worked then
+      FEngine.SweepTimeouts;
+      if Assigned(Idle) and Worked then
       begin
         Worked := False;
         try
@@ -1383,9 +1585,37 @@ begin
         end;
 
         DataLen := Integer(BytesTransferred);
-        // The read wrote straight into the accumulator (PostRecv), after the
-        // bytes already there.
-        Inc(Session.FAccumLen, DataLen);
+        if Session.FTLS <> nil then
+        begin
+          // The read filled FTlsRecv. FeedTls decrypts into the accumulator.
+          if Session.FTLS.EncryptedIncoming(@Session.FTlsRecv[0], DataLen) < 0 then
+          begin
+            Session.CloseSession;
+            Session.Free;
+            Dispose(IocpOverlapped);
+            Continue;
+          end;
+          if not Session.FeedTls then
+          begin
+            Session.CloseSession;
+            Session.Free;
+            Dispose(IocpOverlapped);
+            Continue;
+          end;
+          if Session.FAccumLen = 0 then
+          begin
+            if not Session.PostRecv then
+            begin
+              Session.Free;
+              Dispose(IocpOverlapped);
+            end;
+            Continue;
+          end;
+        end
+        else
+          // The read wrote straight into the accumulator (PostRecv), after the
+          // bytes already there.
+          Inc(Session.FAccumLen, DataLen);
 
         if Assigned(FEngine.FConnectionHandler) then
         begin
@@ -1426,7 +1656,10 @@ begin
               Info
             );
             if Parse = hprIncomplete then
+            begin
+              Session.FClock.NoteHeadersStarted(GetTickCount64);
               Break; // Need more data to complete HTTP headers
+            end;
             if Parse <> hprOk then
             begin
               Session.Reject(Parse);
@@ -1438,12 +1671,20 @@ begin
               Break;
             end;
 
+            Session.FClock.NoteHeadersDone(GetTickCount64, Session.FAccumLen - BodyOffset);
+            if Session.TimedOut(GetTickCount64) then
+            begin
+              Session.CloseSession;
+              Break;
+            end;
+
             if Info.Chunked then
             begin
               case TDextHttpChunked.TryDecode(Session.Accum, BodyOffset, Session.FAccumLen,
                 Session.FDecodedBody, ConsumeLen) of
                 hcrIncomplete:
                   begin
+                    Session.FClock.NoteBodyBytes(Session.FAccumLen - BodyOffset);
                     if Info.ExpectContinue and not Session.FContinueSent then
                     begin
                       Session.SendRaw('HTTP/1.1 100 Continue'#13#10#13#10);
@@ -1473,6 +1714,7 @@ begin
               begin
                 // Need more data for the body; a client that asked for it waits
                 // for 100 Continue before sending it (RFC 9110 10.1.1).
+                Session.FClock.NoteBodyBytes(Session.FAccumLen - BodyOffset);
                 if Info.ExpectContinue and not Session.FContinueSent then
                 begin
                   Session.SendRaw('HTTP/1.1 100 Continue'#13#10#13#10);
@@ -1525,12 +1767,14 @@ begin
             if (Session.FRespObj <> nil) and (Session.FRespObj.RefCount = 1) then
             begin
               Session.FRespObj.Init(Session.Socket);
+              Session.FRespObj.BindSession(Session);
               RespObj := Session.FRespObj;
               RawResponse := Session.FRespIntf;
             end
             else
             begin
               RespObj := TDextIocpResponse.Create(Session.Socket);
+              RespObj.BindSession(Session);
               RawResponse := RespObj;
               Session.FRespObj := RespObj;
               Session.FRespIntf := RawResponse;
@@ -1563,6 +1807,7 @@ begin
             end;
             // else ConsumeLen already set to FramingEnd by TryDecode
 
+            Session.FClock.Reset;
             if ConsumeLen >= Session.FAccumLen then
             begin
               Session.FAccumLen := 0;
@@ -1575,6 +1820,7 @@ begin
             begin
               Move(Session.FAccum[ConsumeLen], Session.FAccum[0], Session.FAccumLen - ConsumeLen);
               Dec(Session.FAccumLen, ConsumeLen);
+              Session.FClock.NoteHeadersStarted(GetTickCount64);
             end;
           end;
         end;
@@ -1608,7 +1854,19 @@ begin
   FIocp := 0;
   FRunning := False;
   FWorkers := TList.Create;
-  
+  FSessions := TList.Create;
+  FSessionLock := TCriticalSection.Create;
+  FTLSProvider := nil;
+  if AOptions.UseHttps then
+  begin
+    var TLSOptions: TDextTLSOptions;
+    TLSOptions := TDextTLSOptions.DefaultServer(AOptions.SslCertFile, AOptions.SslKeyFile);
+    TLSOptions.CertHash := AOptions.SslCertHash;
+    TLSOptions.StoreName := AOptions.SslCertStoreName;
+    TLSOptions.Provider := 'Schannel';
+    FTLSProvider := TDextSchannelContextProvider.Create(TLSOptions);
+  end;
+
   if WSAStartup($0202, WsaData) <> 0 then
     raise EOSError.Create('WSAStartup failed');
 end;
@@ -1617,8 +1875,58 @@ destructor TDextIocpEngine.Destroy;
 begin
   Stop;
   FWorkers.Free;
+  FSessions.Free;
+  FSessionLock.Free;
   WSACleanup;
   inherited;
+end;
+
+procedure TDextIocpEngine.RegisterSession(ASession: TDextIocpSession);
+begin
+  FSessionLock.Enter;
+  try
+    FSessions.Add(ASession);
+  finally
+    FSessionLock.Leave;
+  end;
+end;
+
+procedure TDextIocpEngine.UnregisterSession(ASession: TDextIocpSession);
+begin
+  FSessionLock.Enter;
+  try
+    FSessions.Remove(ASession);
+  finally
+    FSessionLock.Leave;
+  end;
+end;
+
+procedure TDextIocpEngine.SweepTimeouts;
+var
+  I: Integer;
+  Session: TDextIocpSession;
+  NowTick: UInt64;
+  Expired: TList;
+begin
+  NowTick := GetTickCount64;
+  Expired := TList.Create;
+  try
+    FSessionLock.Enter;
+    try
+      for I := 0 to FSessions.Count - 1 do
+      begin
+        Session := TDextIocpSession(FSessions[I]);
+        if Session.TimedOut(NowTick) then
+          Expired.Add(Session);
+      end;
+    finally
+      FSessionLock.Leave;
+    end;
+    for I := 0 to Expired.Count - 1 do
+      TDextIocpSession(Expired[I]).CloseSession;
+  finally
+    Expired.Free;
+  end;
 end;
 
 procedure TDextIocpEngine.Bind(const AAddress: string; APort: Word);

@@ -28,7 +28,7 @@ Controller `[Authorize]` on a base class applies to the derived controller.
 
 ## JWT
 
-The token header `alg` must match the configured algorithm. HS256 rejects a PEM or JWK string used as the HMAC secret. The HMAC signature comparison is constant-time. RS256 accepts a PEM public key through OpenSSL `libcrypto` on Windows and Linux. JWK RS256 verification remains on Windows CNG.
+The token header `alg` must match the configured algorithm. HS256 rejects a PEM or JWK string used as the HMAC secret. The HMAC signature comparison is constant-time. RS256, ES256, and PS256 verify a PEM or JWK public key through OpenSSL `libcrypto` on Windows and Linux. The same algorithms can issue a token when `PrivateKey` is a PEM private key. ES256 signatures use the raw 64-byte form. PS256 uses RSA-PSS with SHA-256 and a salt the size of the digest.
 
 ## HTTP client and gateway
 
@@ -42,13 +42,13 @@ Gateway Lite does **not** copy the inbound `Authorization` header upstream unles
 
 `Dext.Security.Csprng` (`RandomBytes`, `RandomString`, `FillRandomBytes`) uses the OS CSPRNG. UUID v7 random bits come from that source.
 
-On Epoll HTTPS, query `IDextTlsInfo` on the connection for the negotiated version, cipher, and group. HttpSys exposes the same interface with empty strings, because `HTTP_SSL_INFO` does not report those fields.
+On Epoll HTTPS, IOCP with Schannel, and HttpSys, query `IDextTlsInfo` on the connection for the negotiated version, cipher, and group. HttpSys fills those fields when Windows reports `HttpRequestInfoTypeSslProtocol` or `HttpQueryRequestProperty` cipher info. A field stays empty when the OS does not report it. Schannel reports the key-exchange strength as the group when Windows does not name the group.
 
 `OnAcceptConnection` can refuse a peer before TLS on IOCP and Epoll. HttpSys applies the same hook at dispatch and answers **403**.
 
 ## Timeouts
 
-`HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` stay **0**, which keeps the previous wait behavior. Set a non-zero value on `TServerEngineOptions` when you want Http.sys to bound header and body waits.
+On Http.sys, `HeaderWaitTimeoutSec` and `EntityBodyTimeoutSec` stay **0**, which leaves the system default. On IOCP and Epoll, **0** uses the Kestrel defaults: a **30** second header wait, and `MinRequestBodyDataRate` **0** means **240** bytes per second after **5** seconds of grace. A positive header wait or `MinRequestBodyDataRate` raises that limit. A negative header wait or `MinRequestBodyDataRate` disables that check. A positive `EntityBodyTimeoutSec` is an absolute body deadline on the socket engines. `WithSocketRequestTimeouts` sets the four socket values together. `UseSecurityHeaders` stays opt-in. Static files and `TFileResult` still send `X-Content-Type-Options: nosniff`.
 
 ## Listen address
 

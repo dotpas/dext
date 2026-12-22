@@ -60,7 +60,8 @@ uses
   Dext.Web in '..\..\Sources\Web\Dext.Web.pas',
   Dext.Web.SecurityHardening.Tests in 'Dext.Web.SecurityHardening.Tests.pas',
   Dext.Identity.Provider in '..\..\Sources\Web\Dext.Identity.Provider.pas',
-  Dext.Identity.Provider.Tests in 'Dext.Identity.Provider.Tests.pas';
+  Dext.Identity.Provider.Tests in 'Dext.Identity.Provider.Tests.pas',
+  Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -111,6 +112,7 @@ begin
         TMapPatchTests,
         TSecurityHardeningTests,
         TIdentityProviderTests,
+        TDotNetGapTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,

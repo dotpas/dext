@@ -62,6 +62,9 @@ const
   HTTP_REQUEST_FLAG_IP_ROUTED               = $00000002;
   HTTP_REQUEST_FLAG_HTTP2                   = $00000004;
 
+  HttpRequestInfoTypeSslProtocol = 2;
+  HttpRequestPropertyTlsCipherInfo = 14;
+
 type
   ULONG = Cardinal;
   USHORT = Word;
@@ -271,10 +274,50 @@ type
 
   HTTP_REQUEST_INFO = record
     InfoType: ULONG;
+    InfoLength: ULONG;
     pInfo: Pointer;
   end;
   PHTTP_REQUEST_INFO = ^HTTP_REQUEST_INFO;
   PHTTP_REQUEST_INFOS = ^HTTP_REQUEST_INFO;
+
+  /// <summary>
+  ///   Payload of HttpRequestInfoTypeSslProtocol. Protocol uses the Schannel
+  ///   SP_PROT_* bits. CipherType, HashType, and KeyExchangeType are ALG_ID.
+  /// </summary>
+  HTTP_SSL_PROTOCOL_INFO = record
+    Protocol: ULONG;
+    CipherType: ULONG;
+    CipherStrength: ULONG;
+    HashType: ULONG;
+    HashStrength: ULONG;
+    KeyExchangeType: ULONG;
+    KeyExchangeStrength: ULONG;
+  end;
+  PHTTP_SSL_PROTOCOL_INFO = ^HTTP_SSL_PROTOCOL_INFO;
+
+  HTTP_REQUEST_PROPERTY = ULONG;
+
+  /// <summary>
+  ///   Schannel cipher details returned by HttpRequestPropertyTlsCipherInfo.
+  /// </summary>
+  HTTP_TLS_CIPHER_INFO = record
+    dwVersion: ULONG;
+    dwProtocol: ULONG;
+    dwCipherSuite: ULONG;
+    dwBaseCipherSuite: ULONG;
+    szCipherSuite: array[0..63] of WideChar;
+    szCipher: array[0..63] of WideChar;
+    dwCipherLen: ULONG;
+    dwCipherBlockLen: ULONG;
+    szHash: array[0..63] of WideChar;
+    dwHashLen: ULONG;
+    szExchange: array[0..63] of WideChar;
+    dwMinExchangeLen: ULONG;
+    dwMaxExchangeLen: ULONG;
+    szCertificate: array[0..63] of WideChar;
+    dwKeyType: ULONG;
+  end;
+  PHTTP_TLS_CIPHER_INFO = ^HTTP_TLS_CIPHER_INFO;
 
   HTTP_REQUEST = record
     Flags: ULONG;
@@ -471,6 +514,7 @@ function HttpCreateRequestQueue(Version: HTTPAPI_VERSION; pName: PWideChar; pSec
 function HttpCloseRequestQueue(ReqQueueHandle: THandle): ULONG; stdcall; external HTTPAPI_DLL;
 
 function HttpReceiveHttpRequest(ReqQueueHandle: THandle; RequestId: HTTP_REQUEST_ID; Flags: ULONG; pRequestBuffer: PHTTP_REQUEST; RequestBufferLength: ULONG; var BytesReturned: ULONG; pOverlapped: POverlapped): ULONG; stdcall; external HTTPAPI_DLL;
+function HttpQueryRequestProperty(ReqQueueHandle: THandle; Id: HTTP_OPAQUE_ID; PropertyId: HTTP_REQUEST_PROPERTY; Qualifier: Pointer; QualifierSize: ULONG; Output: Pointer; OutputBufferSize: ULONG; BytesReturned: PULONG; Overlapped: POverlapped): ULONG; stdcall; external HTTPAPI_DLL delayed;
 function HttpReceiveRequestEntityBody(ReqQueueHandle: THandle; RequestId: HTTP_REQUEST_ID; Flags: ULONG; pBuffer: Pointer; BufferLength: ULONG; var BytesReceived: ULONG; pOverlapped: POverlapped): ULONG; stdcall; external HTTPAPI_DLL;
 
 function HttpSendHttpResponse(ReqQueueHandle: THandle; RequestId: HTTP_REQUEST_ID; Flags: ULONG; pHttpResponse: PHTTP_RESPONSE; pReserved1: Pointer; var BytesSent: ULONG; pReserved2: Pointer; Reserved3: ULONG; pOverlapped: POverlapped; pLogData: Pointer): ULONG; stdcall; external HTTPAPI_DLL;
