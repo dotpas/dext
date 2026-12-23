@@ -51,6 +51,9 @@ type
     FSecretKey: string;
     FLock: TObject;
     FCodes: IDictionary<string, string>;
+    FCodeLifetimeSeconds: Integer;
+    FNextCodeSweep: Int64;
+    procedure SweepExpiredCodes(ANow: Int64);
     function ReadBody(const AContext: IHttpContext): string;
     function UrlDecode(const AValue: string): string;
     function UrlEncode(const AValue: string): string;
@@ -105,6 +108,10 @@ type
     ///   oversized query parameter does not drop an earlier valid state.
     /// </summary>
     procedure Map(const ABuilder: IApplicationBuilder);
+    /// <summary>Authorization codes issued and not exchanged yet.</summary>
+    function PendingCodeCount: Integer;
+    /// <summary>Seconds an authorization code stays valid. The default is 300.</summary>
+    property CodeLifetimeSeconds: Integer read FCodeLifetimeSeconds write FCodeLifetimeSeconds;
   end;
 
 implementation
@@ -122,7 +129,7 @@ uses
   Dext.Web.Results;
 
 const
-  CodeLifetimeSeconds = 300;
+  DefaultCodeLifetimeSeconds = 300;
 
 function Base64Url(const ABytes: TBytes): string;
 begin
@@ -186,6 +193,7 @@ begin
   FSecretKey := ASecretKey;
   FLock := TCriticalSection.Create;
   FCodes := TCollections.CreateDictionary<string, string>;
+  FCodeLifetimeSeconds := DefaultCodeLifetimeSeconds;
 end;
 
 destructor TIdentityOAuthServer.Destroy;
@@ -350,14 +358,47 @@ function TIdentityOAuthServer.IssueCode(const AClientId, ARedirect, AChallenge,
   AScope, ASubject, AAccess, ARefresh: string): string;
 var
   Payload: string;
+  IssuedAt: Int64;
 begin
   Result := RandomString(32);
+  IssuedAt := DateTimeToUnix(Now, False);
   Payload := AClientId + #1 + ARedirect + #1 + AChallenge + #1 + AScope + #1 +
-    ASubject + #1 + IntToStr(DateTimeToUnix(Now, False) + CodeLifetimeSeconds) + #1 +
+    ASubject + #1 + IntToStr(IssuedAt + FCodeLifetimeSeconds) + #1 +
     AAccess + #1 + ARefresh;
   TCriticalSection(FLock).Enter;
   try
+    SweepExpiredCodes(IssuedAt);
     FCodes.AddOrSetValue(Result, Payload);
+  finally
+    TCriticalSection(FLock).Leave;
+  end;
+end;
+
+procedure TIdentityOAuthServer.SweepExpiredCodes(ANow: Int64);
+var
+  Code: string;
+  Payload: string;
+  Parts: TArray<string>;
+begin
+  // At most one pass per code lifetime. The caller holds FLock.
+  if ANow < FNextCodeSweep then
+    Exit;
+  for Code in FCodes.Keys do
+  begin
+    if not FCodes.TryGetValue(Code, Payload) then
+      Continue;
+    Parts := Payload.Split([#1]);
+    if (Length(Parts) < 6) or (ANow > StrToInt64Def(Parts[5], 0)) then
+      FCodes.Remove(Code);
+  end;
+  FNextCodeSweep := ANow + FCodeLifetimeSeconds;
+end;
+
+function TIdentityOAuthServer.PendingCodeCount: Integer;
+begin
+  TCriticalSection(FLock).Enter;
+  try
+    Result := FCodes.Count;
   finally
     TCriticalSection(FLock).Leave;
   end;

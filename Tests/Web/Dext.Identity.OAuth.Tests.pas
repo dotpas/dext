@@ -84,6 +84,10 @@ type
     procedure Authorize_OversizedParamAfterState_StillShowsLogin;
     [Test]
     procedure Login_PostState6000_Returns400;
+    [Test]
+    procedure Codes_Expired_AreDiscarded;
+    [Test]
+    procedure Codes_StillValid_AreKept;
   end;
 
 implementation
@@ -1005,6 +1009,49 @@ begin
     Factory.Free;
     Idp.Free;
   end;
+end;
+
+function LoginsPending(ACodeLifetime, ALogins: Integer): Integer;
+var
+  Idp: TIdentityProvider;
+  Server: TIdentityOAuthServer;
+  Factory: TDextApplicationFactory<TObject>;
+  Client: IDextTestHttpClient;
+  I: Integer;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterUser('ada@example.com', 'password-1');
+  Idp.RegisterClient('web', RedirectUri);
+  Server := nil;
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.CodeLifetimeSeconds := ACodeLifetime;
+        Server.Map(App.Builder);
+      end);
+  try
+    Client := Factory.CreateClient;
+    for I := 1 to ALogins do
+      Should(Client.Post('/idp/login', LoginBody(RedirectUri)).StatusCode).Be(302);
+    Result := Server.PendingCodeCount;
+  finally
+    Client := nil;
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Codes_Expired_AreDiscarded;
+begin
+  // A negative lifetime issues codes that are already expired.
+  Should(LoginsPending(-1, 4)).Be(1);
+end;
+
+procedure TIdentityOAuthTests.Codes_StillValid_AreKept;
+begin
+  Should(LoginsPending(300, 4)).Be(4);
 end;
 
 end.
