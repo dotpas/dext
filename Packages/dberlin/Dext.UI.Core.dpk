@@ -1,4 +1,4 @@
-package Dext.UI.Core;
+﻿package Dext.UI.Core;
 
 {$R *.res}
 { S86: VCL renderer is part of this package; FMX/Skia use other packages later. }
