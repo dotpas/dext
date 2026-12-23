@@ -126,6 +126,8 @@
         <DCCReference Include="Dext.Web.S68.Tests.pas"/>
         <DCCReference Include="Dext.Web.NewFeatures.Tests.pas"/>
         <DCCReference Include="Dext.Web.MapPatch.Tests.pas"/>
+        <DCCReference Include="..\..\Sources\Server\Dext.Server.ResponseHeaders.pas"/>
+        <DCCReference Include="Dext.Server.ResponseHeaders.Tests.pas"/>
         <DCCReference Include="Dext.Web.MapControllersExplicit.Tests.pas"/>
         <BuildConfiguration Include="Release">
             <Key>Cfg_2</Key>

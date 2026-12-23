@@ -52,6 +52,8 @@ uses
   Dext.Web.S68.Tests in 'Dext.Web.S68.Tests.pas',
   Dext.Web.NewFeatures.Tests in 'Dext.Web.NewFeatures.Tests.pas',
   Dext.Web.MapPatch.Tests in 'Dext.Web.MapPatch.Tests.pas',
+  Dext.Server.ResponseHeaders in '..\..\Sources\Server\Dext.Server.ResponseHeaders.pas',
+  Dext.Server.ResponseHeaders.Tests in 'Dext.Server.ResponseHeaders.Tests.pas',
   Dext.Web.MapControllersExplicit.Tests in 'Dext.Web.MapControllersExplicit.Tests.pas';
 
 begin
@@ -98,6 +100,7 @@ begin
         TWebValidationTests,
         TS68FrameworkGapTests,
         TMapPatchTests,
+        TResponseHeaderBoundTests,
         TMapControllersExplicitTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,

@@ -93,6 +93,8 @@
         <DCCReference Include="inet.dcp"/>
         <DCCReference Include="..\..\Sources\Server\Dext.Server.Engine.Types.pas"/>
         <DCCReference Include="..\..\Sources\Server\Dext.Server.Engine.Interfaces.pas"/>
+        <DCCReference Include="..\..\Sources\Server\Dext.Server.ResponseHeaders.pas"/>
+        <DCCReference Include="..\..\Sources\Server\Dext.Server.TaskPool.pas"/>
         <DCCReference Include="..\..\Sources\Server\Dext.Server.HttpSys.Api.pas"/>
         <DCCReference Include="..\..\Sources\Server\Dext.Server.HttpSys.pas"/>
         <DCCReference Include="..\..\Sources\Server\Dext.Server.Iocp.HttpParser.pas"/>

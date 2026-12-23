@@ -43,6 +43,8 @@ uses
   Dext.Server.Engine.Interfaces,
   Dext.Server.Engine.Types,
   Dext.Server.Iocp.HttpParser,
+  Dext.Server.ResponseHeaders,
+  Dext.Server.TaskPool,
   Dext.Net.Security,
   Dext.Net.Security.OpenSSL,
   Dext.Web.ResponseWriter;
@@ -302,7 +304,7 @@ type
     FCompletionHead: Integer;
     FCompletionTail: Integer;
     FCompletionCount: Integer;
-    FTaskPool: TList;
+    FTaskPool: TDextTaskPool;
     FWorkerTotalQueueDelayTicks: Int64;
     FWorkerTotalHandlerTicks: Int64;
     FWorkerTotalReadParseTicks: Int64;
@@ -495,6 +497,11 @@ type
     cpuset: pcpu_set_t): Integer; cdecl;
 
 function sendfile(out_fd: Integer; in_fd: Integer; offset: PInt64; count: NativeUInt): NativeInt; cdecl; external libc name 'sendfile';
+function signal(sig: Integer; handler: Pointer): Pointer; cdecl; external libc name 'signal';
+
+const
+  SIGPIPE = 13;
+  SIG_IGN = Pointer(1);
 
 procedure CPU_ZERO(var cpuset: cpu_set_t); inline;
 begin
@@ -1331,29 +1338,24 @@ SendFileCheck:
 end;
 
 procedure TDextEpollResponse.SendHeaders;
-  procedure AppendStr(const AStr: string; var ABuffer: array of Byte;
-    var AOffset: Integer);
-  var
-    I, StrLen: Integer;
-  begin
-    StrLen := Length(AStr);
-    if StrLen = 0 then Exit;
-    for I := 1 to StrLen do
-    begin
-      ABuffer[AOffset] := Byte(AStr[I]);
-      Inc(AOffset);
-    end;
-  end;
 var
-  TempBuf: array[0..2047] of Byte;
+  TempBuf: TBytes;
   BufferOffset: Integer;
   Pair: TPair<string, string>;
   SegCount, TotalBytes, I: Integer;
+  Overflow: Boolean;
+
+  function Append(const AText: string): Boolean;
+  begin
+    Result := AppendResponseHeaderBytes(TempBuf, BufferOffset, AText);
+  end;
+
 begin
   if FContext.FGeneration <> FGeneration then Exit;
   if FHeadersSent then Exit;
 
   BufferOffset := 0;
+  SetLength(TempBuf, 256);
 
   if not FHeaders.ContainsKey('Content-Type') then
     FHeaders.Add('Content-Type', 'text/plain');
@@ -1380,33 +1382,61 @@ begin
       FHeaders.Add('Connection', 'close');
   end;
 
-  AppendStr('HTTP/1.1 ', TempBuf, BufferOffset);
-  AppendStr(IntToStr(FStatusCode), TempBuf, BufferOffset);
-  AppendStr(' ', TempBuf, BufferOffset);
-  AppendStr(FReason, TempBuf, BufferOffset);
-  AppendStr(#13#10, TempBuf, BufferOffset);
+  Overflow := not Append('HTTP/1.1 ');
+  if not Overflow then
+    Overflow := not Append(IntToStr(FStatusCode));
+  if not Overflow then
+    Overflow := not Append(' ');
+  if not Overflow then
+    Overflow := not Append(FReason);
+  if not Overflow then
+    Overflow := not Append(#13#10);
 
-  for Pair in FHeaders do
+  if not Overflow then
+    for Pair in FHeaders do
+    begin
+      if (not Append(Pair.Key)) or (not Append(': ')) or
+         (not Append(Pair.Value)) or (not Append(#13#10)) then
+      begin
+        Overflow := True;
+        Break;
+      end;
+    end;
+
+  if not Overflow then
+    for I := 0 to FCookies.Count - 1 do
+    begin
+      if (not Append('Set-Cookie: ')) or (not Append(FCookies[I])) or
+         (not Append(#13#10)) then
+      begin
+        Overflow := True;
+        Break;
+      end;
+    end;
+
+  if (not Overflow) and (not Append(#13#10)) then
+    Overflow := True;
+
+  if Overflow then
   begin
-    AppendStr(Pair.Key, TempBuf, BufferOffset);
-    AppendStr(': ', TempBuf, BufferOffset);
-    AppendStr(Pair.Value, TempBuf, BufferOffset);
-    AppendStr(#13#10, TempBuf, BufferOffset);
+    FStatusCode := 500;
+    FReason := 'Internal Server Error';
+    FHeaders.Clear;
+    FCookies.Clear;
+    FResponseWriter.Reset;
+    FContext.FKeepAlive := False;
+    BufferOffset := 0;
+    SetLength(TempBuf, 256);
+    Append('HTTP/1.1 500 Internal Server Error'#13#10);
+    Append('Content-Type: text/plain'#13#10);
+    Append('Content-Length: 31'#13#10);
+    Append('Connection: close'#13#10#13#10);
+    Append('Response headers are too large.');
   end;
 
-  for var Cookie in FCookies do
-  begin
-    AppendStr('Set-Cookie: ', TempBuf, BufferOffset);
-    AppendStr(Cookie, TempBuf, BufferOffset);
-    AppendStr(#13#10, TempBuf, BufferOffset);
-  end;
-
-  AppendStr(#13#10, TempBuf, BufferOffset);
-
-  // Store headers in a dedicated buffer — NOT in FResponseWriter —
-  // so the Flush() writev places headers strictly before body segments.
   SetLength(FHeaderBuf, BufferOffset);
-  Move(TempBuf[0], FHeaderBuf[0], BufferOffset);
+  if BufferOffset > 0 then
+    Move(TempBuf[0], FHeaderBuf[0], BufferOffset);
   FHeaderLen := BufferOffset;
   FHeadersSent := True;
 end;
@@ -1491,6 +1521,11 @@ end;
 
 { TDextEpollWorker }
 
+function CreateEpollTask: TObject;
+begin
+  Result := TDextEpollTask.Create;
+end;
+
 constructor TDextEpollWorker.Create(AEngine: TDextEpollEngine; ACoreId: Integer);
 begin
   inherited Create(True);
@@ -1504,7 +1539,7 @@ begin
   SetLength(FReadBuffer, 8192);
   FContextPool := TList.Create;
   FActiveContexts := TList.Create;
-  FTaskPool := TList.Create;
+  FTaskPool := TDextTaskPool.Create(CreateEpollTask, 256);
   FCompletionLock := TObject.Create;
   SetLength(FCompletions, AEngine.FOptions.MaxQueueCapacity +
     AEngine.FOptions.MaxExecutorThreads + 16);
@@ -1547,8 +1582,6 @@ begin
   FContextPool.Free;
   FActiveContexts.Free;
 
-  for I := 0 to FTaskPool.Count - 1 do
-    TDextEpollTask(FTaskPool[I]).Free;
   FTaskPool.Free;
 
   FCompletions := nil;
@@ -1566,22 +1599,13 @@ begin
     ATask.Response := nil;
     ATask.OnRequest := nil;
     ATask.Worker := nil;
-    if FTaskPool.Count < 256 then
-      FTaskPool.Add(ATask)
-    else
-      ATask.Free;
+    FTaskPool.Recycle(ATask);
   end;
 end;
 
 function TDextEpollWorker.AcquireTask: TDextEpollTask;
 begin
-  if FTaskPool.Count > 0 then
-  begin
-    Result := TDextEpollTask(FTaskPool.Last);
-    FTaskPool.Delete(FTaskPool.Count - 1);
-  end
-  else
-    Result := TDextEpollTask.Create;
+  Result := TDextEpollTask(FTaskPool.Acquire);
 end;
 
 procedure TDextEpollWorker.EnqueueCompletion(AContext: TDextEpollContext;
@@ -2640,6 +2664,8 @@ var
 begin
   if FRunning then Exit;
 
+  // A client that resets during send must not stop the process.
+  signal(SIGPIPE, SIG_IGN);
   FRunning := True;
 
   ThreadCount := FOptions.IoThreadCount;
