@@ -82,6 +82,8 @@ type
     procedure Refresh_AbandonedWait_DoesNotConsume;
     [Test]
     procedure Refresh_ConcurrentDifferentUsers_AllSucceed;
+    [Test]
+    procedure Login_ParkScope_RaisesInsteadOfStoreDeferred;
   end;
 
 implementation
@@ -814,6 +816,61 @@ begin
   finally
     for i := 0 to 7 do
       Providers[i].Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.Login_ParkScope_RaisesInsteadOfStoreDeferred;
+var
+  Dir: string;
+  Idp: TIdentityProvider;
+  Holder: TFileStream;
+  LockPath: string;
+  Deadline: UInt64;
+  Raised: Boolean;
+  WroteDeferred: Boolean;
+  Login: TIdentityLoginResult;
+  Watch: TStopwatch;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-park-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  Holder := nil;
+  Raised := False;
+  WroteDeferred := False;
+  Deadline := 0;
+  try
+    Idp.RegisterUser('park@example.com', 'password-1');
+    LockPath := TPath.Combine(Dir, 'idp.lock');
+    if not TFile.Exists(LockPath) then
+      TFile.WriteAllText(LockPath, 'lock');
+    Holder := TFileStream.Create(LockPath, fmOpenReadWrite or fmShareExclusive);
+{$IFDEF POSIX}
+    if posix_flock(Integer(Holder.Handle), LockExclusive) <> 0 then
+      raise Exception.Create('Cannot take the identity store lock');
+{$ENDIF}
+    BeginIdentityStoreWait(Deadline);
+    Watch := TStopwatch.StartNew;
+    try
+      try
+        Login := Idp.Login('park@example.com', 'password-1');
+        if Login.ErrorCode = 'store_deferred' then
+          WroteDeferred := True;
+      except
+        on E: EIdentityStoreParked do
+          Raised := True;
+      end;
+    finally
+      EndIdentityStoreWait;
+    end;
+    Should(Raised).BeTrue;
+    Should(WroteDeferred).BeFalse;
+    Should(Watch.ElapsedMilliseconds < 1000).BeTrue;
+    Should(Deadline <> 0).BeTrue;
+  finally
+    Holder.Free;
+    Idp.Free;
     if TDirectory.Exists(Dir) then
       TDirectory.Delete(Dir, True);
   end;

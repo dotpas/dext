@@ -74,6 +74,10 @@ type
     procedure Introspect_Refresh_HidesOtherClient;
     [Test]
     procedure Login_BusyLock_Returns503;
+    [Test]
+    procedure Authorize_1900CharState_Redirects;
+    [Test]
+    procedure Authorize_OversizedState_Returns400;
   end;
 
 implementation
@@ -793,6 +797,70 @@ begin
     Idp.Free;
     if TDirectory.Exists(Dir) then
       TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityOAuthTests.Authorize_1900CharState_Redirects;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Resp: IDextTestHttpResponse;
+  State: string;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterClient('web', RedirectUri);
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    State := StringOfChar('s', 1900);
+    Resp := Factory.CreateClient.Get(
+      '/authorize?response_type=token&client_id=web&redirect_uri=' + RedirectUri +
+      '&state=' + State);
+    Should(Resp.StatusCode).Be(302);
+    Should(Resp.GetHeader('Location')).Contain('state=' + State);
+    Should(Resp.GetHeader('Location')).Contain('unsupported_response_type');
+  finally
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Authorize_OversizedState_Returns400;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Resp: IDextTestHttpResponse;
+  State: string;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterClient('web', RedirectUri);
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    State := StringOfChar('s', 2049);
+    Resp := Factory.CreateClient.Get(
+      '/authorize?response_type=token&client_id=web&redirect_uri=' + RedirectUri +
+      '&state=' + State);
+    Should(Resp.StatusCode).Be(400);
+    Should(Resp.GetHeader('Location')).Be('');
+    Should(Resp.Body).Contain('invalid_request');
+  finally
+    Factory.Free;
+    Idp.Free;
   end;
 end;
 

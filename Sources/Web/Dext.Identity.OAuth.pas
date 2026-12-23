@@ -99,7 +99,8 @@ type
     ///   request first finds the lock busy, so queued logins do not wait
     ///   behind each other for another full bound. Concurrent refreshes wait
     ///   their turn and succeed when the lock is free. A wrong TOTP code stays
-    ///   on the code form with the same pending ticket.
+    ///   on the code form with the same pending ticket. A state longer than
+    ///   2048 characters returns 400 and is not copied into Location.
     /// </summary>
     procedure Map(const ABuilder: IApplicationBuilder);
   end;
@@ -322,6 +323,11 @@ begin
     AError := 'invalid_request';
     Exit(True);
   end;
+  if Length(Param(AContext, 'state')) > 2048 then
+  begin
+    AError := 'invalid_request';
+    Exit(True);
+  end;
   ResponseType := Param(AContext, 'response_type');
   if ResponseType <> 'code' then
   begin
@@ -500,6 +506,11 @@ begin
     Exit;
   end;
   State := Param(AContext, 'state');
+  if Length(State) > 2048 then
+  begin
+    Results.Text('invalid_request', 400).Execute(AContext);
+    Exit;
+  end;
   Query := 'error=' + UrlEncode(Problem);
   if State <> '' then
     Query := Query + '&state=' + UrlEncode(State);
@@ -518,8 +529,6 @@ begin
     Login := FProvider.Login(Param(AContext, 'email'), Param(AContext, 'password'),
       Param(AContext, 'client_id'));
 
-  if Login.ErrorCode = 'store_deferred' then
-    Exit;
   if Login.NeedsTwoFactor then
   begin
     Results.Html(LoginHtml(AContext, '', Login.PendingTicket, True)).Execute(AContext);
@@ -557,6 +566,11 @@ begin
       Exit;
     end;
     State := Param(AContext, 'state');
+    if Length(State) > 2048 then
+    begin
+      Results.Text('invalid_request', 400).Execute(AContext);
+      Exit;
+    end;
     Query := 'error=' + UrlEncode(Problem);
     if State <> '' then
       Query := Query + '&state=' + UrlEncode(State);
@@ -567,6 +581,11 @@ begin
   Subject := SubjectFromAccessToken(Login.AccessToken);
   Scope := Param(AContext, 'scope');
   State := Param(AContext, 'state');
+  if Length(State) > 2048 then
+  begin
+    Results.Text('invalid_request', 400).Execute(AContext);
+    Exit;
+  end;
   Code := IssueCode(Param(AContext, 'client_id'), Redirect,
     Param(AContext, 'code_challenge'), Scope, Subject, Login.AccessToken, Login.RefreshToken);
   Query := 'code=' + UrlEncode(Code);
@@ -697,8 +716,6 @@ begin
       begin
         Result := (AContext.Connection = nil) or AContext.Connection.IsConnected;
       end);
-    if Login.ErrorCode = 'store_deferred' then
-      Exit;
     if Login.ErrorCode = 'store_busy' then
     begin
       Results.Json(TokenError('temporarily_unavailable', 'Identity store is busy'), 503)

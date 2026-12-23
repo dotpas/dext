@@ -67,7 +67,9 @@ uses
   Dext.Net.Security.OpenSSL in '..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas',
   Dext.Net.Security.TestCerts in '..\Net\Dext.Net.Security.TestCerts.pas',
   Dext.Identity.TlsClose.Tests in 'Dext.Identity.TlsClose.Tests.pas',
-  Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas';
+  Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas',
+  Dext.Server.ResponseHeaders in '..\..\Sources\Server\Dext.Server.ResponseHeaders.pas',
+  Dext.Server.ResponseHeaders.Tests in 'Dext.Server.ResponseHeaders.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -121,6 +123,7 @@ begin
         TIdentityOAuthTests,
         TIdentityTlsCloseTests,
         TDotNetGapTests,
+        TResponseHeaderBoundTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,

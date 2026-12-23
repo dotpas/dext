@@ -121,7 +121,9 @@ type
     ///   access token as client_id.
     ///   A busy store lock is waited on for up to 12 seconds. If it stays held,
     ///   ErrorCode is store_busy. On the Epoll server that wait does not keep
-    ///   an executor thread, so discovery still answers.
+    ///   an executor thread, so discovery still answers. While that wait is
+    ///   parked, Login raises EIdentityStoreParked and does not return
+    ///   store_deferred.
     /// </summary>
     function Login(const AEmail, APassword: string; const AClientId: string = ''): TIdentityLoginResult;
     /// <summary>
@@ -130,7 +132,8 @@ type
     ///   that share StoreDirectory. A busy store lock is waited on for up to
     ///   12 seconds. If it stays held, ErrorCode is store_busy and the ticket
     ///   stays unused. The 12 second bound starts when the request first
-    ///   finds the lock busy.
+    ///   finds the lock busy. While an Epoll wait is parked, this raises
+    ///   EIdentityStoreParked and does not return store_deferred.
     /// </summary>
     function CompleteTwoFactor(const APendingTicket, ACode: string): TIdentityLoginResult;
 
@@ -175,6 +178,8 @@ type
     ///   executor, and the 12 second bound is not queued behind other waiters.
     ///   AStillWanted, when assigned, is checked while waiting and again
     ///   before the token is consumed. A False result leaves the token unused.
+    ///   While an Epoll wait is parked, this raises EIdentityStoreParked and
+    ///   does not return store_deferred.
     /// </summary>
     function RotateRefresh(const ARefreshToken: string; const AClientId: string = '';
       const AStillWanted: TFunc<Boolean> = nil): TIdentityLoginResult;
@@ -196,6 +201,13 @@ procedure EndIdentityStoreWait;
 ///   The handler must return without writing a response.
 /// </summary>
 function IdentityStoreWaitParked: Boolean;
+
+type
+  /// <summary>
+  ///   Raised when an Epoll request parks a busy store lock. Public Login,
+  ///   CompleteTwoFactor, and RotateRefresh do not return store_deferred.
+  /// </summary>
+  EIdentityStoreParked = class(Exception);
 
 implementation
 
@@ -250,6 +262,12 @@ end;
 function IdentityStoreWaitParked: Boolean;
 begin
   Result := StoreWaitParked;
+end;
+
+procedure RaiseIfStoreParked;
+begin
+  if StoreWaitParked then
+    raise EIdentityStoreParked.Create('Identity store wait parked');
 end;
 
 function NormalizeStoreDirectory(const ADirectory: string): string;
@@ -967,12 +985,7 @@ begin
   StoreLock := AcquireStoreLock;
   if StoreLock = nil then
   begin
-    if IdentityStoreWaitParked then
-    begin
-      Result.ErrorCode := 'store_deferred';
-      Result.ErrorMessage := 'Identity store is busy';
-      Exit;
-    end;
+    RaiseIfStoreParked;
     Result.ErrorCode := 'store_busy';
     Result.ErrorMessage := 'Identity store is busy';
     Exit;
@@ -1044,12 +1057,7 @@ begin
   StoreLock := AcquireStoreLock;
   if StoreLock = nil then
   begin
-    if IdentityStoreWaitParked then
-    begin
-      Result.ErrorCode := 'store_deferred';
-      Result.ErrorMessage := 'Identity store is busy';
-      Exit;
-    end;
+    RaiseIfStoreParked;
     Result.ErrorCode := 'store_busy';
     Result.ErrorMessage := 'Identity store is busy';
     Exit;
@@ -1309,12 +1317,7 @@ begin
     StoreLock := AcquireStoreLock(AStillWanted);
     if StoreLock = nil then
     begin
-      if IdentityStoreWaitParked then
-      begin
-        Result.ErrorCode := 'store_deferred';
-        Result.ErrorMessage := 'Identity store is busy';
-        Exit;
-      end;
+      RaiseIfStoreParked;
       Result.ErrorCode := 'store_busy';
       Result.ErrorMessage := 'Identity store is busy';
       Exit;

@@ -48,6 +48,7 @@ uses
   Dext.Net.Security,
   Dext.Net.Security.OpenSSL,
   Dext.Identity.Provider,
+  Dext.Server.ResponseHeaders,
   Dext.Web.ResponseWriter;
 
 type
@@ -117,6 +118,7 @@ type
     FTLSHandshakeComplete: Boolean;
     FPeerClosed: Integer;
     FHandlerActive: Integer;
+    FClosedDuringHandler: Integer;
     procedure InitializeTLS(const AProvider: IDextTLSContextProvider);
     /// <summary>Records that the peer closed the TCP or TLS session.</summary>
     procedure MarkPeerClosed;
@@ -137,6 +139,7 @@ type
     OnRequest: TRequestEventHandler;
     Worker: TObject; // Ref to TDextEpollWorker
     LockWaitDeadline: UInt64;
+    NextRetryTick: UInt64;
   end;
 
   /// <summary>
@@ -175,8 +178,9 @@ type
     /// <summary>
     ///   True while the client socket is still open. This check does not read
     ///   the socket, so a later request that arrived during a handler stays
-    ///   buffered for the next parse. A TLS close_notify counts as closed
-    ///   after the I/O thread has fed it.
+    ///   buffered for the next parse. A TLS close_notify that arrives with a
+    ///   complete request still leaves the connection open long enough to
+    ///   answer. A close during the handler counts as disconnected.
     /// </summary>
     function IsConnected: Boolean;
     /// <summary>Negotiated TLS version, or empty when the socket is plain.</summary>
@@ -284,8 +288,13 @@ type
     /// <param name="AName">The name of the header.</param>
     /// <param name="AValue">The value of the header.</param>
     procedure SetHeader(const AName, AValue: string);
-    /// <summary>Forces sending of response headers to the client.</summary>
+    /// <summary>
+    ///   Forces sending of response headers to the client. The header block
+    ///   grows as needed and is rejected when it would pass 64 KiB.
+    /// </summary>
     procedure SendHeaders;
+    /// <summary>Clears status, headers, cookies, and body before a parked retry.</summary>
+    procedure ResetForRetry;
     /// <summary>Writes raw bytes into the response body stream.</summary>
     /// <param name="ABuffer">The byte array buffer containing data to write.</param>
     /// <param name="AOffset">The zero-based byte offset in ABuffer from which to begin writing.</param>
@@ -426,7 +435,10 @@ type
     /// <param name="AAddress">IP address to bind to.</param>
     /// <param name="APort">Port to listen on.</param>
     procedure Bind(const AAddress: string; APort: Word);
-    /// <summary>Starts the epoll socket listener and worker threads.</summary>
+    /// <summary>
+    ///   Starts the epoll socket listener and worker threads. Ignores SIGPIPE
+    ///   so a client reset during send does not stop the process.
+    /// </summary>
     procedure Start;
     /// <summary>Stops the engine and socket listener.</summary>
     /// <param name="AGracefulTimeoutMs">Timeout in milliseconds for graceful shutdown.</param>
@@ -576,6 +588,12 @@ function epoll_create1(flags: Integer): Integer; cdecl; external libc name 'epol
 function epoll_ctl(epfd: Integer; op: Integer; fd: Integer; event: pepoll_event): Integer; cdecl; external libc name 'epoll_ctl';
 function epoll_wait(epfd: Integer; events: pepoll_event; maxevents: Integer; timeout: Integer): Integer; cdecl; external libc name 'epoll_wait';
 function writev(fd: Integer; iov: piovec; iovcnt: Integer): Integer; cdecl; external libc name 'writev';
+function signal(sig: Integer; handler: Pointer): Pointer; cdecl; external libc name 'signal';
+
+const
+  SIGPIPE = 13;
+  SIG_IGN = Pointer(1);
+  MSG_NOSIGNAL = $4000;
 
 { TDextEpollContext }
  
@@ -599,6 +617,7 @@ begin
   FTLSHandshakeComplete := False;
   FPeerClosed := 0;
   FHandlerActive := 0;
+  FClosedDuringHandler := 0;
   FSendFileFd := -1;
   FSendFileOffset := 0;
   FSendFileLen := 0;
@@ -646,7 +665,7 @@ begin
   while (FTLSOutputEnd > FTLSOutputStart) and (FFd >= 0) do
   begin
     SentBytes := Posix.SysSocket.send(FFd, FTLSOutputBuffer[FTLSOutputStart],
-      FTLSOutputEnd - FTLSOutputStart, 0);
+      FTLSOutputEnd - FTLSOutputStart, MSG_NOSIGNAL);
     if SentBytes > 0 then
       Inc(FTLSOutputStart, SentBytes)
     else
@@ -701,6 +720,8 @@ end;
 procedure TDextEpollContext.MarkPeerClosed;
 begin
   TInterlocked.Exchange(FPeerClosed, 1);
+  if FHandlerActive <> 0 then
+    TInterlocked.Exchange(FClosedDuringHandler, 1);
 end;
  
 { TDextEpollHttpParser }
@@ -930,13 +951,13 @@ end;
 procedure TDextEpollConnection.Send(const ABuffer: TBytes);
 begin
   if Length(ABuffer) > 0 then
-    Posix.SysSocket.send(FSocket, ABuffer[0], Length(ABuffer), 0);
+    Posix.SysSocket.send(FSocket, ABuffer[0], Length(ABuffer), MSG_NOSIGNAL);
 end;
 
 procedure TDextEpollConnection.Send(const ASpan: TByteSpan);
 begin
   if ASpan.Length > 0 then
-    Posix.SysSocket.send(FSocket, ASpan.Data^, ASpan.Length, 0);
+    Posix.SysSocket.send(FSocket, ASpan.Data^, ASpan.Length, MSG_NOSIGNAL);
 end;
 
 function TDextEpollConnection.GetConnectionId: UInt64;
@@ -986,17 +1007,27 @@ begin
 end;
 
 function TDextEpollConnection.IsConnected: Boolean;
+var
+  Closed: Boolean;
 begin
   Result := False;
-  if (FPeerClosed <> 0) or ((FContext <> nil) and (FContext.FPeerClosed <> 0)) then
-    Exit;
   if FSocket < 0 then
     Exit;
   if (FContext <> nil) and (FContext.FFd < 0) then
     Exit;
-  if (FTLS <> nil) and (FTLS.GetLastIOStatus = tlsIOClosed) then
+  Closed := (FPeerClosed <> 0) or ((FContext <> nil) and (FContext.FPeerClosed <> 0));
+  if (not Closed) and (FTLS <> nil) and (FTLS.GetLastIOStatus = tlsIOClosed) then
   begin
     MarkPeerClosed;
+    Closed := True;
+  end;
+  if Closed then
+  begin
+    // close_notify that arrived with a complete request must not turn the
+    // refresh into a false store_busy. A close during the handler is a give-up.
+    if (FContext <> nil) and (FContext.FHandlerActive <> 0) and
+       (FContext.FClosedDuringHandler = 0) then
+      Result := True;
     Exit;
   end;
   Result := True;
@@ -1462,29 +1493,24 @@ SendFileCheck:
 end;
 
 procedure TDextEpollResponse.SendHeaders;
-  procedure AppendStr(const AStr: string; var ABuffer: array of Byte;
-    var AOffset: Integer);
-  var
-    I, StrLen: Integer;
-  begin
-    StrLen := Length(AStr);
-    if StrLen = 0 then Exit;
-    for I := 1 to StrLen do
-    begin
-      ABuffer[AOffset] := Byte(AStr[I]);
-      Inc(AOffset);
-    end;
-  end;
 var
-  TempBuf: array[0..2047] of Byte;
+  TempBuf: TBytes;
   BufferOffset: Integer;
   Pair: TPair<string, string>;
   SegCount, TotalBytes, I: Integer;
+  Overflow: Boolean;
+
+  function Append(const AText: string): Boolean;
+  begin
+    Result := AppendResponseHeaderBytes(TempBuf, BufferOffset, AText);
+  end;
+
 begin
   if FContext.FGeneration <> FGeneration then Exit;
   if FHeadersSent then Exit;
 
   BufferOffset := 0;
+  SetLength(TempBuf, 256);
 
   if not FHeaders.ContainsKey('Content-Type') then
     FHeaders.Add('Content-Type', 'text/plain');
@@ -1511,35 +1537,76 @@ begin
       FHeaders.Add('Connection', 'close');
   end;
 
-  AppendStr('HTTP/1.1 ', TempBuf, BufferOffset);
-  AppendStr(IntToStr(FStatusCode), TempBuf, BufferOffset);
-  AppendStr(' ', TempBuf, BufferOffset);
-  AppendStr(FReason, TempBuf, BufferOffset);
-  AppendStr(#13#10, TempBuf, BufferOffset);
+  Overflow := not Append('HTTP/1.1 ');
+  if not Overflow then
+    Overflow := not Append(IntToStr(FStatusCode));
+  if not Overflow then
+    Overflow := not Append(' ');
+  if not Overflow then
+    Overflow := not Append(FReason);
+  if not Overflow then
+    Overflow := not Append(#13#10);
 
-  for Pair in FHeaders do
+  if not Overflow then
+    for Pair in FHeaders do
+    begin
+      if (not Append(Pair.Key)) or (not Append(': ')) or
+         (not Append(Pair.Value)) or (not Append(#13#10)) then
+      begin
+        Overflow := True;
+        Break;
+      end;
+    end;
+
+  if not Overflow then
+    for var Cookie in FCookies do
+    begin
+      if (not Append('Set-Cookie: ')) or (not Append(Cookie)) or
+         (not Append(#13#10)) then
+      begin
+        Overflow := True;
+        Break;
+      end;
+    end;
+
+  if (not Overflow) and (not Append(#13#10)) then
+    Overflow := True;
+
+  if Overflow then
   begin
-    AppendStr(Pair.Key, TempBuf, BufferOffset);
-    AppendStr(': ', TempBuf, BufferOffset);
-    AppendStr(Pair.Value, TempBuf, BufferOffset);
-    AppendStr(#13#10, TempBuf, BufferOffset);
+    FStatusCode := 500;
+    FReason := 'Internal Server Error';
+    FHeaders.Clear;
+    FCookies.Clear;
+    FResponseWriter.Reset;
+    FContext.FKeepAlive := False;
+    BufferOffset := 0;
+    SetLength(TempBuf, 256);
+    Append('HTTP/1.1 500 Internal Server Error'#13#10);
+    Append('Content-Type: text/plain'#13#10);
+    Append('Content-Length: 31'#13#10);
+    Append('Connection: close'#13#10#13#10);
+    Append('Response headers are too large.');
   end;
 
-  for var Cookie in FCookies do
-  begin
-    AppendStr('Set-Cookie: ', TempBuf, BufferOffset);
-    AppendStr(Cookie, TempBuf, BufferOffset);
-    AppendStr(#13#10, TempBuf, BufferOffset);
-  end;
-
-  AppendStr(#13#10, TempBuf, BufferOffset);
-
-  // Store headers in a dedicated buffer — NOT in FResponseWriter —
-  // so the Flush() writev places headers strictly before body segments.
   SetLength(FHeaderBuf, BufferOffset);
-  Move(TempBuf[0], FHeaderBuf[0], BufferOffset);
+  if BufferOffset > 0 then
+    Move(TempBuf[0], FHeaderBuf[0], BufferOffset);
   FHeaderLen := BufferOffset;
   FHeadersSent := True;
+end;
+
+procedure TDextEpollResponse.ResetForRetry;
+begin
+  if FHeadersSent then
+    Exit;
+  FStatusCode := 200;
+  FReason := 'OK';
+  FHeaders.Clear;
+  FCookies.Clear;
+  FResponseWriter.Reset;
+  FHeaderBuf := nil;
+  FHeaderLen := 0;
 end;
 
 procedure TDextEpollResponse.SetHeader(const AName, AValue: string);
@@ -1704,6 +1771,7 @@ begin
     ATask.OnRequest := nil;
     ATask.Worker := nil;
     ATask.LockWaitDeadline := 0;
+    ATask.NextRetryTick := 0;
     if FTaskPool.Count < 256 then
       FTaskPool.Add(ATask)
     else
@@ -1858,6 +1926,7 @@ begin
   AContext.FTLSOutputEnd := 0;
   AContext.FTLSHandshakeComplete := False;
   AContext.FHandlerActive := 0;
+  AContext.FClosedDuringHandler := 0;
 
   if FContextPool.Count < 1024 then
     FContextPool.Add(AContext)
@@ -1975,20 +2044,33 @@ begin
   LTask := TDextEpollTask(Data);
   Parked := False;
   try
+    if (LTask.LockWaitDeadline <> 0) and (LTask.Response <> nil) and
+       ((LTask.Response as TObject) is TDextEpollResponse) then
+      TDextEpollResponse(LTask.Response as TObject).ResetForRetry;
     BeginIdentityStoreWait(LTask.LockWaitDeadline);
     try
-      if (LTask.Context.FGeneration = LTask.Generation) and
-         Assigned(LTask.OnRequest) then
-        LTask.OnRequest(LTask.Connection, LTask.Request, LTask.Response);
+      try
+        if (LTask.Context.FGeneration = LTask.Generation) and
+           Assigned(LTask.OnRequest) then
+          LTask.OnRequest(LTask.Connection, LTask.Request, LTask.Response);
+      except
+        on E: EIdentityStoreParked do
+          Parked := True;
+      end;
+      if IdentityStoreWaitParked then
+        Parked := True;
     finally
-      Parked := IdentityStoreWaitParked and
-        (LTask.Context <> nil) and
-        (LTask.Context.FGeneration = LTask.Generation);
       EndIdentityStoreWait;
     end;
+    if Parked and ((LTask.Context = nil) or
+       (LTask.Context.FGeneration <> LTask.Generation)) then
+      Parked := False;
   finally
     if Parked then
-      TDextEpollWorker(LTask.Worker).ParkIdentityTask(LTask)
+    begin
+      LTask.NextRetryTick := TThread.GetTickCount64 + 10;
+      TDextEpollWorker(LTask.Worker).ParkIdentityTask(LTask);
+    end
     else
     begin
       TDextEpollWorker(LTask.Worker).EnqueueCompletion(LTask.Context, LTask.Generation, LTask.Response);
@@ -2043,6 +2125,7 @@ begin
     LTask.OnRequest := LOnRequest;
     LTask.Worker := Self;
     LTask.LockWaitDeadline := 0;
+    LTask.NextRetryTick := 0;
     if AContext <> nil then
     begin
       TInterlocked.Exchange(AContext.FHandlerActive, 1);
@@ -2158,14 +2241,32 @@ procedure TDextEpollWorker.ServiceInUseRead(AContext: TDextEpollContext);
 var
   RawRecvRet: Integer;
   RecvRet: Integer;
+  Limit: Integer;
+  Room: Integer;
 begin
   if (AContext = nil) or (AContext.FFd < 0) then
     Exit;
+  if AContext.FPeerClosed <> 0 then
+    Exit;
+  Limit := 16 * 1024 * 1024;
+  if (AContext.FEngine <> nil) and
+     (TDextEpollEngine(AContext.FEngine).FOptions.MaxRequestBodySize > 0) then
+    Limit := Integer(TDextEpollEngine(AContext.FEngine).FOptions.MaxRequestBodySize);
+  if AContext.FReadLen >= Limit then
+  begin
+    AContext.FKeepAlive := False;
+    Exit;
+  end;
   while True do
   begin
     RawRecvRet := 0;
-    if AContext.FReadLen + 4096 > Length(AContext.FReadBuffer) then
-      SetLength(AContext.FReadBuffer, Length(AContext.FReadBuffer) + 4096);
+    if AContext.FReadLen >= Limit then
+      Break;
+    Room := Limit - AContext.FReadLen;
+    if Room > 4096 then
+      Room := 4096;
+    if AContext.FReadLen + Room > Length(AContext.FReadBuffer) then
+      SetLength(AContext.FReadBuffer, AContext.FReadLen + Room);
     if AContext.FTLS <> nil then
     begin
       RawRecvRet := recv(AContext.FFd, AContext.FTLSNetworkBuffer[0],
@@ -2184,11 +2285,13 @@ begin
     end
     else
       RecvRet := recv(AContext.FFd,
-        AContext.FReadBuffer[AContext.FReadLen], 4096, 0);
+        AContext.FReadBuffer[AContext.FReadLen], Room, 0);
     if RecvRet > 0 then
     begin
       if AContext.FTLS = nil then
         AContext.FReadLen := AContext.FReadLen + RecvRet;
+      if AContext.FReadLen >= Limit then
+        Break;
     end
     else if RecvRet = 0 then
     begin
@@ -2205,7 +2308,10 @@ begin
       Break;
     end;
   end;
-  if AContext.FFd >= 0 then
+  if AContext.FReadLen >= Limit then
+    AContext.FKeepAlive := False;
+  if (AContext.FFd >= 0) and (AContext.FPeerClosed = 0) and
+     (AContext.FReadLen < Limit) then
     RearmRead(AContext);
 end;
 
@@ -2614,6 +2720,7 @@ begin
               Context.FTLSHandshakeComplete := False;
               Context.FPeerClosed := 0;
               Context.FHandlerActive := 0;
+              Context.FClosedDuringHandler := 0;
             end
             else
             begin
@@ -3103,7 +3210,10 @@ begin
       for I := 0 to Due.Count - 1 do
       begin
         Task := TDextEpollTask(Due[I]);
-        if (Engine.FExecutor = nil) or
+        if (Task.NextRetryTick <> 0) and
+           (TThread.GetTickCount64 < Task.NextRetryTick) then
+          Engine.ParkIdentityTask(Task)
+        else if (Engine.FExecutor = nil) or
            (not Engine.FExecutor.TryEnqueue(ExecuteTask, Task)) then
           Engine.ParkIdentityTask(Task);
       end;
@@ -3123,8 +3233,6 @@ begin
   finally
     FParkLock.Leave;
   end;
-  if FParkEvent <> nil then
-    FParkEvent.SetEvent;
 end;
 
 procedure TDextEpollEngine.StartParkWaiter;
@@ -3231,6 +3339,7 @@ begin
   if FRunning then Exit;
 
   FRunning := True;
+  signal(SIGPIPE, SIG_IGN);
   StartParkWaiter;
 
   ThreadCount := FOptions.IoThreadCount;
