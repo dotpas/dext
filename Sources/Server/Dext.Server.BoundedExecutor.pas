@@ -56,7 +56,8 @@ type
   private
     FThreads: TArray<TThread>;
     FSpareThreads: TList;
-    FRetiredThreads: TList;
+    FRetiringCount: Integer;
+    FRetireDone: TEvent;
     FBlockedWorkers: Integer;
     FQueue: TDextTaskQueue;
     FLock: TCriticalSection;
@@ -69,16 +70,20 @@ type
     FOnDiscard: TDextTaskDiscard;
     FFailureCount: Integer;
     FLastFailure: string;
-    procedure WorkerExecute(AThread: TThread);
+    function WorkerExecute(AThread: TThread): Boolean;
+    procedure FinishRetire;
+    procedure WaitForRetiring;
     procedure DiscardItem(const ATask: TDextTaskItem);
     procedure DiscardPending;
     procedure RecordFailure(E: Exception);
     function GetLastFailure: string;
     function GetRunning: Boolean;
     function IsSpareThread(AThread: TThread): Boolean;
+    function IsSpareThreadLocked(AThread: TThread): Boolean;
     function TryRetireSpare(AThread: TThread): Boolean;
     function GetThreadCount: Integer;
     function GetSpareThreadCount: Integer;
+    function GetRetiringThreadCount: Integer;
   public
     constructor Create(AMaxThreads, AMaxQueueCapacity: Integer);
     destructor Destroy; override;
@@ -88,7 +93,8 @@ type
     ///   Marks the calling worker as blocked and starts a spare worker so
     ///   other tasks still run. Pair with EndBlockingWait. Spare workers stop
     ///   after the waits end, and the executor returns to its original thread
-    ///   count.
+    ///   count. A stopped spare releases its stack and thread object while
+    ///   the executor is still running.
     /// </summary>
     procedure BeginBlockingWait;
     /// <summary>Ends a blocking wait started by BeginBlockingWait.</summary>
@@ -115,6 +121,11 @@ type
     property ThreadCount: Integer read GetThreadCount;
     /// <summary>Spare workers started for blocking waits and not yet stopped.</summary>
     property SpareThreadCount: Integer read GetSpareThreadCount;
+    /// <summary>
+    ///   Spare workers that have stopped and whose thread object is not yet
+    ///   released. This returns to zero while the executor is still running.
+    /// </summary>
+    property RetiringThreadCount: Integer read GetRetiringThreadCount;
   end;
 
 type
@@ -184,7 +195,8 @@ begin
   FQueue.Initialize(FMaxQueueCapacity);
   FLock := TCriticalSection.Create;
   FSpareThreads := TList.Create;
-  FRetiredThreads := TList.Create;
+  FRetiringCount := 0;
+  FRetireDone := TEvent.Create(nil, True, True, '');
   FBlockedWorkers := 0;
   FSemaphore := TSemaphore.Create(nil, 0,
     FMaxQueueCapacity + FMaxThreads + FMaxQueueCapacity + 8, '');
@@ -196,8 +208,12 @@ begin
   begin
     FThreads[i] := TThread.CreateAnonymousThread(
       procedure
+      var
+        Retired: Boolean;
       begin
-        WorkerExecute(TThread.CurrentThread);
+        Retired := WorkerExecute(TThread.CurrentThread);
+        if Retired then
+          FinishRetire;
       end);
     FThreads[i].FreeOnTerminate := False;
     FThreads[i].Start;
@@ -211,7 +227,7 @@ begin
   Shutdown(False);
   DiscardPending;
   FSpareThreads.Free;
-  FRetiredThreads.Free;
+  FRetireDone.Free;
   FLock.Free;
   FSemaphore.Free;
   inherited Destroy;
@@ -237,8 +253,12 @@ begin
     Exit;
   Spare := TThread.CreateAnonymousThread(
     procedure
+    var
+      Retired: Boolean;
     begin
-      WorkerExecute(TThread.CurrentThread);
+      Retired := WorkerExecute(TThread.CurrentThread);
+      if Retired then
+        FinishRetire;
     end);
   Spare.FreeOnTerminate := False;
   FLock.Enter;
@@ -285,6 +305,16 @@ begin
       Exit(True);
 end;
 
+function TDextBoundedExecutor.IsSpareThreadLocked(AThread: TThread): Boolean;
+begin
+  FLock.Enter;
+  try
+    Result := IsSpareThread(AThread);
+  finally
+    FLock.Leave;
+  end;
+end;
+
 function TDextBoundedExecutor.TryRetireSpare(AThread: TThread): Boolean;
 begin
   Result := False;
@@ -297,7 +327,11 @@ begin
     if FSpareThreads.Count <= FBlockedWorkers then
       Exit;
     FSpareThreads.Remove(AThread);
-    FRetiredThreads.Add(AThread);
+    // The spare frees its own thread object after Execute returns, so the
+    // stack is unmapped while the server is still running.
+    AThread.FreeOnTerminate := True;
+    Inc(FRetiringCount);
+    FRetireDone.ResetEvent;
     Result := True;
   finally
     FLock.Leave;
@@ -322,6 +356,35 @@ begin
   finally
     FLock.Leave;
   end;
+end;
+
+function TDextBoundedExecutor.GetRetiringThreadCount: Integer;
+begin
+  FLock.Enter;
+  try
+    Result := FRetiringCount;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TDextBoundedExecutor.FinishRetire;
+begin
+  FLock.Enter;
+  try
+    if FRetiringCount > 0 then
+      Dec(FRetiringCount);
+    if FRetiringCount = 0 then
+      FRetireDone.SetEvent;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TDextBoundedExecutor.WaitForRetiring;
+begin
+  while GetRetiringThreadCount > 0 do
+    FRetireDone.WaitFor(50);
 end;
 
 function TDextBoundedExecutor.GetRunning: Boolean;
@@ -414,8 +477,6 @@ begin
     FSemaphore.Release(Length(FThreads));
   if FSpareThreads.Count > 0 then
     FSemaphore.Release(FSpareThreads.Count);
-  if FRetiredThreads.Count > 0 then
-    FSemaphore.Release(FRetiredThreads.Count);
 
   for i := 0 to Length(FThreads) - 1 do
   begin
@@ -441,16 +502,7 @@ begin
     end;
   end;
   FSpareThreads.Clear;
-
-  for i := 0 to FRetiredThreads.Count - 1 do
-  begin
-    if FRetiredThreads[i] <> nil then
-    begin
-      TThread(FRetiredThreads[i]).WaitFor;
-      TThread(FRetiredThreads[i]).Free;
-    end;
-  end;
-  FRetiredThreads.Clear;
+  WaitForRetiring;
 
   // With no workers (or tasks accepted by a race) nothing runs the rest: discard it.
   if ADrain then
@@ -517,18 +569,27 @@ begin
   Result := True;
 end;
 
-procedure TDextBoundedExecutor.WorkerExecute(AThread: TThread);
+function TDextBoundedExecutor.WorkerExecute(AThread: TThread): Boolean;
 var
   Task: TDextTaskItem;
   Got: Boolean;
   Running: Boolean;
 begin
+  Result := False;
   while not THackThread(AThread).Terminated do
   begin
     if TryRetireSpare(AThread) then
+    begin
+      Result := True;
       Break;
+    end;
 
-    FSemaphore.WaitFor(INFINITE);
+    // A spare waits with a timeout so a wake taken by another worker cannot
+    // leave it asleep after the blocking waits have ended.
+    if IsSpareThreadLocked(AThread) then
+      FSemaphore.WaitFor(50)
+    else
+      FSemaphore.WaitFor(INFINITE);
 
     Task.Proc := nil;
     Task.Data := nil;

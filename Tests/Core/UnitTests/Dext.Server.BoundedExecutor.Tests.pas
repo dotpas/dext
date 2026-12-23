@@ -37,6 +37,8 @@ type
     procedure Faulty_Handler_Does_Not_Kill_Worker;
     [Test('Blocked workers leave a spare free, then spare threads stop')]
     procedure BlockingWait_KeepsAWorkerFree_ThenSparesStop;
+    [Test('A retired spare releases its thread object while the executor runs')]
+    procedure BlockingWait_Retire_ReleasesSpareThread;
   end;
 
 implementation
@@ -283,18 +285,78 @@ begin
 
     Release.SetEvent;
     Spun := 0;
-    while (Executor.SpareThreadCount > 0) and (Spun < 200) do
+    while ((Executor.SpareThreadCount > 0) or
+      (Executor.RetiringThreadCount > 0)) and (Spun < 200) do
     begin
       Sleep(10);
       Inc(Spun);
     end;
     Should(Executor.SpareThreadCount).Be(0);
+    Should(Executor.RetiringThreadCount).Be(0);
     Should(Executor.ThreadCount).Be(2);
   finally
     Release.SetEvent;
     Executor.Free;
     Probe.Free;
     Release.Free;
+  end;
+end;
+
+procedure TBoundedExecutorTests.BlockingWait_Retire_ReleasesSpareThread;
+var
+  Executor: TDextBoundedExecutor;
+  Release: TSimpleEvent;
+  Started: Integer;
+  Cycle: Integer;
+  i: Integer;
+  Spun: Integer;
+begin
+  Executor := TDextBoundedExecutor.Create(2, 32);
+  try
+    for Cycle := 1 to 12 do
+    begin
+      Release := TSimpleEvent.Create(nil, True, False, '');
+      Started := 0;
+      try
+        for i := 1 to 8 do
+          Should(Executor.TryEnqueue(
+            procedure
+            begin
+              Executor.BeginBlockingWait;
+              try
+                TInterlocked.Increment(Started);
+                Release.WaitFor(5000);
+              finally
+                Executor.EndBlockingWait;
+              end;
+            end)).BeTrue;
+
+        Spun := 0;
+        while (Started < 8) and (Spun < 200) do
+        begin
+          Sleep(10);
+          Inc(Spun);
+        end;
+        Should(Started).Be(8);
+
+        Release.SetEvent;
+        Spun := 0;
+        while ((Executor.SpareThreadCount > 0) or
+          (Executor.RetiringThreadCount > 0)) and (Spun < 200) do
+        begin
+          Sleep(10);
+          Inc(Spun);
+        end;
+        Should(Executor.SpareThreadCount).Be(0);
+        Should(Executor.RetiringThreadCount).Be(0);
+        Should(Executor.ThreadCount).Be(2);
+      finally
+        Release.SetEvent;
+        Release.Free;
+      end;
+    end;
+  finally
+    Executor.Free;
   end;
 end;
 

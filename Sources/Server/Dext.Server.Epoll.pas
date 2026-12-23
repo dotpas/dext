@@ -40,6 +40,7 @@ uses
   Dext.Collections.Vector,
   Dext.Core.Span,
   Dext.Server.BoundedExecutor,
+  Dext.Server.TaskPool,
   Dext.Server.Engine.Interfaces,
   Dext.Server.Engine.Types,
   Dext.Server.Iocp.HttpParser,
@@ -342,7 +343,7 @@ type
     FCompletionHead: Integer;
     FCompletionTail: Integer;
     FCompletionCount: Integer;
-    FTaskPool: TList;
+    FTaskPool: TDextTaskPool;
     FWorkerTotalQueueDelayTicks: Int64;
     FWorkerTotalHandlerTicks: Int64;
     FWorkerTotalReadParseTicks: Int64;
@@ -518,6 +519,8 @@ uses
   Posix.Errno,
   Posix.Dlfcn,
   Posix.Pthread;
+
+function CreateEpollTask: TObject; forward;
 
 const
   TCP_NODELAY  = 1;
@@ -1761,7 +1764,7 @@ begin
   SetLength(FReadBuffer, 8192);
   FContextPool := TList.Create;
   FActiveContexts := TList.Create;
-  FTaskPool := TList.Create;
+  FTaskPool := TDextTaskPool.Create(CreateEpollTask, 256);
   FCompletionLock := TObject.Create;
   SetLength(FCompletions, AEngine.FOptions.MaxQueueCapacity +
     Max(AEngine.FOptions.MaxExecutorThreads, CPUCount) + 16);
@@ -1804,13 +1807,16 @@ begin
   FContextPool.Free;
   FActiveContexts.Free;
 
-  for I := 0 to FTaskPool.Count - 1 do
-    TDextEpollTask(FTaskPool[I]).Free;
   FTaskPool.Free;
 
   FCompletions := nil;
   FCompletionLock.Free;
   inherited;
+end;
+
+function CreateEpollTask: TObject;
+begin
+  Result := TDextEpollTask.Create;
 end;
 
 procedure TDextEpollWorker.RecycleTask(ATask: TDextEpollTask);
@@ -1825,22 +1831,13 @@ begin
     ATask.Worker := nil;
     ATask.LockWaitDeadline := 0;
     ATask.NextRetryTick := 0;
-    if FTaskPool.Count < 256 then
-      FTaskPool.Add(ATask)
-    else
-      ATask.Free;
+    FTaskPool.Recycle(ATask);
   end;
 end;
 
 function TDextEpollWorker.AcquireTask: TDextEpollTask;
 begin
-  if FTaskPool.Count > 0 then
-  begin
-    Result := TDextEpollTask(FTaskPool.Last);
-    FTaskPool.Delete(FTaskPool.Count - 1);
-  end
-  else
-    Result := TDextEpollTask.Create;
+  Result := TDextEpollTask(FTaskPool.Acquire);
 end;
 
 procedure TDextEpollWorker.EnqueueCompletion(AContext: TDextEpollContext;
