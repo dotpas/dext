@@ -10,6 +10,8 @@ Um corpo chunked com LF sozinho ou CR sozinho na linha de tamanho, na extensão 
 
 A query string guarda no máximo **64** pares. Uma chave ou valor decodificado com mais de **4096** caracteres é guardado, e os pares seguintes continuam sendo lidos.
 
+Cada resposta guarda os próprios valores de `Set-Cookie`. Respostas simultâneas que escrevem um cookie não compartilham esse armazenamento.
+
 ## Cabeçalhos de resposta
 
 Um cabeçalho de resposta cujo nome ou valor contém CR, LF ou NUL é descartado. `SetStatus` remove CR, LF e NUL da frase de motivo antes de escrever a linha de status. O nome de download em `Content-Disposition` perde aspas e separadores de caminho. O handshake WebSocket omite `Sec-WebSocket-Protocol` quando esse valor contém esses caracteres.

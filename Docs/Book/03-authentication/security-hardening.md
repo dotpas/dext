@@ -10,6 +10,8 @@ A chunked body with a bare LF or a bare CR in the size line, the chunk extension
 
 Query strings keep at most **64** pairs. A decoded key or value longer than **4096** characters is kept, and the pairs after it are still read.
 
+Each response keeps its own `Set-Cookie` values. Concurrent responses that write a cookie do not share that storage.
+
 ## Response headers
 
 A response header whose name or value contains CR, LF, or NUL is dropped. `SetStatus` removes CR, LF, and NUL from the reason phrase before the status line is written. Download names in `Content-Disposition` lose quotes and path separators. The WebSocket handshake omits `Sec-WebSocket-Protocol` when that value contains those characters.

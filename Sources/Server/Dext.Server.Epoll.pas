@@ -615,6 +615,30 @@ begin
   Result := (errno <> EAGAIN) and (errno <> EWOULDBLOCK);
 end;
 
+procedure DropClosedPeerBytes(AContext: TDextEpollContext);
+var
+  Buf: array[0..4095] of Byte;
+  N: Integer;
+begin
+  if (AContext = nil) or (AContext.FFd < 0) then
+    Exit;
+  while True do
+  begin
+    N := recv(AContext.FFd, Buf[0], SizeOf(Buf), MSG_DONTWAIT);
+    if N > 0 then
+      Continue;
+    if N = 0 then
+    begin
+      AContext.MarkPeerClosed;
+      Exit;
+    end;
+    if (errno = EAGAIN) or (errno = EWOULDBLOCK) then
+      Exit;
+    AContext.MarkPeerClosed;
+    Exit;
+  end;
+end;
+
 { TDextEpollContext }
  
 constructor TDextEpollContext.Create(AFd: Integer; AEpollFd: Integer);
@@ -1588,9 +1612,9 @@ begin
     end;
 
   if not Overflow then
-    for var Cookie in FCookies do
+    for I := 0 to FCookies.Count - 1 do
     begin
-      if (not Append('Set-Cookie: ')) or (not Append(Cookie)) or
+      if (not Append('Set-Cookie: ')) or (not Append(FCookies[I])) or
          (not Append(#13#10)) then
       begin
         Overflow := True;
@@ -2277,10 +2301,14 @@ begin
     Exit;
   if AContext.FPeerClosed <> 0 then
   begin
-    if TcpPeerHungUp(AContext.FFd) then
-      AContext.MarkPeerClosed
-    else if AContext.FHandlerActive <> 0 then
-      RearmRead(AContext);
+    // close_notify can be followed by more bytes. Leaving them unread rearms
+    // the socket forever and pins a CPU. Drop them, then watch for FIN or RST.
+    DropClosedPeerBytes(AContext);
+    if (AContext.FFd >= 0) and (not TcpPeerHungUp(AContext.FFd)) and
+       (AContext.FHandlerActive <> 0) then
+      RearmRead(AContext)
+    else if TcpPeerHungUp(AContext.FFd) then
+      AContext.MarkPeerClosed;
     Exit;
   end;
   Limit := 16 * 1024 * 1024;

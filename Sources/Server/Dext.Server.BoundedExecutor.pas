@@ -56,6 +56,7 @@ type
   private
     FThreads: TArray<TThread>;
     FSpareThreads: TList;
+    FRetiredThreads: TList;
     FBlockedWorkers: Integer;
     FQueue: TDextTaskQueue;
     FLock: TCriticalSection;
@@ -74,6 +75,10 @@ type
     procedure RecordFailure(E: Exception);
     function GetLastFailure: string;
     function GetRunning: Boolean;
+    function IsSpareThread(AThread: TThread): Boolean;
+    function TryRetireSpare(AThread: TThread): Boolean;
+    function GetThreadCount: Integer;
+    function GetSpareThreadCount: Integer;
   public
     constructor Create(AMaxThreads, AMaxQueueCapacity: Integer);
     destructor Destroy; override;
@@ -81,7 +86,9 @@ type
     function TryEnqueue(const AProc: TProc): Boolean; overload;
     /// <summary>
     ///   Marks the calling worker as blocked and starts a spare worker so
-    ///   other tasks still run. Pair with EndBlockingWait.
+    ///   other tasks still run. Pair with EndBlockingWait. Spare workers stop
+    ///   after the waits end, and the executor returns to its original thread
+    ///   count.
     /// </summary>
     procedure BeginBlockingWait;
     /// <summary>Ends a blocking wait started by BeginBlockingWait.</summary>
@@ -104,6 +111,10 @@ type
     property FailureCount: Integer read FFailureCount;
     /// <summary>Message of the most recent task failure.</summary>
     property LastFailure: string read GetLastFailure;
+    /// <summary>Original workers plus spare workers that have not stopped.</summary>
+    property ThreadCount: Integer read GetThreadCount;
+    /// <summary>Spare workers started for blocking waits and not yet stopped.</summary>
+    property SpareThreadCount: Integer read GetSpareThreadCount;
   end;
 
 type
@@ -173,8 +184,10 @@ begin
   FQueue.Initialize(FMaxQueueCapacity);
   FLock := TCriticalSection.Create;
   FSpareThreads := TList.Create;
+  FRetiredThreads := TList.Create;
   FBlockedWorkers := 0;
-  FSemaphore := TSemaphore.Create(nil, 0, FMaxQueueCapacity + FMaxThreads + 64, '');
+  FSemaphore := TSemaphore.Create(nil, 0,
+    FMaxQueueCapacity + FMaxThreads + FMaxQueueCapacity + 8, '');
   FRunning := True;
   FQueueCount := 0;
 
@@ -198,6 +211,7 @@ begin
   Shutdown(False);
   DiscardPending;
   FSpareThreads.Free;
+  FRetiredThreads.Free;
   FLock.Free;
   FSemaphore.Free;
   inherited Destroy;
@@ -229,7 +243,7 @@ begin
   Spare.FreeOnTerminate := False;
   FLock.Enter;
   try
-    if FRunning and (FSpareThreads.Count < 64) then
+    if FRunning and (FSpareThreads.Count < FMaxQueueCapacity) then
       FSpareThreads.Add(Spare)
     else
     begin
@@ -244,11 +258,67 @@ begin
 end;
 
 procedure TDextBoundedExecutor.EndBlockingWait;
+var
+  Wake: Integer;
 begin
+  Wake := 0;
   FLock.Enter;
   try
     if FBlockedWorkers > 0 then
       Dec(FBlockedWorkers);
+    if FSpareThreads.Count > FBlockedWorkers then
+      Wake := FSpareThreads.Count - FBlockedWorkers;
+  finally
+    FLock.Leave;
+  end;
+  if Wake > 0 then
+    FSemaphore.Release(Wake);
+end;
+
+function TDextBoundedExecutor.IsSpareThread(AThread: TThread): Boolean;
+var
+  i: Integer;
+begin
+  Result := False;
+  for i := 0 to FSpareThreads.Count - 1 do
+    if FSpareThreads[i] = AThread then
+      Exit(True);
+end;
+
+function TDextBoundedExecutor.TryRetireSpare(AThread: TThread): Boolean;
+begin
+  Result := False;
+  FLock.Enter;
+  try
+    if (not FRunning) or (not IsSpareThread(AThread)) then
+      Exit;
+    if FQueue.Count > 0 then
+      Exit;
+    if FSpareThreads.Count <= FBlockedWorkers then
+      Exit;
+    FSpareThreads.Remove(AThread);
+    FRetiredThreads.Add(AThread);
+    Result := True;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TDextBoundedExecutor.GetThreadCount: Integer;
+begin
+  FLock.Enter;
+  try
+    Result := Length(FThreads) + FSpareThreads.Count;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+function TDextBoundedExecutor.GetSpareThreadCount: Integer;
+begin
+  FLock.Enter;
+  try
+    Result := FSpareThreads.Count;
   finally
     FLock.Leave;
   end;
@@ -344,6 +414,8 @@ begin
     FSemaphore.Release(Length(FThreads));
   if FSpareThreads.Count > 0 then
     FSemaphore.Release(FSpareThreads.Count);
+  if FRetiredThreads.Count > 0 then
+    FSemaphore.Release(FRetiredThreads.Count);
 
   for i := 0 to Length(FThreads) - 1 do
   begin
@@ -369,6 +441,16 @@ begin
     end;
   end;
   FSpareThreads.Clear;
+
+  for i := 0 to FRetiredThreads.Count - 1 do
+  begin
+    if FRetiredThreads[i] <> nil then
+    begin
+      TThread(FRetiredThreads[i]).WaitFor;
+      TThread(FRetiredThreads[i]).Free;
+    end;
+  end;
+  FRetiredThreads.Clear;
 
   // With no workers (or tasks accepted by a race) nothing runs the rest: discard it.
   if ADrain then
@@ -443,6 +525,9 @@ var
 begin
   while not THackThread(AThread).Terminated do
   begin
+    if TryRetireSpare(AThread) then
+      Break;
+
     FSemaphore.WaitFor(INFINITE);
 
     Task.Proc := nil;

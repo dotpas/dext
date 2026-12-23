@@ -70,7 +70,8 @@ type
     ///   accepting and reading while a handler waits. An identity store-lock
     ///   wait stays inside the handler and starts a spare executor thread,
     ///   so discovery still answers when every executor thread would otherwise
-    ///   be stuck. The pipeline runs once for that waiting request.
+    ///   be stuck. Spare threads stop after the waits end. The pipeline runs
+    ///   once for that waiting request.
     /// </summary>
     MaxExecutorThreads: Integer;
     /// <summary>Max queue capacity for task executor (default: 1024).</summary>
