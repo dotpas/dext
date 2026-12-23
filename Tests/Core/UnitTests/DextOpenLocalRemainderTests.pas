@@ -36,8 +36,6 @@ uses
   Dext.UI.Renderer.Web,
   Dext.UI.Renderer,
   Dext.AI.Hubs.Streaming,
-  Dext.Aspire.AppHost,
-  Dext.Aspire.Runtime,
   Dext.Studio.Mapper,
   Dext.Studio.Schema,
   Dext.Tier2.Stubs,
@@ -46,8 +44,6 @@ uses
   Dext.Entity.Migrations.Operations,
   Dext.Hosting.CLI.Commands.Add,
   Dext.Hosting.CLI.Args,
-  Dext.AzureFunctions.Handler,
-  Dext.AzureFunctions.HttpHost,
   Dext.Collections;
 
 type
@@ -63,11 +59,9 @@ type
     [Test] procedure FastItoa_SimdBackendName;
     [Test] procedure Ui_SkiaAndWeb_BackendNames;
     [Test] procedure AiHubs_StreamText_Tokens;
-    [Test] procedure Aspire_DashboardHtml;
     [Test] procedure StudioMapper_ApplySelections;
     [Test] procedure Tier2_Stubs_Smoke;
     [Test] procedure CliAdd_McpTools_WritesFile;
-    [Test] procedure AzureHttpHost_BindsLocalhost;
   end;
 
 implementation
@@ -256,32 +250,6 @@ begin
   end;
 end;
 
-procedure TDextOpenLocalRemainderTests.Aspire_DashboardHtml;
-var
-  B: TDistributedApplicationBuilder;
-  App: IDistributedApplication;
-  Rt: TAspireProcessRuntime;
-  Html: string;
-begin
-  B := TDistributedApplicationBuilder.Create;
-  try
-    B.AddRedis('cache');
-    B.AddProject('api', 'missing.exe');
-    App := B.Build;
-    Rt := TAspireProcessRuntime.Create;
-    try
-      Dext.Assertions.Should(Rt.TryStartProject(nil)).BeFalse;
-      Html := Rt.DashboardHtml(App);
-      Dext.Assertions.Should(Html.Contains('Aspire Dashboard')).BeTrue;
-      Dext.Assertions.Should(Html.Contains('cache')).BeTrue;
-    finally
-      Rt.Free;
-    end;
-  finally
-    B.Free;
-  end;
-end;
-
 procedure TDextOpenLocalRemainderTests.StudioMapper_ApplySelections;
 var
   M: TStudioMapperSession;
@@ -402,28 +370,6 @@ begin
     end;
   finally
     TDirectory.Delete(Dir, True);
-  end;
-end;
-
-procedure TDextOpenLocalRemainderTests.AzureHttpHost_BindsLocalhost;
-var
-  Host: TAzureFunctionsHttpHost;
-  Port: Integer;
-begin
-  Port := 18080 + (Random(1000));
-  Host := TAzureFunctionsHttpHost.Create(
-    function(const Inv: TAzureFunctionInvocation): string
-    begin
-      Result := TInMemoryAzureFunctionsHost.HttpOkJson('"ok"');
-    end, Port);
-  try
-    Host.Start;
-    Dext.Assertions.Should(Host.Active).BeTrue;
-    Dext.Assertions.Should(Host.Port).Be(Port);
-    Host.Stop;
-    Dext.Assertions.Should(Host.Active).BeFalse;
-  finally
-    Host.Free;
   end;
 end;
 

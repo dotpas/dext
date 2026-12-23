@@ -43,10 +43,6 @@ type
       ATemplatesRoot: string; const AProfile: string = 'memory'); static;
     class procedure GenerateLambda(const AProjectName, AOutputDir,
       ATemplatesRoot: string); static;
-    class procedure GenerateAzureFunction(const AProjectName, AOutputDir,
-      ATemplatesRoot: string); static;
-    class procedure GenerateAppHost(const AProjectName, AOutputDir,
-      ATemplatesRoot: string); static;
   end;
 
 implementation
@@ -241,18 +237,6 @@ class procedure TDextNewProjectGenerator.GenerateLambda(const AProjectName,
   AOutputDir, ATemplatesRoot: string);
 begin
   Generate('lambda', AProjectName, AOutputDir, ATemplatesRoot);
-end;
-
-class procedure TDextNewProjectGenerator.GenerateAzureFunction(const AProjectName,
-  AOutputDir, ATemplatesRoot: string);
-begin
-  Generate('azure-function', AProjectName, AOutputDir, ATemplatesRoot);
-end;
-
-class procedure TDextNewProjectGenerator.GenerateAppHost(const AProjectName,
-  AOutputDir, ATemplatesRoot: string);
-begin
-  Generate('apphost', AProjectName, AOutputDir, ATemplatesRoot);
 end;
 
 end.

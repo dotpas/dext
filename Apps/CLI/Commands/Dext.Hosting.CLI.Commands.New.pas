@@ -44,7 +44,7 @@ end;
 
 function TNewCommand.GetDescription: string;
 begin
-  Result := 'Scaffolds a project. Usage: new ai-agent|cloud|lambda|azure-function|apphost|web|console <Name> [options]';
+  Result := 'Scaffolds a project. Usage: new ai-agent|cloud|lambda|web|console <Name> [options]';
 end;
 
 procedure TNewCommand.ShowUsage;
@@ -59,8 +59,6 @@ begin
   SafeWriteLn('  ai-agent   Minimal AI chat host (AddDextAI + MapAIChat + SSE stream)');
   SafeWriteLn('  cloud      Cloud host (AddDextCloud + /cloud/ping)');
   SafeWriteLn('  lambda          AWS Lambda bootstrap (provided.al2023)');
-  SafeWriteLn('  azure-function  Azure Functions custom-handler scaffold');
-  SafeWriteLn('  apphost         Aspire-style AppHost topology scaffold');
   SafeWriteLn('  web             Web app with controllers / Swagger');
   SafeWriteLn('  console         Console host with DI');
   SafeWriteLn('');
@@ -74,8 +72,6 @@ begin
   SafeWriteLn('  dext new ai-agent MyAgent');
   SafeWriteLn('  dext new cloud MyCloud --profile memory');
   SafeWriteLn('  dext new lambda MyFunc');
-  SafeWriteLn('  dext new azure-function MyAzFn');
-  SafeWriteLn('  dext new apphost MyTopo');
   SafeWriteLn('  dext new web MySite');
   SafeWriteLn('');
 end;
@@ -107,11 +103,6 @@ begin
       TDextNewProjectGenerator.GenerateCloud(ProjectName, OutputDir, TemplatesRoot, Profile)
     else if SameText(Kind, 'lambda') then
       TDextNewProjectGenerator.GenerateLambda(ProjectName, OutputDir, TemplatesRoot)
-    else if SameText(Kind, 'azure-function') or SameText(Kind, 'azurefunction')
-      or SameText(Kind, 'az-function') then
-      TDextNewProjectGenerator.GenerateAzureFunction(ProjectName, OutputDir, TemplatesRoot)
-    else if SameText(Kind, 'apphost') or SameText(Kind, 'aspire') then
-      TDextNewProjectGenerator.GenerateAppHost(ProjectName, OutputDir, TemplatesRoot)
     else
       TDextNewProjectGenerator.Generate(Kind, ProjectName, OutputDir, TemplatesRoot);
 
@@ -139,15 +130,6 @@ begin
     else if SameText(Kind, 'lambda') then
     begin
       SafeWriteLn('  Build Linux64 bootstrap, then: dext publish lambda -b <bootstrap> --dry-run');
-    end
-    else if SameText(Kind, 'azure-function') or SameText(Kind, 'azurefunction')
-      or SameText(Kind, 'az-function') then
-    begin
-      SafeWriteLn('  Custom handler scaffold; pair with host.json (FUNCTIONS_CUSTOMHANDLER_PORT)');
-    end
-    else if SameText(Kind, 'apphost') or SameText(Kind, 'aspire') then
-    begin
-      SafeWriteLn('  AppHost topology: AddRedis / AddProject / WithReference (scaffold Run)');
     end;
   except
     on E: Exception do
