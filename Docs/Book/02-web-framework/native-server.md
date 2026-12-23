@@ -103,7 +103,7 @@ Instead of a single thread accepting connections and dispatching them to worker 
    - Strict thread-safety: once a client socket registers an event, it will not trigger on any other worker's loop until explicitly re-armed.
 
 3. **Asynchronous Request Dispatching**:
-   Once a worker thread detects an incoming request, it reads and parses the HTTP payload into memory. If the parsing succeeds, it does not process the user request synchronously. Instead, it dispatches the request to the global Delphi Thread Pool (`TTask.Run`). This decouples network I/O from application business logic, preventing slow request handlers or blocking database calls from starving the socket event loops.
+   Once a worker thread detects an incoming request, it reads and parses the HTTP payload into memory. If the parsing succeeds, it does not process the user request on the I/O thread. It queues the request on the bounded executor. `MaxExecutorThreads` 0 uses the CPU count. This keeps the I/O thread accepting and reading other connections, including discovery, while a handler waits. `Start` returns only after every worker has bound and is listening.
 
 4. **Asynchronous Writing and Connection Rearming**:
    - The thread pool thread processes the request and writes the response.
@@ -172,7 +172,7 @@ If you want to manually bind an existing certificate to your port in the Kernel:
 
 ## 🔒 Native HTTPS and TLS on Linux (`epoll` + OpenSSL)
 
-On Linux (WSL2, Ubuntu, Debian, or RHEL), Dext leverages the **`epoll`** engine paired with the **OpenSSL 3.x Memory BIO Engine** in a fully decoupled architecture, delivering zero-copy TLS encryption at maximum performance without requiring reverse proxies (Nginx/HAProxy).
+On Linux (WSL2, Ubuntu, Debian, or RHEL), Dext leverages the **`epoll`** engine paired with the **OpenSSL 3.x Memory BIO Engine** in a fully decoupled architecture, delivering zero-copy TLS encryption at maximum performance without requiring reverse proxies (Nginx/HAProxy). Epoll HTTPS offers only `http/1.1` in TLS ALPN, so a client that also offers `h2` continues on HTTP/1.1. A TLS `close_notify` counts as disconnected.
 
 > [!IMPORTANT]
 > Native OpenSSL is **off** by default (`{.$DEFINE DEXT_ENABLE_SSL}` in `Sources/Common/Dext.inc`). Linux64 install does not need `libssl` in the SDK until you enable it. For HTTPS, uncomment `{$DEFINE DEXT_ENABLE_SSL}`, install `libssl-dev`, update the SDK Manager cache, and rebuild. See [cannot find -lcrypto](../../Articles/2026-08-28-dext-openssl-linux-sdk-cannot-find-lcrypto-pt-br.md).

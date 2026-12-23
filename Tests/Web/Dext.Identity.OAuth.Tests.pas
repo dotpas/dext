@@ -72,6 +72,8 @@ type
     procedure TwoFactor_WrongCode_KeepsTicket;
     [Test]
     procedure Introspect_Refresh_HidesOtherClient;
+    [Test]
+    procedure Login_BusyLock_Returns503;
   end;
 
 implementation
@@ -742,6 +744,55 @@ begin
   finally
     Factory.Free;
     Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Login_BusyLock_Returns503;
+var
+  Dir: string;
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Client: IDextTestHttpClient;
+  Resp: IDextTestHttpResponse;
+  Holder: TFileStream;
+  LockPath: string;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-oauth-login-busy-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  Idp := TIdentityProvider.Create(Secret, Dir);
+  Idp.RegisterUser('ada@example.com', 'password-1');
+  Idp.RegisterClient('web', RedirectUri);
+  Holder := nil;
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    Client := Factory.CreateClient;
+    LockPath := TPath.Combine(Dir, 'idp.lock');
+    TFile.WriteAllText(LockPath, 'lock');
+    Holder := TFileStream.Create(LockPath, fmOpenReadWrite or fmShareExclusive);
+{$IFDEF POSIX}
+    if posix_flock(Integer(Holder.Handle), LockExclusive) <> 0 then
+      raise Exception.Create('Cannot take the identity store lock');
+{$ENDIF}
+    Resp := Client.Post('/idp/login', LoginBody(RedirectUri));
+    Should(Resp.StatusCode).Be(503);
+    Holder.Free;
+    Holder := nil;
+    Resp := Client.Post('/idp/login', LoginBody(RedirectUri));
+    Should(Resp.StatusCode).Be(302);
+  finally
+    Holder.Free;
+    Factory.Free;
+    Idp.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
   end;
 end;
 

@@ -301,7 +301,7 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
 
 ### 3.6 Hosting & Native Server
 - **IWebHost / IWebHostBuilder** — Hosting abstractions. Support for **Dynamic Ports (Port 0)** with automatic OS assignment.
-- **Server Adapters** — Indy (default, OpenSSL/Taurus SSL), **WebBroker Adapter** (ISAPI/CGI for IIS/Apache), **DCS Adapter** (Delphi-Cross-Socket, non-blocking), and **Native Server Engine** (kernel-mode `http.sys` on Windows and non-blocking `epoll` sockets on Linux).
+- **Server Adapters** — Indy (default, OpenSSL/Taurus SSL), **WebBroker Adapter** (ISAPI/CGI for IIS/Apache), **DCS Adapter** (Delphi-Cross-Socket, non-blocking), and **Native Server Engine** (kernel-mode `http.sys` on Windows and non-blocking `epoll` sockets on Linux). Epoll `Start` waits until the workers are listening, handlers run off the I/O thread, and HTTPS ALPN offers `http/1.1` only.
 - **Zero-Allocation HTTP Parser** (`TDextIocpHttpParser`) — Incremental parsing of HTTP/1.1 request headers directly from network buffers without intermediate heap allocations.
 - **IHostedService** — Background tasks with `StartAsync`/`StopAsync`. `TBackgroundService` with `Execute(ICancellationToken)`.
 - **IHostApplicationLifetime** — Tokens for `ApplicationStarted`, `ApplicationStopping`, `ApplicationStopped`.
@@ -339,7 +339,7 @@ Dext features a native, high-performance security and identity engine based on i
 - **Policy Engine** — Runtime registration and evaluation of complex custom policies through the `TAuthorizationPolicyRegistry` (e.g., minimum age requirements or custom scope checks).
 
 ### 3.7.4 Identity provider (`Dext.Identity.Provider`)
-- **TIdentityProvider** — Register, confirm email, login, TOTP second factor, lockout, confirmed-email account linking, CSPRNG refresh tokens, refresh rotation under an exclusive store lock, HTML-encoded login errors, and exact redirect URI match. Login and TOTP share that directory lock across instances. The store path is normalized. POSIX files are created as 0600. A busy lock waits up to 12 seconds, then `/token` returns 503 and does not consume the refresh. A second waiter returns at once. Login and TOTP keep waiting for the same lock. POSIX creates a new directory as 0700 and leaves an existing directory unchanged.
+- **TIdentityProvider** — Register, confirm email, login, TOTP second factor, lockout, confirmed-email account linking, CSPRNG refresh tokens, refresh rotation under an exclusive store lock, HTML-encoded login errors, and exact redirect URI match. Login and TOTP share that directory lock across instances. The store path is normalized. POSIX files are created as 0600. Every caller waits up to 12 seconds for a busy lock, then `/token` and `/idp/login` return 503 and do not consume the refresh or the pending ticket. Concurrent refreshes wait their turn. A TLS close_notify counts as a disconnect, so an abandoned refresh is not consumed. POSIX creates a new directory as 0700 and leaves an existing directory unchanged.
 - **TIdentityOAuthServer** — Discovery at `/.well-known/openid-configuration`, `/authorize`, `/token`, PKCE S256, single-use codes, exact redirect URI, refresh rotation, client credentials, introspection, and `/idp/login` for the login form. `client_secret` is body or Basic only. Introspection returns the issuing client id. A refresh token is active only for that client. A wrong TOTP code keeps the pending ticket.
 
 ### 3.7.5 External Identity Providers (OIDC)

@@ -578,6 +578,8 @@ begin
   Result := False;
   if FSocket = INVALID_SOCKET then
     Exit;
+  if (FTLS <> nil) and (FTLS.GetLastIOStatus = tlsIOClosed) then
+    Exit;
   FD_ZERO(ReadSet);
   _FD_SET(FSocket, ReadSet);
   Timeout.tv_sec := 0;
@@ -585,7 +587,11 @@ begin
   if Winapi.WinSock2.select(0, @ReadSet, nil, nil, @Timeout) <= 0 then
     Exit(True);
   Received := Winapi.WinSock2.recv(FSocket, Buf, 1, MSG_PEEK);
-  Result := Received <> 0;
+  if Received = 0 then
+    Exit;
+  if (FTLS <> nil) and (FTLS.GetLastIOStatus = tlsIOClosed) then
+    Exit;
+  Result := Received > 0;
 end;
 
 function TDextIocpConnection.GetTlsVersion: string;

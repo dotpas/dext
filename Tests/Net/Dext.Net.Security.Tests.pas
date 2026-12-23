@@ -67,6 +67,8 @@ type
     procedure OpenSSL_ShouldInitializeEngineAndContextProvider;
     [Test]
     procedure OpenSSL_ShouldDriveHandshakeAndEncryptPlaintextPayload;
+    [Test]
+    procedure OpenSSL_ShouldTreatCloseNotifyAsClosed;
   end;
 
   [TestFixture('Dext.Net Indy WebServer HTTPS Integration')]
@@ -235,6 +237,82 @@ begin
   Should(ReadCount).Be(Length(Plaintext));
   Should(TEncoding.UTF8.GetString(Decrypted)).Be(
     TEncoding.UTF8.GetString(Plaintext));
+end;
+
+procedure TDextSecurityOpenSSLTests.OpenSSL_ShouldTreatCloseNotifyAsClosed;
+var
+  ClientOptions: TDextTLSOptions;
+  ServerOptions: TDextTLSOptions;
+  ClientEngine: IDextTLSEngine;
+  ServerEngine: IDextTLSEngine;
+  ClientStatus: TDextTLSEngineStatus;
+  ServerStatus: TDextTLSEngineStatus;
+  NetworkBuffer: TBytes;
+  Decrypted: TBytes;
+  CertFile: string;
+  KeyFile: string;
+  ReadCount: Integer;
+  WireCount: Integer;
+  Iteration: Integer;
+  CloseStatus: TDextTLSIOStatus;
+begin
+{$IFNDEF DEXT_ENABLE_SSL}
+  Exit;
+{$ENDIF}
+  EnsureTestCertificates(CertFile, KeyFile);
+  ServerOptions := TDextTLSOptions.DefaultServer(CertFile, KeyFile);
+  ServerOptions.ALPNProtocols := ['http/1.1'];
+  ClientOptions := TDextTLSOptions.DefaultClient;
+  ClientOptions.VerifyServerCertificate := False;
+  ClientOptions.Host := 'localhost';
+  ClientOptions.ALPNProtocols := ['http/1.1'];
+  ClientEngine := TDextOpenSSLTLSEngine.Create(ClientOptions, tlsmClient);
+  ServerEngine := TDextOpenSSLTLSEngine.Create(ServerOptions, tlsmServer);
+  SetLength(NetworkBuffer, 16 * 1024);
+
+  for Iteration := 1 to 100 do
+  begin
+    ClientStatus := ClientEngine.DoHandshake;
+    repeat
+      WireCount := ClientEngine.EncryptedOutgoing(
+        @NetworkBuffer[0], Length(NetworkBuffer));
+      if WireCount > 0 then
+        Should(ServerEngine.EncryptedIncoming(
+          @NetworkBuffer[0], WireCount)).Be(WireCount);
+    until WireCount = 0;
+
+    ServerStatus := ServerEngine.DoHandshake;
+    repeat
+      WireCount := ServerEngine.EncryptedOutgoing(
+        @NetworkBuffer[0], Length(NetworkBuffer));
+      if WireCount > 0 then
+        Should(ClientEngine.EncryptedIncoming(
+          @NetworkBuffer[0], WireCount)).Be(WireCount);
+    until WireCount = 0;
+
+    if ClientEngine.IsHandshakeCompleted and
+       ServerEngine.IsHandshakeCompleted then
+      Break;
+    Should(ClientStatus = tlsError).BeFalse;
+    Should(ServerStatus = tlsError).BeFalse;
+  end;
+
+  Should(ClientEngine.IsHandshakeCompleted).BeTrue;
+  Should(ServerEngine.IsHandshakeCompleted).BeTrue;
+
+  CloseStatus := ClientEngine.Shutdown;
+  Should(CloseStatus = tlsIOError).BeFalse;
+  repeat
+    WireCount := ClientEngine.EncryptedOutgoing(
+      @NetworkBuffer[0], Length(NetworkBuffer));
+    if WireCount > 0 then
+      ServerEngine.EncryptedIncoming(@NetworkBuffer[0], WireCount);
+  until WireCount = 0;
+
+  SetLength(Decrypted, 64);
+  ReadCount := ServerEngine.PlaintextRead(@Decrypted[0], Length(Decrypted));
+  Should(ReadCount).Be(0);
+  Should(ServerEngine.GetLastIOStatus = tlsIOClosed).BeTrue;
 end;
 
 { TDextSecurityIndyHandlerTests }

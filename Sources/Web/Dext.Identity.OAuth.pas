@@ -94,8 +94,10 @@ type
     ///   client_secret is accepted only in the POST body or HTTP Basic, not in
     ///   the query string. Introspection returns the client_id stored on an
     ///   access token. A refresh token is active only for the client that
-    ///   received it. A refresh that cannot take the store lock returns 503.
-    ///   A wrong TOTP code stays on the code form with the same pending ticket.
+    ///   received it. A refresh or login that cannot take the store lock
+    ///   within 12 seconds returns 503. Concurrent refreshes wait their turn
+    ///   and succeed when the lock is free. A wrong TOTP code stays on the
+    ///   code form with the same pending ticket.
     /// </summary>
     procedure Map(const ABuilder: IApplicationBuilder);
   end;
@@ -521,6 +523,14 @@ begin
   end;
   if not Login.Ok then
   begin
+    if Login.ErrorCode = 'store_busy' then
+    begin
+      if Pending <> '' then
+        Results.Html(LoginHtml(AContext, Login.ErrorMessage, Pending, True), 503).Execute(AContext)
+      else
+        Results.Html(LoginHtml(AContext, Login.ErrorMessage, '', False), 503).Execute(AContext);
+      Exit;
+    end;
     if Pending <> '' then
       Results.Html(LoginHtml(AContext, Login.ErrorMessage, Pending, True), 401).Execute(AContext)
     else

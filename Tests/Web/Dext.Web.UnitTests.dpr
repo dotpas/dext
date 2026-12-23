@@ -63,6 +63,10 @@ uses
   Dext.Identity.Provider.Tests in 'Dext.Identity.Provider.Tests.pas',
   Dext.Identity.OAuth in '..\..\Sources\Web\Dext.Identity.OAuth.pas',
   Dext.Identity.OAuth.Tests in 'Dext.Identity.OAuth.Tests.pas',
+  Dext.Net.Security in '..\..\Sources\Net\Dext.Net.Security.pas',
+  Dext.Net.Security.OpenSSL in '..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas',
+  Dext.Net.Security.TestCerts in '..\Net\Dext.Net.Security.TestCerts.pas',
+  Dext.Identity.TlsClose.Tests in 'Dext.Identity.TlsClose.Tests.pas',
   Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas';
 
 begin
@@ -115,6 +119,7 @@ begin
         TSecurityHardeningTests,
         TIdentityProviderTests,
         TIdentityOAuthTests,
+        TIdentityTlsCloseTests,
         TDotNetGapTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,

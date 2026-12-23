@@ -87,7 +87,6 @@ type
     function CurrentTotp(const ASecret: string; AUnixStep: Int64): string;
     function TotpMatches(const ASecret, ACode: string; out AStep: Int64): Boolean;
     function AcquireStoreLock(const AStillWanted: TFunc<Boolean> = nil): TObject;
-    function AcquireStoreLockWaiting: TObject;
     procedure ReleaseStoreLock(ALock: TObject);
     procedure RegisterFailure(var ARecord: string);
     function IsLocked(const ARecord: string): Boolean;
@@ -120,14 +119,14 @@ type
     ///   failure counter and TOTP reuse check stay consistent across instances.
     ///   AClientId, when present, is stored on the refresh token and on the
     ///   access token as client_id.
-    ///   A busy store lock is retried for up to 12 seconds. If it stays held,
+    ///   A busy store lock is waited on for up to 12 seconds. If it stays held,
     ///   ErrorCode is store_busy.
     /// </summary>
     function Login(const AEmail, APassword: string; const AClientId: string = ''): TIdentityLoginResult;
     /// <summary>
     ///   Completes login with a TOTP code. Wrong codes count toward lockout.
     ///   The same code is accepted at most once, including across instances
-    ///   that share StoreDirectory. A busy store lock is retried for up to
+    ///   that share StoreDirectory. A busy store lock is waited on for up to
     ///   12 seconds. If it stays held, ErrorCode is store_busy and the ticket
     ///   stays unused.
     /// </summary>
@@ -168,8 +167,9 @@ type
     ///   Rotates a refresh token. The presented token is consumed. A second
     ///   use of the same token fails, including across instances that share
     ///   StoreDirectory. The store path is normalized, so /x and /x/. share
-    ///   one lock. A busy lock waits up to 12 seconds. If the lock is still
-    ///   held, ErrorCode is store_busy and the refresh token is not consumed.
+    ///   one lock. Every caller waits up to 12 seconds for a busy lock. If the
+    ///   lock is still held after that, ErrorCode is store_busy and the refresh
+    ///   token is not consumed.
     ///   AStillWanted, when assigned, is checked while waiting and again
     ///   before the token is consumed. A False result leaves the token unused.
     /// </summary>
@@ -210,7 +210,6 @@ const
 var
   StoreGates: TDictionary<string, TCriticalSection>;
   StoreGatesGuard: TCriticalSection;
-  StoreWaiters: TDictionary<string, Integer>;
 
 function NormalizeStoreDirectory(const ADirectory: string): string;
 begin
@@ -293,8 +292,6 @@ type
     Fd: Integer;
 {$ENDIF}
     Gate: TCriticalSection;
-    WaitKey: string;
-    OwnsWait: Boolean;
     destructor Destroy; override;
   end;
 
@@ -310,42 +307,6 @@ begin
     __close(Fd);
 {$ENDIF}
   inherited;
-end;
-
-function StoreWaitKey(const ADirectory: string): string;
-begin
-  Result := LowerCase(NormalizeStoreDirectory(ADirectory));
-end;
-
-function BeginStoreWait(const AKey: string): Boolean;
-var
-  Count: Integer;
-begin
-  StoreGatesGuard.Enter;
-  try
-    Count := 0;
-    StoreWaiters.TryGetValue(AKey, Count);
-    if Count > 0 then
-      Exit(False);
-    StoreWaiters.AddOrSetValue(AKey, Count + 1);
-    Result := True;
-  finally
-    StoreGatesGuard.Leave;
-  end;
-end;
-
-procedure EndStoreWait(const AKey: string);
-var
-  Count: Integer;
-begin
-  StoreGatesGuard.Enter;
-  try
-    Count := 0;
-    if StoreWaiters.TryGetValue(AKey, Count) and (Count > 0) then
-      StoreWaiters.AddOrSetValue(AKey, Count - 1);
-  finally
-    StoreGatesGuard.Leave;
-  end;
 end;
 
 function TryTakeFileLock(ALock: TStoreLock; const APath: string): Boolean;
@@ -707,16 +668,9 @@ begin
     begin
       Path := LockPath;
       EnsureLockFile(Path, Self);
-      StoreLock.WaitKey := StoreWaitKey(FStoreDirectory);
       Opened := TryTakeFileLock(StoreLock, Path);
       if not Opened then
       begin
-        if not BeginStoreWait(StoreLock.WaitKey) then
-        begin
-          StoreLock.Free;
-          Exit;
-        end;
-        StoreLock.OwnsWait := True;
         Deadline := TThread.GetTickCount64 + StoreLockWaitMs;
         while not Opened do
         begin
@@ -727,8 +681,6 @@ begin
           TThread.Sleep(StoreLockPollMs);
           Opened := TryTakeFileLock(StoreLock, Path);
         end;
-        EndStoreWait(StoreLock.WaitKey);
-        StoreLock.OwnsWait := False;
         if not Opened then
         begin
           StoreLock.Free;
@@ -758,27 +710,10 @@ begin
       Exit;
     end;
   except
-    if StoreLock.OwnsWait then
-      EndStoreWait(StoreLock.WaitKey);
     StoreLock.Free;
     raise;
   end;
   Result := StoreLock;
-end;
-
-function TIdentityProvider.AcquireStoreLockWaiting: TObject;
-var
-  Deadline: UInt64;
-begin
-  Deadline := TThread.GetTickCount64 + UInt64(StoreLockWaitMs);
-  repeat
-    Result := AcquireStoreLock;
-    if Result <> nil then
-      Exit;
-    if TThread.GetTickCount64 >= Deadline then
-      Exit;
-    TThread.Sleep(StoreLockPollMs);
-  until False;
 end;
 
 procedure TIdentityProvider.ReleaseStoreLock(ALock: TObject);
@@ -974,7 +909,7 @@ begin
   Result.ErrorMessage := 'Invalid email or password';
   if not EmailAllowed(AEmail) then
     Exit;
-  StoreLock := AcquireStoreLockWaiting;
+  StoreLock := AcquireStoreLock;
   if StoreLock = nil then
   begin
     Result.ErrorCode := 'store_busy';
@@ -1045,7 +980,7 @@ begin
   Result.RefreshToken := '';
   Result.ErrorCode := 'invalid_code';
   Result.ErrorMessage := 'Invalid authentication code';
-  StoreLock := AcquireStoreLockWaiting;
+  StoreLock := AcquireStoreLock;
   if StoreLock = nil then
   begin
     Result.ErrorCode := 'store_busy';
@@ -1366,12 +1301,10 @@ end;
 
 initialization
   StoreGates := TDictionary<string, TCriticalSection>.Create;
-  StoreWaiters := TDictionary<string, Integer>.Create;
   StoreGatesGuard := TCriticalSection.Create;
 
 finalization
   StoreGates.Free;
-  StoreWaiters.Free;
   StoreGatesGuard.Free;
 
 end.

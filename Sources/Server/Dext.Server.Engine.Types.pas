@@ -64,7 +64,11 @@ type
     KeepAliveTimeoutSec: Integer;
     /// <summary>The IP address or host to bind the server to (default: '0.0.0.0').</summary>
     BindAddress: string;
-    /// <summary>Max threads for task executor (default: 0 - inline).</summary>
+    /// <summary>
+    ///   Max threads for the Epoll request executor. 0 uses the CPU count.
+    ///   Epoll always runs handlers on this executor so an I/O thread can keep
+    ///   accepting and reading while a handler waits.
+    /// </summary>
     MaxExecutorThreads: Integer;
     /// <summary>Max queue capacity for task executor (default: 1024).</summary>
     MaxQueueCapacity: Integer;

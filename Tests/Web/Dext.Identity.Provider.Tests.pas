@@ -80,6 +80,8 @@ type
     procedure Refresh_BusyLock_ReturnsBusyAndKeepsToken;
     [Test]
     procedure Refresh_AbandonedWait_DoesNotConsume;
+    [Test]
+    procedure Refresh_ConcurrentDifferentUsers_AllSucceed;
   end;
 
 implementation
@@ -767,6 +769,51 @@ begin
   finally
     Holder.Free;
     Idp.Free;
+    if TDirectory.Exists(Dir) then
+      TDirectory.Delete(Dir, True);
+  end;
+end;
+
+procedure TIdentityProviderTests.Refresh_ConcurrentDifferentUsers_AllSucceed;
+var
+  Dir: string;
+  Providers: array[0..7] of TIdentityProvider;
+  Tokens: array[0..7] of string;
+  OkCount: Integer;
+  BusyCount: Integer;
+  i: Integer;
+  Login: TIdentityLoginResult;
+begin
+  Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-conc-' + FormatDateTime('hhnnsszzz', Now));
+  TDirectory.CreateDirectory(Dir);
+  OkCount := 0;
+  BusyCount := 0;
+  for i := 0 to 7 do
+    Providers[i] := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
+  try
+    for i := 0 to 7 do
+    begin
+      Providers[0].RegisterUser('user' + IntToStr(i) + '@example.com', 'password-1');
+      Login := Providers[i].Login('user' + IntToStr(i) + '@example.com', 'password-1');
+      Should(Login.Ok).BeTrue;
+      Tokens[i] := Login.RefreshToken;
+    end;
+    TParallel.For(0, 7,
+      procedure(Index: Integer)
+      var
+        Rotated: TIdentityLoginResult;
+      begin
+        Rotated := Providers[Index].RotateRefresh(Tokens[Index]);
+        if Rotated.Ok then
+          TInterlocked.Increment(OkCount)
+        else if Rotated.ErrorCode = 'store_busy' then
+          TInterlocked.Increment(BusyCount);
+      end);
+    Should(BusyCount).Be(0);
+    Should(OkCount).Be(8);
+  finally
+    for i := 0 to 7 do
+      Providers[i].Free;
     if TDirectory.Exists(Dir) then
       TDirectory.Delete(Dir, True);
   end;
