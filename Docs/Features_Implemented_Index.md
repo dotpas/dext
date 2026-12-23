@@ -383,7 +383,6 @@ One of Dext's most powerful features: **automatic generation of full REST APIs f
 #### Dynamic Specification Mapping (QueryString Filters)
 - **11 Operators** automatically parsed from URL: `_eq`, `_neq`, `_gt`, `_gte`, `_lt`, `_lte`, `_cont` (LIKE %x%), `_sw` (LIKE x%), `_ew` (LIKE %x), `_in` (IN), `_null` (IS NULL).
 - **Pagination** — `?_limit=20&_offset=40` with **MaxPageSize** cap (default 100; fluent `.MaxPageSize(N)`, `0` disables) — S68.
-- **OData query options (S84)** — `$filter` (incl. `contains`/`startswith`/`endswith`), `$top`/`$skip`/`$orderby`/`$select`/`$expand`, `$count=true` → `@odata.count` wrapper.
 - **Sorting** — `?_orderby=price desc,name asc`.
 - **Name Resolution** — `ResolvePropertyName` via `TReflection.GetMetadata().GetHandlerBySnakeCase` to convert URL snake_case to Delphi property PascalCase.
 - Each filter generates an `IExpression` via `TStringExpressionParser.Parse` and is injected into the `ISpecification` — the same AST used by Smart Properties.
@@ -560,20 +559,6 @@ Exposes delta-tracking mechanisms and transport decompression.
 ---
 
 ## 5. Networking
-
-### 5.0 Dext.Mongo Document API (S81)
-- **`IMongoClient` / `IMongoDatabase` / `IMongoCollection`** — Document-oriented CRUD: `InsertOne`, `Find`, `FindOne`, `UpdateOne`, `DeleteOne`/`DeleteMany`, `CountDocuments`.
-- **Atlas URI** — `TMongoConnectionString` parses `mongodb://` and `mongodb+srv://`.
-- **POCO mapping** — `[BsonId]`, `[BsonElement]`, `[BsonIgnore]` via `TMongoMapper` / `TMongoCollectionOf<T>`.
-- **`TMemoryMongoStore`** — In-memory `IMongoDocumentStore` for tests/local; pluggable for future wire transport.
-- **DI** — `TMongoServiceExtensions.AddMongo`.
-- **Telemetry** — `Mongo.InsertOne` / `Mongo.Find` spans with `db.system=mongodb`.
-
-### 5.0.1 AddDextCloud (Front 2 §7)
-- **`AddDextCloud`** — Unified DI for storage / queue / email / document DB (`memory`, `minio`, `aws`, `azure` profiles).
-- **`IDextCloud`** — Facade over registered providers.
-- **Memory doubles** — `TMemoryStorageProvider` / Queue / Email / DocumentDb for local/unit paths.
-- **`dext new cloud`** — Project template with `/cloud/ping`.
 
 ### 5.1 High-Performance REST Client (`Dext.Net.RestClient`)
 - **Fluent API** — Consume APIs without visual components. Methods: `RestClient('url').BearerToken('...').Get<T>('/path').Await`.

@@ -13,8 +13,6 @@ Mergulhos profundos em infraestrutura e padrões avançados.
 7. [Keyed DI](keyed-di.md) - Chaves string e inteiro (S89)
 8. [FastItoa](fast-itoa.md) - Formatação de inteiro zero-alloc + batch SIMD (S29)
 9. [Distributed lock](distributed-lock.md) - Doubles RedLock + rate-limit em cluster
-10. [Schema do Studio](studio-schema.md) - `dext-schema.yaml` + mapper MVP
-11. [Stubs Tier 2](tier2-stubs.md) - Audit, saga, notifier, SBOM, stubs de protocolo
 12. [Diagnósticos e Debugging](diagnosticos-debugging.md) - Stack traces com alocação zero e símbolos assíncronos
 13. [Serialização e Globalização](serializacao-globalizacao.md) - Lidar com locales e formatos JSON
 14. [Pipeline de Resiliência](resiliencia.md) - Jitter/predicado, HardAbort, scheduler de teste

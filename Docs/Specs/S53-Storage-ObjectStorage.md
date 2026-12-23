@@ -176,7 +176,6 @@ Storage.UploadAsync('bucket', 'path/file.pdf', Stream, 'application/pdf').Await;
 - [ ] MinIO / Azurite / LocalStack container integration tests
 - [ ] Mongo Atlas wire (tracked under [S81](S81-Dext-Mongo.md))
 
-Operator install / subscribe matrix (env vars and what is gated): [Book — External cloud resources](../Book/08-testing/external-cloud-resources.md).
 
 ## 6. Verification Plan
 

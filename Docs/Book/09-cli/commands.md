@@ -15,9 +15,7 @@ Overview of all `dext` CLI commands.
 | `scaffold` | Generate entities from DB |
 | `generate client` | OpenAPI JSON → Delphi REST client |
 | `doc` | HTML docs; optional `--markdown` / `--openapi` |
-| `new cloud` / `new lambda` / `new mongo-api` | Evolution scaffolds (cloud DI, Lambda bootstrap, Mongo API) |
-| `new azure-function` / `new apphost` / `new ai-agent` | Azure Functions, Aspire AppHost, AI chat host |
-| `publish lambda` | Package Lambda (`--dry-run` supported) |
+| `new ai-agent` | AI chat host |
 | `add mcp-tools` | Scaffold MCP tool stubs into a project |
 | `ui` | Start web dashboard |
 | `config:init` | Initialize configuration |

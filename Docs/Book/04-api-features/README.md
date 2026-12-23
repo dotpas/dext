@@ -14,7 +14,6 @@ Essential features for building production-ready APIs.
 8. [Validation](validation.md) - Dynamic & type-safe request validation
 9. [Gateway Lite](gateway-lite.md) - Path/host proxy, yaml/BFF/Hub-WS/gRPC stubs (S83)
 10. [HybridCache](hybrid-cache.md) - L1/L2 cache with tags, stampede metrics, deep health
-11. [OData on DataAPI](odata-dataapi.md) - `$filter` / `$expand` / `$metadata` / `$batch` / `?q=`
 
 ## Quick Examples
 

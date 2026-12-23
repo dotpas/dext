@@ -37,5 +37,3 @@ Builder := TDextContainerBuilder.Create('postgres:16')
 | `TDextContainerImages.Mongo` | MongoDB |
 
 States: `csCreated` → `csStarting` → `csRunning` / `csStopped` / `csFailed`. Docker-backed runtime remains a later swap behind `IDextContainerRuntime`.
-
-Live cloud emulator guidance: [External cloud resources](external-cloud-resources.md).

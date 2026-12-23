@@ -87,17 +87,10 @@ Status | Task | Spec | Description
 > **Living plan:** [roadmap/EVOLUTION_2026.md](roadmap/EVOLUTION_2026.md) — waves A–E, decisions (Gateway/OData/GraphQL, Mongo, Lambda, Search, UI DSL).
 
 ### Landed this Evolution track
-- [x] **Dext.Lambda MVP**: [S80](Specs/S80-Dext-Lambda.md) loop Runtime API `provided.al2023` + adapter Function URL / HTTP API (CLI/RIE ainda abertos).
-- [x] **Dext.Lambda MVP**: [S80](Specs/S80-Dext-Lambda.md) `provided.al2023` Runtime API loop + Function URL / HTTP API adapter (CLI/RIE still open).
-- [x] **Cloud Object Storage (S53)**: [S53](Specs/S53-Storage-ObjectStorage.md) S3/Azure + SQS/Service Bus + SES/SendGrid + Cosmos (`UseS3`/`UseAzureBlob`/`UseSqs`/`UseServiceBus`/`UseSes`/`UseSendGrid`/`UseCosmosDb`) — container tests / Mongo (S81) still open.
-- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) API de documentos + URI Atlas + CRUD/Find em memória (wire/Atlas live ainda aberto).
-- [x] **Dext.Mongo MVP**: [S81](Specs/S81-Dext-Mongo.md) Document API + Atlas URI + in-memory CRUD/Find (wire/Atlas live still open).
 - [x] **Dext.Search (memory + SQLite FTS5)**: [S82](Specs/S82-Dext-Search.md) `IDextSearch` + memory fallback + local `spSqliteFts5` (other dialects deferred).
 - [x] **Outbox Transacional & Idempotência (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Outbox na mesma TX + relay + Idempotency-Key HTTP (inbox/métricas de lag ainda abertos).
 - [x] **Transactional Outbox & Idempotency (MVP)**: [S85](Specs/S85-Transactional-Outbox.md) Same-TX outbox + relay + HTTP Idempotency-Key (inbox/lag metrics still open).
 - [x] **AddDextAI (local MVP)**: [S79](Specs/S79-AddDextAI.md) `AddDextAI` + `ChatStream` + SSE `MapAIChatStream` + `dext new ai-agent` (Hubs/MCP-bridge/RAG deferred).
-- [x] **OData no DataAPI (extras locais)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/`contains`/`startswith`/`endswith`; CSDL/batch adiados.
-- [x] **OData on DataAPI (local extras)**: [S84](Specs/S84-OData-DataAPI.md) `$filter`/`$count`/`contains`/`startswith`/`endswith`; CSDL/batch deferred.
 - [x] **Gateway Lite (local extras)**: [S83](Specs/S83-Gateway-Lite.md) Path/host proxy + edge JWT + FixedWindow + trace (Redis/yaml/Hubs deferred).
 - [x] **HybridCache & Health profundo (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + probes Degraded/processo/cache.
 - [x] **HybridCache & Deep Health (MVP)**: [S87](Specs/S87-HybridCache-DeepHealth.md) L1+L2 GetOrCreate + Degraded/process/cache probes.
@@ -123,7 +116,6 @@ Status | Task | Spec | Description
 
 ### Wave E / platform
 - [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT edge shipped; Redis/yaml/Hubs still open.
-- [x] **OData on DataAPI (local)**: [S84](Specs/S84-OData-DataAPI.md) `$count` + string functions; CSDL still open.
 - [ ] **GraphQL**: Thin/native layer only with proven demand.
 - [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) memory+VCL product slice shipped; FMX/Skia/Web still open.
 - [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).
@@ -230,7 +222,6 @@ Status | Tarefa | Spec | Descrição
 
 ### Onda E / plataforma
 - [x] **Gateway Lite (local)**: [S83](Specs/S83-Gateway-Lite.md) JWT na borda; Redis/yaml/Hubs abertos.
-- [x] **OData no DataAPI (local)**: [S84](Specs/S84-OData-DataAPI.md) `$count` + funções; CSDL aberto.
 - [ ] **GraphQL**: camada thin só com demanda comprovada.
 - [ ] **UI multi-renderer DSL**: [S86](Specs/S86-Dext-UI-DSL.md) fatia memory+VCL enviada; FMX/Skia/Web ainda abertos.
 - [ ] **Dext Studio**: [S15](Specs/S15-Dext-Studio-IDE-Expert.md).

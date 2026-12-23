@@ -13,8 +13,6 @@ Deep dives into infrastructure and advanced patterns.
 7. [Keyed DI](keyed-di.md) - String and integer service keys (S89)
 8. [FastItoa](fast-itoa.md) - Zero-alloc integer formatting + SIMD batch (S29)
 9. [Distributed lock](distributed-lock.md) - RedLock-style + cluster rate-limit doubles
-10. [Studio schema](studio-schema.md) - `dext-schema.yaml` + mapper MVP
-11. [Tier 2 stubs](tier2-stubs.md) - Audit, saga, notifier, SBOM, protocol stubs
 12. [Event Bus](event-bus.md) - In-process publish/subscribe with DI integration
 13. [Event Bus Comparison](event-bus-comparison.md) - Dext vs Delphi Event Bus vs NX Horizon
 14. [Diagnostics & Debugging](diagnostics-debugging.md) - Zero-allocation stack traces and async symbols

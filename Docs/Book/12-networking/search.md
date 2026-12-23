@@ -42,4 +42,4 @@ When search is registered in DI, DataAPI list endpoints accept `?q=` and return 
 GET /api/products?q=widget sku
 ```
 
-See [OData on DataAPI](../04-api-features/odata-dataapi.md) and [S82](../../Specs/S82-Dext-Search.md).
+See [S82](../../Specs/S82-Dext-Search.md).
