@@ -380,6 +380,8 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>True while the client connection is still open.</summary>
+    function IsConnected: Boolean;
     /// <summary>TLS version reported by Http.sys, or empty when the OS did not report it.</summary>
     function GetTlsVersion: string;
     /// <summary>TLS cipher reported by Http.sys, or empty when the OS did not report it.</summary>
@@ -1879,8 +1881,10 @@ begin
     raise EInvalidOp.Create('Headers already sent');
   FStatusCode := ACode;
   if AReason <> '' then
-    ReasonStr := AReason
+    ReasonStr := StripHeaderCtl(AReason)
   else
+    ReasonStr := 'OK';
+  if ReasonStr = '' then
     ReasonStr := 'OK';
 
   FReasonLen := WideCharToMultiByte(CP_UTF8, 0, PChar(ReasonStr), Length(ReasonStr), @FReasonBuffer[0], SizeOf(FReasonBuffer) - 1, nil, nil);
@@ -2779,6 +2783,11 @@ end;
 function TDextHttpSysConnection.IsSecure: Boolean;
 begin
   Result := FSecure;
+end;
+
+function TDextHttpSysConnection.IsConnected: Boolean;
+begin
+  Result := FReqQueue <> 0;
 end;
 
 function TDextHttpSysConnection.GetTlsVersion: string;

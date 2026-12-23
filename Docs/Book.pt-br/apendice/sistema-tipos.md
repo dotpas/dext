@@ -20,7 +20,7 @@ Quando você define uma propriedade na sua Entidade ou DTO, o Dext faz o mapeame
 ## Tipos Nativos Dext
 
 ### TUUID (Dext.Core.Types)
-Suporte nativo para UUIDs modernos (RFC 9562), incluindo **UUID v7** (totalmente ordenável por tempo).
+Suporte nativo para UUIDs modernos (RFC 9562), incluindo **UUID v7** (totalmente ordenável por tempo). `NewV7` lê o relógio uma vez, em UTC.
 
 ### Nullable<T> (Dext.Core.Types)
 Permite que tipos primitivos como `Integer` ou `Boolean` aceitem valores nulos do banco de dados ou requisições JSON.

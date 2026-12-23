@@ -365,7 +365,8 @@ implementation
 uses
   Dext.Logging.Global,
   Dext.Utils,
-  Dext.Http.Safety;
+  Dext.Http.Safety,
+  Dext.Identity.Provider;
 
 function UrlDecode(const AStr: string): string;
 var
@@ -602,7 +603,7 @@ begin
       SetString(Value, EqP + 1, AmpP - (EqP + 1));
       DecodedKey := UrlDecode(Key);
       DecodedValue := UrlDecode(Value);
-      if QueryPairRejected(PairCount, DecodedKey, DecodedValue) then
+      if PairCount >= MaxQueryPairs then
         Break;
       Result.SetItem(DecodedKey, DecodedValue);
       Inc(PairCount);
@@ -613,7 +614,7 @@ begin
       if Key <> '' then
       begin
         DecodedKey := UrlDecode(Key);
-        if QueryPairRejected(PairCount, DecodedKey, '') then
+        if PairCount >= MaxQueryPairs then
           Break;
         Result.SetItem(DecodedKey, '');
         Inc(PairCount);
@@ -1254,6 +1255,8 @@ begin
         Ctx := TDextNativeHttpContext.Create(AConnection, ARequest, AResponse, FServices);
         FPipeline(Ctx);
       except
+        on E: EIdentityStoreParked do
+          raise;
         on E: Exception do
         begin
           AResponse.SetStatus(500);

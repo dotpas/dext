@@ -51,9 +51,19 @@ type
     [Test]
     procedure ChunkedBareLf_IsBadRequest;
     [Test]
+    procedure ChunkedExtensionBareLf_IsBadRequest;
+    [Test]
+    procedure ChunkedTrailerBareLf_IsBadRequest;
+    [Test]
     procedure Jwt_HeaderAlgMustMatchConfiguredAlgorithm;
     [Test]
     procedure Jwt_PemSecretIsRejectedForHs256;
+    [Test]
+    procedure Jwt_ExpIsUtcAndExpiredTokenIsRejected;
+    [Test]
+    procedure UuidV7_TimestampIsUtc;
+    [Test]
+    procedure UuidV7_TimestampsDoNotGoBackward;
     [Test]
     procedure DataApi_RequireAuthentication_DefaultsToTrue;
     [Test]
@@ -64,6 +74,8 @@ implementation
 
 uses
   System.SysUtils,
+  System.DateUtils,
+  System.NetEncoding,
   Dext.Assertions,
   Dext.Security.Csprng,
   Dext.Http.Safety,
@@ -129,6 +141,28 @@ begin
     .Be(Ord(hcrBadRequest));
 end;
 
+procedure TSecurityHardeningTests.ChunkedExtensionBareLf_IsBadRequest;
+var
+  Raw: TBytes;
+  Decoded: TBytes;
+  FramingEnd: Integer;
+begin
+  Raw := TEncoding.ASCII.GetBytes('3;x'#10'y'#13#10'abc'#13#10'0'#13#10#13#10);
+  Should(Ord(TDextHttpChunked.TryDecode(Raw, 0, Length(Raw), Decoded, FramingEnd)))
+    .Be(Ord(hcrBadRequest));
+end;
+
+procedure TSecurityHardeningTests.ChunkedTrailerBareLf_IsBadRequest;
+var
+  Raw: TBytes;
+  Decoded: TBytes;
+  FramingEnd: Integer;
+begin
+  Raw := TEncoding.ASCII.GetBytes('0'#13#10'X: y'#10'Z: q'#13#10#13#10);
+  Should(Ord(TDextHttpChunked.TryDecode(Raw, 0, Length(Raw), Decoded, FramingEnd)))
+    .Be(Ord(hcrBadRequest));
+end;
+
 procedure TSecurityHardeningTests.Jwt_HeaderAlgMustMatchConfiguredAlgorithm;
 var
   Hs: IJwtTokenHandler;
@@ -161,6 +195,97 @@ begin
     '-----BEGIN PUBLIC KEY-----'#10'abc'#10'-----END PUBLIC KEY-----', '', '', 60);
   Validation := Verifier.ValidateToken(Token);
   Should(Validation.IsValid).BeFalse;
+end;
+
+function JwtPayloadJson(const AToken: string): string;
+var
+  Parts: TArray<string>;
+  Payload: string;
+begin
+  Parts := AToken.Split(['.']);
+  Payload := Parts[1];
+  Payload := StringReplace(Payload, '-', '+', [rfReplaceAll]);
+  Payload := StringReplace(Payload, '_', '/', [rfReplaceAll]);
+  while (Length(Payload) mod 4) <> 0 do
+    Payload := Payload + '=';
+  Result := TEncoding.UTF8.GetString(TNetEncoding.Base64.DecodeStringToBytes(Payload));
+end;
+
+function JwtExp(const AToken: string): Int64;
+var
+  Json, Tail: string;
+  StartAt, EndAt: Integer;
+begin
+  Json := JwtPayloadJson(AToken);
+  StartAt := Pos('"exp":', Json);
+  Tail := Copy(Json, StartAt + 6, MaxInt);
+  EndAt := 1;
+  while (EndAt <= Length(Tail)) and CharInSet(Tail[EndAt], ['0'..'9']) do
+    Inc(EndAt);
+  Result := StrToInt64(Copy(Tail, 1, EndAt - 1));
+end;
+
+procedure TSecurityHardeningTests.Jwt_ExpIsUtcAndExpiredTokenIsRejected;
+var
+  Handler: IJwtTokenHandler;
+  Expired: IJwtTokenHandler;
+  Token: string;
+  Exp: Int64;
+  NowUtc: Int64;
+  Validation: TJwtValidationResult;
+begin
+  Handler := TJwtTokenHandler.Create('hardening-secret-key', '', '', 60);
+  Token := Handler.GenerateToken([TClaim.Create('sub', '1')]);
+  Exp := JwtExp(Token);
+  NowUtc := DateTimeToUnix(Now, False);
+  Should(Exp > NowUtc).BeTrue;
+  Should(Exp <= NowUtc + 60 * 60 + 5).BeTrue;
+  Validation := Handler.ValidateToken(Token);
+  Should(Validation.IsValid).BeTrue;
+
+  Expired := TJwtTokenHandler.Create('hardening-secret-key', '', '', -1);
+  Token := Expired.GenerateToken([TClaim.Create('sub', '1')]);
+  Validation := Expired.ValidateToken(Token);
+  Should(Validation.IsValid).BeFalse;
+  Should(Validation.ErrorMessage).Be('Token expired');
+end;
+
+procedure TSecurityHardeningTests.UuidV7_TimestampIsUtc;
+var
+  Id: TUUID;
+  Bytes: TArray<Byte>;
+  Stamp, NowMs, Delta: Int64;
+begin
+  Id := TUUID.NewV7;
+  Bytes := Id.ToBytes;
+  Stamp := (Int64(Bytes[0]) shl 40) or (Int64(Bytes[1]) shl 32) or
+    (Int64(Bytes[2]) shl 24) or (Int64(Bytes[3]) shl 16) or
+    (Int64(Bytes[4]) shl 8) or Bytes[5];
+  NowMs := DateTimeToUnix(Now, False) * 1000 + MillisecondOf(Now);
+  Delta := Stamp - NowMs;
+  if Delta < 0 then
+    Delta := -Delta;
+  Should(Delta < 5000).BeTrue;
+end;
+
+procedure TSecurityHardeningTests.UuidV7_TimestampsDoNotGoBackward;
+var
+  Previous, Current: Int64;
+  Id: TUUID;
+  Bytes: TArray<Byte>;
+  i: Integer;
+begin
+  Previous := 0;
+  for i := 1 to 20000 do
+  begin
+    Id := TUUID.NewV7;
+    Bytes := Id.ToBytes;
+    Current := (Int64(Bytes[0]) shl 40) or (Int64(Bytes[1]) shl 32) or
+      (Int64(Bytes[2]) shl 24) or (Int64(Bytes[3]) shl 16) or
+      (Int64(Bytes[4]) shl 8) or Bytes[5];
+    Should(Current >= Previous).BeTrue;
+    Previous := Current;
+  end;
 end;
 
 procedure TSecurityHardeningTests.DataApi_RequireAuthentication_DefaultsToTrue;

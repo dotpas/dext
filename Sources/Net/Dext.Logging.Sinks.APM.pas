@@ -37,6 +37,7 @@ type
     FFlushIntervalMs: Integer;
     FLastFlushTime: TDateTime;
     FActiveTask: IAsyncTask;
+    FInFlight: Integer;
     procedure FlushInternal;
   protected
     procedure Emit(const Entry: TLogEntry); virtual;
@@ -99,7 +100,10 @@ end;
 destructor TBatchingTelemetrySink.Destroy;
 begin
   Flush;
+  while TInterlocked.CompareExchange(FInFlight, 0, 0) <> 0 do
+    TThread.Sleep(1);
   FLock.Free;
+  FLock := nil;
   inherited;
 end;
 
@@ -123,18 +127,29 @@ end;
 
 procedure TBatchingTelemetrySink.Flush;
 var
-  LTask: IAsyncTask;
+  Task: IAsyncTask;
 begin
+  if FLock = nil then
+    Exit;
+  TMonitor.Enter(FLock);
+  try
+    Task := FActiveTask;
+  finally
+    TMonitor.Exit(FLock);
+  end;
+  if Task <> nil then
+    Task.Wait;
+
   TMonitor.Enter(FLock);
   try
     FlushInternal;
-    LTask := FActiveTask;
+    Task := FActiveTask;
   finally
     TMonitor.Exit(FLock);
   end;
 
-  if LTask <> nil then
-    LTask.Wait;
+  if Task <> nil then
+    Task.Wait;
 end;
 
 procedure TBatchingTelemetrySink.FlushInternal;
@@ -146,25 +161,38 @@ begin
   FQueue.Clear;
   FLastFlushTime := Now;
 
-  FActiveTask := TAsyncTask.Run(
-    procedure
-    begin
-      try
+  TInterlocked.Increment(FInFlight);
+  try
+    FActiveTask := TAsyncTask.Run(
+      procedure
+      var
+        Lock: TObject;
+      begin
         try
-          SendBatch(BatchCopy);
-        except
-          // Protect pipeline from logging service crashes
-        end;
-      finally
-        TMonitor.Enter(FLock);
-        try
-          FActiveTask := nil;
+          try
+            SendBatch(BatchCopy);
+          except
+            // Protect pipeline from logging service crashes
+          end;
         finally
-          TMonitor.Exit(FLock);
+          Lock := FLock;
+          if Lock <> nil then
+          begin
+            TMonitor.Enter(Lock);
+            try
+              FActiveTask := nil;
+            finally
+              TMonitor.Exit(Lock);
+            end;
+          end;
+          TInterlocked.Decrement(FInFlight);
         end;
-      end;
-    end
-  ).Start;
+      end
+    ).Start;
+  except
+    TInterlocked.Decrement(FInFlight);
+    raise;
+  end;
 end;
 
 { TSeqLogSink }
@@ -182,7 +210,7 @@ var
   Entry: TLogEntry;
   Payload: string;
   Client: TRestClient;
-  LvlStr: string;
+  LevelText: string;
   Stream: TStringStream;
 begin
   if Length(Batch) = 0 then Exit;
@@ -192,17 +220,17 @@ begin
     for Entry in Batch do
     begin
       case Entry.Level of
-        TLogLevel.Trace: LvlStr := 'Verbose';
-        TLogLevel.Debug: LvlStr := 'Debug';
-        TLogLevel.Information: LvlStr := 'Information';
-        TLogLevel.Warning: LvlStr := 'Warning';
-        TLogLevel.Error: LvlStr := 'Error';
-        TLogLevel.Critical: LvlStr := 'Fatal';
-        else LvlStr := 'Information';
+        TLogLevel.Trace: LevelText := 'Verbose';
+        TLogLevel.Debug: LevelText := 'Debug';
+        TLogLevel.Information: LevelText := 'Information';
+        TLogLevel.Warning: LevelText := 'Warning';
+        TLogLevel.Error: LevelText := 'Error';
+        TLogLevel.Critical: LevelText := 'Fatal';
+        else LevelText := 'Information';
       end;
 
       SB.Append('{"@t":"').Append(DateToISO8601(Entry.TimeStamp, True)).Append('",');
-      SB.Append('"@l":"').Append(LvlStr).Append('",');
+      SB.Append('"@l":"').Append(LevelText).Append('",');
       SB.Append('"@m":"').Append(Entry.FormattedMessage.Replace('\', '\\').Replace('"', '\"').Replace(#13, '\r').Replace(#10, '\n')).Append('"');
       if not Entry.TraceId.IsEmpty then
         SB.Append(',"TraceId":"').Append(Entry.TraceId.ToString).Append('"');
@@ -249,7 +277,7 @@ var
   SB: TStringBuilder;
   I: Integer;
   Entry: TLogEntry;
-  LUnixTimeNano: Int64;
+  UnixTimeNano: Int64;
   SevNum: Integer;
   SevText: string;
 begin
@@ -272,7 +300,7 @@ begin
       Entry := Batch[I];
       if I > 0 then SB.Append(',');
 
-      LUnixTimeNano := Int64(Round((Entry.TimeStamp - 25569.0) * 86400.0)) * 1000000000 +
+      UnixTimeNano := Int64(Round((Entry.TimeStamp - 25569.0) * 86400.0)) * 1000000000 +
                        Int64(MilliSecondOf(Entry.TimeStamp)) * 1000000;
 
       case Entry.Level of
@@ -286,7 +314,7 @@ begin
       end;
 
       SB.Append('{');
-      SB.Append('"timeUnixNano": "').Append(IntToStr(LUnixTimeNano)).Append('",');
+      SB.Append('"timeUnixNano": "').Append(IntToStr(UnixTimeNano)).Append('",');
       SB.Append('"severityNumber": ').Append(SevNum).Append(',');
       SB.Append('"severityText": "').Append(SevText).Append('",');
       SB.Append('"body": {"stringValue": "').Append(Entry.FormattedMessage.Replace('\', '\\').Replace('"', '\"').Replace(#13, '\r').Replace(#10, '\n')).Append('"}');

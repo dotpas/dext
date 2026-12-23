@@ -214,6 +214,16 @@ type
     function GetLocalPort: Word;
     /// <summary>Returns True if the connection is running over HTTPS/TLS.</summary>
     function IsSecure: Boolean;
+    /// <summary>
+    ///   True while the client socket is still open. A TLS close_notify
+    ///   counts as disconnected even when ciphertext is still unread.
+    ///   The check does not consume bytes that belong to a later request.
+    ///   A close_notify that arrives with a complete request still allows
+    ///   that request to be answered. A later TCP FIN or RST counts as
+    ///   disconnected even when close_notify already marked the peer closed.
+    ///   A close during the handler counts as disconnected.
+    /// </summary>
+    function IsConnected: Boolean;
     /// <summary>Closes the client connection abruptly.</summary>
     procedure Close;
 

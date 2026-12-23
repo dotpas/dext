@@ -166,8 +166,12 @@ implementation
 { TSpanEnumerator<T> }
 
 function TSpanEnumerator<T>.GetCurrent: T;
+type
+  PItem = ^T;
 begin
-  Move(PByte(FData)[FIndex * SizeOf(T)], Result, SizeOf(T));
+  // Assignment keeps managed values alive. A raw Move would copy a string
+  // pointer without raising its reference count.
+  Result := PItem(NativeInt(FData) + NativeInt(FIndex) * SizeOf(T))^;
 end;
 
 function TSpanEnumerator<T>.MoveNext: Boolean;
@@ -205,10 +209,12 @@ begin
 end;
 
 function TSpan<T>.GetItem(AIndex: Integer): T;
+type
+  PItem = ^T;
 begin
   if (AIndex < 0) or (AIndex >= FLength) then
     raise ERangeError.Create('Span index out of range');
-  Move(PByte(FPtr)[AIndex * SizeOf(T)], Result, SizeOf(T));
+  Result := PItem(NativeInt(FPtr) + NativeInt(AIndex) * SizeOf(T))^;
 end;
 
 function TSpan<T>.GetLength: Boolean;
@@ -217,10 +223,12 @@ begin
 end;
 
 procedure TSpan<T>.SetItem(AIndex: Integer; const Value: T);
+type
+  PItem = ^T;
 begin
   if (AIndex < 0) or (AIndex >= FLength) then
     raise ERangeError.Create('Span index out of range');
-  Move(Value, PByte(FPtr)[AIndex * SizeOf(T)], SizeOf(T));
+  PItem(NativeInt(FPtr) + NativeInt(AIndex) * SizeOf(T))^ := Value;
 end;
 
 function TSpan<T>.Slice(AStart: Integer): TSpan<T>;
@@ -292,10 +300,12 @@ begin
 end;
 
 function TReadOnlySpan<T>.GetItem(AIndex: Integer): T;
+type
+  PItem = ^T;
 begin
   if (AIndex < 0) or (AIndex >= FLength) then
     raise ERangeError.Create('Span index out of range');
-  Move(PByte(FPtr)[AIndex * SizeOf(T)], Result, SizeOf(T));
+  Result := PItem(NativeInt(FPtr) + NativeInt(AIndex) * SizeOf(T))^;
 end;
 
 function TReadOnlySpan<T>.GetLength: Boolean;

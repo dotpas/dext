@@ -59,7 +59,17 @@ uses
   Dext.Web.Gateway in '..\..\Sources\Web\Dext.Web.Gateway.pas',
   Dext.Web in '..\..\Sources\Web\Dext.Web.pas',
   Dext.Web.SecurityHardening.Tests in 'Dext.Web.SecurityHardening.Tests.pas',
-  Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas';
+  Dext.Identity.Provider in '..\..\Sources\Web\Dext.Identity.Provider.pas',
+  Dext.Identity.Provider.Tests in 'Dext.Identity.Provider.Tests.pas',
+  Dext.Identity.OAuth in '..\..\Sources\Web\Dext.Identity.OAuth.pas',
+  Dext.Identity.OAuth.Tests in 'Dext.Identity.OAuth.Tests.pas',
+  Dext.Net.Security in '..\..\Sources\Net\Dext.Net.Security.pas',
+  Dext.Net.Security.OpenSSL in '..\..\Sources\Net\Dext.Net.Security.OpenSSL.pas',
+  Dext.Net.Security.TestCerts in '..\Net\Dext.Net.Security.TestCerts.pas',
+  Dext.Identity.TlsClose.Tests in 'Dext.Identity.TlsClose.Tests.pas',
+  Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas',
+  Dext.Server.ResponseHeaders in '..\..\Sources\Server\Dext.Server.ResponseHeaders.pas',
+  Dext.Server.ResponseHeaders.Tests in 'Dext.Server.ResponseHeaders.Tests.pas';
 
 begin
   SetConsoleCharSet();
@@ -109,7 +119,11 @@ begin
         TS68FrameworkGapTests,
         TMapPatchTests,
         TSecurityHardeningTests,
+        TIdentityProviderTests,
+        TIdentityOAuthTests,
+        TIdentityTlsCloseTests,
         TDotNetGapTests,
+        TResponseHeaderBoundTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,

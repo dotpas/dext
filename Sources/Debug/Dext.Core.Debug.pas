@@ -1189,12 +1189,20 @@ finalization
   UninstallExceptionCallStack;
   // A short-lived process can end while the background task is still parsing
   // the .map: cancel it and wait, so the task never touches freed globals.
-  if Assigned(MapLoadTask) then
-  begin
-    MapLoadCancelled := True;
-    if Assigned(MapReadyEvent) then
-      MapReadyEvent.WaitFor(10000);
+  // The pool can destroy the task object before this unit finalizes.
+  // Release the interface when it is still valid. If that release fails,
+  // clear the pointer so process exit does not stop on an invalid interface.
+  MapLoadCancelled := True;
+  if Assigned(MapLoadTokenSource) then
+    MapLoadTokenSource.Cancel;
+  // Release builds never start the map load, so MapReadyEvent stays unset.
+  // Waiting here would add 10 seconds to every process exit.
+  if (MapLoadAttempted or Assigned(MapLoadTask)) and Assigned(MapReadyEvent) then
+    MapReadyEvent.WaitFor(10000);
+  try
     MapLoadTask := nil;
+  except
+    PPointer(@MapLoadTask)^ := nil;
   end;
   MapLoadTokenSource.Free;
   MapReadyEvent.Free;

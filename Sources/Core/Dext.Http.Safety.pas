@@ -62,7 +62,9 @@ function JsEncode(const AText: string): string;
 
 /// <summary>
 ///   True when adding another query pair would exceed MaxQueryPairs, or when
-///   the decoded key or value exceeds MaxQueryValueChars.
+///   the decoded key or value exceeds MaxQueryValueChars. Query parsers keep
+///   an oversized pair and continue with the pairs after it, and still stop
+///   at MaxQueryPairs.
 /// </summary>
 function QueryPairRejected(APairCount: Integer; const AKey, AValue: string): Boolean;
 

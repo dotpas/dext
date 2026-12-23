@@ -359,7 +359,7 @@ begin
         Value := Copy(AQuery, EqIdx + 1, EndIdx - EqIdx);
         DecodedKey := TNetEncoding.URL.Decode(Key);
         DecodedValue := TNetEncoding.URL.Decode(Value);
-        if QueryPairRejected(PairCount, DecodedKey, DecodedValue) then
+        if PairCount >= MaxQueryPairs then
           Break;
         Result.AddOrSetValue(DecodedKey, DecodedValue);
         Inc(PairCount);
@@ -368,7 +368,7 @@ begin
       begin
         Key := Copy(AQuery, StartIdx, EndIdx - StartIdx + 1);
         DecodedKey := TNetEncoding.URL.Decode(Key);
-        if QueryPairRejected(PairCount, DecodedKey, '') then
+        if PairCount >= MaxQueryPairs then
           Break;
         Result.AddOrSetValue(DecodedKey, '');
         Inc(PairCount);

@@ -88,6 +88,8 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>True while the client socket is still open.</summary>
+    function IsConnected: Boolean;
     /// <summary>Negotiated TLS version, or empty when the socket is plain.</summary>
     function GetTlsVersion: string;
     /// <summary>Negotiated TLS cipher, or empty when the socket is plain.</summary>
@@ -564,6 +566,32 @@ end;
 function TDextIocpConnection.IsSecure: Boolean;
 begin
   Result := FTLS <> nil;
+end;
+
+function TDextIocpConnection.IsConnected: Boolean;
+var
+  Buf: Byte;
+  Received: Integer;
+  ReadSet: TFDSet;
+  Timeout: TTimeVal;
+begin
+  Result := False;
+  if FSocket = INVALID_SOCKET then
+    Exit;
+  if (FTLS <> nil) and (FTLS.GetLastIOStatus = tlsIOClosed) then
+    Exit;
+  FD_ZERO(ReadSet);
+  _FD_SET(FSocket, ReadSet);
+  Timeout.tv_sec := 0;
+  Timeout.tv_usec := 0;
+  if Winapi.WinSock2.select(0, @ReadSet, nil, nil, @Timeout) <= 0 then
+    Exit(True);
+  Received := Winapi.WinSock2.recv(FSocket, Buf, 1, MSG_PEEK);
+  if Received = 0 then
+    Exit;
+  if (FTLS <> nil) and (FTLS.GetLastIOStatus = tlsIOClosed) then
+    Exit;
+  Result := Received > 0;
 end;
 
 function TDextIocpConnection.GetTlsVersion: string;
@@ -1058,8 +1086,10 @@ begin
     raise EInvalidOp.Create('Headers already sent');
   FStatusCode := ACode;
   if AReason <> '' then
-    FReason := AReason
+    FReason := StripHeaderCtl(AReason)
   else
+    FReason := 'OK';
+  if FReason = '' then
     FReason := 'OK';
 end;
 

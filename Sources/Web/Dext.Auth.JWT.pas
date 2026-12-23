@@ -942,10 +942,10 @@ begin
     if FAudience <> '' then
       payloadJson.AppendFormat('"aud":"%s",', [FAudience]);
     
-    payloadJson.AppendFormat('"iat":%d,', [DateTimeToUnix(Now)]);
+    payloadJson.AppendFormat('"iat":%d,', [DateTimeToUnix(Now, False)]);
     
     expirationTime := IncMinute(Now, FExpirationMinutes);
-    payloadJson.AppendFormat('"exp":%d', [DateTimeToUnix(expirationTime)]);
+    payloadJson.AppendFormat('"exp":%d', [DateTimeToUnix(expirationTime, False)]);
     
     for claim in AClaims do
       payloadJson.AppendFormat(',"%s":"%s"', [claim.ClaimType, claim.Value]);
@@ -1706,7 +1706,7 @@ begin
     expTime := StrToInt64Def(expClaim, 0);
     if expTime > 0 then
     begin
-      if DateTimeToUnix(Now) > expTime then
+      if DateTimeToUnix(Now, False) > expTime then
       begin
         Result.ErrorMessage := 'Token expired';
         Exit;

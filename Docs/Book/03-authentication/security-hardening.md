@@ -6,13 +6,15 @@ The native servers, DataAPI, JWT handler, and HTTP client ship with safer defaul
 
 `TServerEngineOptions.MaxRequestBodySize` defaults to **16 MiB**. IOCP, HttpSys, and Epoll answer **413 Content Too Large** when the body exceeds that limit. Epoll uses the same strict parser as IOCP: it waits for the full `Content-Length` body, decodes `Transfer-Encoding: chunked`, rejects a non-digit `Content-Length`, and rejects `Content-Length` together with `Transfer-Encoding`.
 
-A chunked body whose size line or trailer ends with a bare LF (no CR) is **400 Bad Request**.
+A chunked body with a bare LF or a bare CR in the size line, the chunk extension, or a trailer is **400 Bad Request**, even when a later CRLF is present.
 
-Query strings keep at most **64** pairs. A decoded key or value longer than **4096** characters stops further pairs from being added.
+Query strings keep at most **64** pairs. A decoded key or value longer than **4096** characters is kept, and the pairs after it are still read.
+
+Each response keeps its own `Set-Cookie` values. Concurrent responses that write a cookie do not share that storage.
 
 ## Response headers
 
-A response header whose name or value contains CR, LF, or NUL is dropped. Download names in `Content-Disposition` lose quotes and path separators. The WebSocket handshake omits `Sec-WebSocket-Protocol` when that value contains those characters.
+A response header whose name or value contains CR, LF, or NUL is dropped. `SetStatus` removes CR, LF, and NUL from the reason phrase before the status line is written. Download names in `Content-Disposition` lose quotes and path separators. The WebSocket handshake omits `Sec-WebSocket-Protocol` when that value contains those characters.
 
 Static files and `TFileResult` send `X-Content-Type-Options: nosniff`. `UseSecurityHeaders` remains opt-in and already includes nosniff when you add it to the pipeline.
 
@@ -40,7 +42,7 @@ Gateway Lite does **not** copy the inbound `Authorization` header upstream unles
 
 ## Secrets, TLS info, accept hook
 
-`Dext.Security.Csprng` (`RandomBytes`, `RandomString`, `FillRandomBytes`) uses the OS CSPRNG. UUID v7 random bits come from that source.
+`Dext.Security.Csprng` (`RandomBytes`, `RandomString`, `FillRandomBytes`) uses the OS CSPRNG. UUID v7 random bits come from that source. `TUUID.NewV7` reads the clock once, so the 48-bit UTC timestamp does not step backward across a second boundary.
 
 On Epoll HTTPS, IOCP with Schannel, and HttpSys, query `IDextTlsInfo` on the connection for the negotiated version, cipher, and group. HttpSys fills those fields when Windows reports `HttpRequestInfoTypeSslProtocol` or `HttpQueryRequestProperty` cipher info. A field stays empty when the OS does not report it. Schannel reports the key-exchange strength as the group when Windows does not name the group.
 

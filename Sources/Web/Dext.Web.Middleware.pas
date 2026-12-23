@@ -366,6 +366,8 @@ begin
   except
     on E: Exception do
     begin
+      if E.ClassName = 'EIdentityStoreParked' then
+        raise;
       if FOptions.LogExceptions then
       begin
         SafeWriteLn(Format('[Exception] Unhandled: %s: %s', [E.ClassName, E.Message]));

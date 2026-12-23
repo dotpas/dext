@@ -64,7 +64,16 @@ type
     KeepAliveTimeoutSec: Integer;
     /// <summary>The IP address or host to bind the server to (default: '0.0.0.0').</summary>
     BindAddress: string;
-    /// <summary>Max threads for task executor (default: 0 - inline).</summary>
+    /// <summary>
+    ///   Max threads for the Epoll request executor. 0 uses the CPU count.
+    ///   Epoll always runs handlers on this executor so an I/O thread can keep
+    ///   accepting and reading while a handler waits. An identity store-lock
+    ///   wait stays inside the handler and starts a spare executor thread,
+    ///   so discovery still answers when every executor thread would otherwise
+    ///   be stuck. Spare threads stop after the waits end and release their
+    ///   stacks while the server is still running. The pipeline runs once
+    ///   for that waiting request.
+    /// </summary>
     MaxExecutorThreads: Integer;
     /// <summary>Max queue capacity for task executor (default: 1024).</summary>
     MaxQueueCapacity: Integer;

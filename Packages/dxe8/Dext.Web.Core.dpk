@@ -56,6 +56,8 @@ contains
   Dext.Auth.BasicAuth in '..\..\Sources\Web\Dext.Auth.BasicAuth.pas',
   Dext.Auth.Identity in '..\..\Sources\Web\Dext.Auth.Identity.pas',
   Dext.Auth.JWT in '..\..\Sources\Web\Dext.Auth.JWT.pas',
+  Dext.Identity.Provider in '..\..\Sources\Web\Dext.Identity.Provider.pas',
+  Dext.Identity.OAuth in '..\..\Sources\Web\Dext.Identity.OAuth.pas',
   Dext.Auth.Middleware in '..\..\Sources\Web\Dext.Auth.Middleware.pas',
   Dext.Caching in '..\..\Sources\Web\Dext.Caching.pas',
   Dext.Caching.Redis in '..\..\Sources\Web\Dext.Caching.Redis.pas',

@@ -154,6 +154,7 @@ var
   App: IWebApplication;
   Resp: IRestResponse;
   Options: TServerEngineOptions;
+  Attempt: Integer;
 begin
   App := WebApplication;
   try
@@ -173,9 +174,21 @@ begin
     try
       Should(App.Port).Be(9095);
 
-      Resp := RestClient('http://127.0.0.1:' + App.Port.ToString)
-        .Get('/testapp/ping')
-        .Await;
+      Attempt := 0;
+      while True do
+      begin
+        Inc(Attempt);
+        try
+          Resp := RestClient('http://127.0.0.1:' + App.Port.ToString)
+            .Get('/testapp/ping')
+            .Await;
+          Break;
+        except
+          if Attempt >= 40 then
+            raise;
+          Sleep(50);
+        end;
+      end;
 
       Should(Resp.StatusCode).Be(200);
       Should(Resp.ContentString).Be('PathBase=/testapp,Path=/ping');

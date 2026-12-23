@@ -301,7 +301,7 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
 
 ### 3.6 Hosting & Native Server
 - **IWebHost / IWebHostBuilder** — Hosting abstractions. Support for **Dynamic Ports (Port 0)** with automatic OS assignment.
-- **Server Adapters** — Indy (default, OpenSSL/Taurus SSL), **WebBroker Adapter** (ISAPI/CGI for IIS/Apache), **DCS Adapter** (Delphi-Cross-Socket, non-blocking), and **Native Server Engine** (kernel-mode `http.sys` on Windows and non-blocking `epoll` sockets on Linux).
+- **Server Adapters** — Indy (default, OpenSSL/Taurus SSL), **WebBroker Adapter** (ISAPI/CGI for IIS/Apache), **DCS Adapter** (Delphi-Cross-Socket, non-blocking), and **Native Server Engine** (kernel-mode `http.sys` on Windows and non-blocking `epoll` sockets on Linux). Epoll `Start` waits until the workers are listening, handlers run off the I/O thread, and HTTPS ALPN offers `http/1.1` only.
 - **Zero-Allocation HTTP Parser** (`TDextIocpHttpParser`) — Incremental parsing of HTTP/1.1 request headers directly from network buffers without intermediate heap allocations.
 - **IHostedService** — Background tasks with `StartAsync`/`StopAsync`. `TBackgroundService` with `Execute(ICancellationToken)`.
 - **IHostApplicationLifetime** — Tokens for `ApplicationStarted`, `ApplicationStopping`, `ApplicationStopped`.
@@ -314,7 +314,7 @@ MVC-style, class-based endpoints discovered by RTTI — the counterpart to Minim
 - **Kernel-level Pre-acceptance Optimization**: Implements socket-level `TCP_DEFER_ACCEPT` to postpone worker wake-ups until incoming payload arrives, and `TCP_FASTOPEN` (TFO) to support payload transmission in the initial SYN packet.
 - **Zero-Copy File Transmission (sendfile)**: Integrated support for direct file streaming using the non-blocking kernel `sendfile` system call, bypassing user-space copy buffers.
 - **Context Allocation Pooling**: Features a lock-free, thread-safe pre-allocated connection context pool (`TDextEpollContext`) to completely avoid heap fragmentation during highly concurrent connection spikes.
-- **Active Keep-Alive Sweep**: The worker sweep closes an in-flight request when the configured header wait, body rate, or body deadline expires, and closes an idle keep-alive connection after `KeepAliveTimeoutSec`, coupled with `SO_LINGER` socket teardown.
+- **Active Keep-Alive Sweep**: The worker sweep closes an in-flight request when the configured header wait, body rate, or body deadline expires, and closes an idle keep-alive connection after `KeepAliveTimeoutSec`, coupled with `SO_LINGER` socket teardown. A connection whose handler is still running is not treated as idle.
 - **Strict request framing**: Epoll uses the IOCP parser, waits for the full body, decodes chunked transfer, rejects CL+TE, and answers 413 when `MaxRequestBodySize` is exceeded. Bare LF in chunked framing is 400. `IDextTlsInfo` reports negotiated TLS version, cipher, and group. IOCP and Epoll default to a 30 second header wait. `MinRequestBodyDataRate` 0 uses a 240 bytes/sec minimum body rate.
 
 ### 3.7 Security, Identity & Authorization (S06)
@@ -325,7 +325,7 @@ Dext features a native, high-performance security and identity engine based on i
 ### 3.7.1 Cryptographic Engine and JWT Validation (`Dext.Auth.JWT`)
 - **TJwtTokenHandler** — JSON Web Token manager for HS256, RS256, ES256, and PS256. Header `alg` must match the configured algorithm. HS256 rejects PEM/JWK secrets. HMAC comparison is constant-time. RS256, ES256, and PS256 verify PEM and JWK with OpenSSL libcrypto on Windows and Linux, and issue tokens from a PEM private key.
 - **CSPRNG (`Dext.Security.Csprng`)** — `RandomBytes` / `RandomString` from BCrypt or `/dev/urandom`. UUID v7 random bits use this source.
-- **HTTP safety (`Dext.Http.Safety`)** — Drop response headers with CR/LF/NUL, sanitize download names, cap query pairs at 64 and decoded values at 4096 characters, HTML/JS encode.
+- **HTTP safety (`Dext.Http.Safety`)** — Drop response headers with CR/LF/NUL, sanitize download names, cap query pairs at 64, keep a decoded key or value longer than 4096 characters, and continue with later pairs, HTML/JS encode.
 - **Windows CNG Integration** — High-performance validation and signing dynamically leveraging Windows Native Cryptography APIs (`bcrypt.dll`), with a transparent fallback to `System.Hash` (Delphi XE8+) or Indy/OpenSSL for maximum compatibility across versions.
 - **Optimized Parsing** — Structured parsing of JWT tokens using fast string indexers (`IndexOf`) and memory spans (`TByteSpan`), avoiding heap allocations.
 - **Claims Handling** — Flexible claim records (`TClaim`) and a fluent identity builder (`TClaimsBuilder`).
@@ -339,7 +339,8 @@ Dext features a native, high-performance security and identity engine based on i
 - **Policy Engine** — Runtime registration and evaluation of complex custom policies through the `TAuthorizationPolicyRegistry` (e.g., minimum age requirements or custom scope checks).
 
 ### 3.7.4 Identity provider (`Dext.Identity.Provider`)
-- **TIdentityProvider** — Register, confirm email, login, TOTP second factor, lockout, confirmed-email account linking, CSPRNG refresh tokens, refresh rotation under an exclusive store lock, HTML-encoded login errors, and exact redirect URI match.
+- **TIdentityProvider** — Register, confirm email, login, TOTP second factor, lockout, confirmed-email account linking, CSPRNG refresh tokens, refresh rotation under an exclusive store lock, HTML-encoded login errors, and exact redirect URI match. Login and TOTP share that directory lock across instances. The store path is normalized. POSIX files are created as 0600. Every caller waits up to 12 seconds for a busy lock, then `/token` and `/idp/login` return 503 and do not consume the refresh or the pending ticket. The 12 second bound starts when the request first finds the lock busy. On Epoll the wait stays inside the handler and starts a spare executor thread, so discovery still answers, including above 66 waiting requests. Spare threads stop after those waits end and release their stacks while the server is still running. The pipeline runs once for that request. Concurrent refreshes wait their turn. A TLS close_notify counts as a disconnect, so an abandoned refresh is not consumed. A close_notify that arrives with a complete request still allows that request to be answered. A later TCP FIN or RST while the lock is held leaves the refresh unused. POSIX creates a new directory as 0700 and leaves an existing directory unchanged.
+- **TIdentityOAuthServer** — Discovery at `/.well-known/openid-configuration`, `/authorize`, `/token`, PKCE S256, single-use codes, exact redirect URI, refresh rotation, client credentials, introspection, and `/idp/login` for the login form. `client_secret` is body or Basic only. Introspection returns the issuing client id. A refresh token is active only for that client. A wrong TOTP code keeps the pending ticket. A `state` longer than 2048 characters, including a query `state` longer than 4096 characters, returns 400 and is not copied into `Location`.
 
 ### 3.7.5 External Identity Providers (OIDC)
 - **Plug-and-Play Methods** — Middleware extensions for out-of-the-box configuration of third-party identity providers via OIDC: `UseGoogleAuthentication`, `UseEntraIdAuthentication` (Azure AD), and `UseKeycloakAuthentication`.

@@ -431,7 +431,10 @@ TWebRouteHelpers.HasApiVersion(App.GetApplicationBuilder, '2.0');
 
 ## Hardening defaults
 
-- Query strings keep at most 64 pairs; decoded keys and values longer than 4096 characters are dropped.
+- Query strings keep at most 64 pairs. A decoded key or value longer than 4096 characters is kept, and later pairs are still read.
+- Each response keeps its own `Set-Cookie` values. Concurrent cookie writes do not share that storage.
+- Epoll takes and returns request task objects under a lock, so two requests cannot receive the same object.
+- A spare executor thread that stops after a store-lock wait releases its stack while the server is still running.
 - Response headers with CR, LF, or NUL are dropped. Static files and `TFileResult` send `X-Content-Type-Options: nosniff`.
 - `UseSecurityHeaders` stays opt-in.
 - See `Docs/Book/03-authentication/security-hardening.md`.

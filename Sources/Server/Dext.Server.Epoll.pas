@@ -40,6 +40,7 @@ uses
   Dext.Collections.Vector,
   Dext.Core.Span,
   Dext.Server.BoundedExecutor,
+  Dext.Server.TaskPool,
   Dext.Server.Engine.Interfaces,
   Dext.Server.Engine.Types,
   Dext.Server.Iocp.HttpParser,
@@ -47,6 +48,8 @@ uses
   Dext.Server.RequestTimeouts,
   Dext.Net.Security,
   Dext.Net.Security.OpenSSL,
+  Dext.Identity.Provider,
+  Dext.Server.ResponseHeaders,
   Dext.Web.ResponseWriter;
 
 type
@@ -114,7 +117,12 @@ type
     FTLSOutputStart: Integer;
     FTLSOutputEnd: Integer;
     FTLSHandshakeComplete: Boolean;
+    FPeerClosed: Integer;
+    FHandlerActive: Integer;
+    FClosedDuringHandler: Integer;
     procedure InitializeTLS(const AProvider: IDextTLSContextProvider);
+    /// <summary>Records that the peer closed the TCP or TLS session.</summary>
+    procedure MarkPeerClosed;
     function FeedTLS(const ABuffer: Pointer; ACount: Integer): Integer;
     procedure DrainTLSOutput;
     procedure FlushTLSOutput;
@@ -131,6 +139,8 @@ type
     Response: IDextRawResponse;
     OnRequest: TRequestEventHandler;
     Worker: TObject; // Ref to TDextEpollWorker
+    LockWaitDeadline: UInt64;
+    NextRetryTick: UInt64;
   end;
 
   /// <summary>
@@ -142,7 +152,12 @@ type
     FSocket: Integer;
     FConnectionId: UInt64;
     FTLS: IDextTLSEngine;
+    FContext: TDextEpollContext;
+    FPeerClosed: Integer;
+    procedure MarkPeerClosed;
   public
+    /// <summary>Binds this wrapper to the reactor context that owns the socket.</summary>
+    procedure AttachContext(AContext: TDextEpollContext);
     /// <summary>Initializes a new epoll connection wrapper.</summary>
     /// <param name="ASocket">The raw socket descriptor.</param>
     constructor Create(ASocket: Integer); overload;
@@ -161,6 +176,16 @@ type
     function GetLocalPort: Word;
     /// <summary>Indicates if the connection is encrypted (SSL/TLS).</summary>
     function IsSecure: Boolean;
+    /// <summary>
+    ///   True while the client socket is still open. This check does not read
+    ///   the socket, so a later request that arrived during a handler stays
+    ///   buffered for the next parse. A TLS close_notify that arrives with a
+    ///   complete request still leaves the connection open long enough to
+    ///   answer. A later TCP FIN or RST counts as disconnected even when
+    ///   close_notify already marked the peer closed. A close during the
+    ///   handler counts as disconnected.
+    /// </summary>
+    function IsConnected: Boolean;
     /// <summary>Negotiated TLS version, or empty when the socket is plain.</summary>
     function GetTlsVersion: string;
     /// <summary>Negotiated TLS cipher, or empty when the socket is plain.</summary>
@@ -266,8 +291,13 @@ type
     /// <param name="AName">The name of the header.</param>
     /// <param name="AValue">The value of the header.</param>
     procedure SetHeader(const AName, AValue: string);
-    /// <summary>Forces sending of response headers to the client.</summary>
+    /// <summary>
+    ///   Forces sending of response headers to the client. The header block
+    ///   grows as needed and is rejected when it would pass 64 KiB.
+    /// </summary>
     procedure SendHeaders;
+    /// <summary>Clears status, headers, cookies, and body before a parked retry.</summary>
+    procedure ResetForRetry;
     /// <summary>Writes raw bytes into the response body stream.</summary>
     /// <param name="ABuffer">The byte array buffer containing data to write.</param>
     /// <param name="AOffset">The zero-based byte offset in ABuffer from which to begin writing.</param>
@@ -300,6 +330,8 @@ type
     FEngine: TDextEpollEngine;
     FEpollFd: Integer;
     FListenSocket: Integer;
+    FListenReady: Integer;
+    FListenError: string;
     FPipeFds: array[0..1] of Integer;
     FReadBuffer: TBytes;
     FCoreId: Integer;
@@ -311,7 +343,7 @@ type
     FCompletionHead: Integer;
     FCompletionTail: Integer;
     FCompletionCount: Integer;
-    FTaskPool: TList;
+    FTaskPool: TDextTaskPool;
     FWorkerTotalQueueDelayTicks: Int64;
     FWorkerTotalHandlerTicks: Int64;
     FWorkerTotalReadParseTicks: Int64;
@@ -323,6 +355,8 @@ type
     function AcquireTask: TDextEpollTask;
     procedure ProcessBuffer(AContext: TDextEpollContext);
     procedure RearmRead(AContext: TDextEpollContext);
+    procedure ServiceInUseRead(AContext: TDextEpollContext);
+    procedure ParkIdentityTask(ATask: TDextEpollTask);
     procedure RejectAndClose(AContext: TDextEpollContext; ACode: Integer;
       const AReason: string);
     procedure CreateLocalReactor;
@@ -380,9 +414,17 @@ type
     FSweepCount: Int64;
     FProfiledRequestCount: Int64;
     FTLSProvider: IDextTLSContextProvider;
+    FParkLock: TCriticalSection;
+    FParked: TList;
+    FParkEvent: TEvent;
+    FParkThread: TThread;
+    procedure StartParkWaiter;
+    procedure StopParkWaiter;
+    procedure FlushParkedTasks;
   protected
     procedure ReportMetrics(const AContext: TDextEpollContext);
   public
+    procedure ParkIdentityTask(ATask: TDextEpollTask);
     property Executor: TDextBoundedExecutor read FExecutor;
 
     /// <summary>Initializes a new epoll server engine.</summary>
@@ -396,7 +438,10 @@ type
     /// <param name="AAddress">IP address to bind to.</param>
     /// <param name="APort">Port to listen on.</param>
     procedure Bind(const AAddress: string; APort: Word);
-    /// <summary>Starts the epoll socket listener and worker threads.</summary>
+    /// <summary>
+    ///   Starts the epoll socket listener and worker threads. Ignores SIGPIPE
+    ///   so a client reset during send does not stop the process.
+    /// </summary>
     procedure Start;
     /// <summary>Stops the engine and socket listener.</summary>
     /// <param name="AGracefulTimeoutMs">Timeout in milliseconds for graceful shutdown.</param>
@@ -475,6 +520,8 @@ uses
   Posix.Dlfcn,
   Posix.Pthread;
 
+function CreateEpollTask: TObject; forward;
+
 const
   TCP_NODELAY  = 1;
   EPOLLIN      = $00000001;
@@ -546,6 +593,54 @@ function epoll_create1(flags: Integer): Integer; cdecl; external libc name 'epol
 function epoll_ctl(epfd: Integer; op: Integer; fd: Integer; event: pepoll_event): Integer; cdecl; external libc name 'epoll_ctl';
 function epoll_wait(epfd: Integer; events: pepoll_event; maxevents: Integer; timeout: Integer): Integer; cdecl; external libc name 'epoll_wait';
 function writev(fd: Integer; iov: piovec; iovcnt: Integer): Integer; cdecl; external libc name 'writev';
+function signal(sig: Integer; handler: Pointer): Pointer; cdecl; external libc name 'signal';
+
+const
+  SIGPIPE = 13;
+  SIG_IGN = Pointer(1);
+  MSG_NOSIGNAL = $4000;
+  MSG_PEEK = 2;
+  MSG_DONTWAIT = $40;
+
+function TcpPeerHungUp(AFd: Integer): Boolean;
+var
+  B: Byte;
+  N: Integer;
+begin
+  Result := True;
+  if AFd < 0 then
+    Exit;
+  N := recv(AFd, B, 1, MSG_PEEK or MSG_DONTWAIT);
+  if N > 0 then
+    Exit(False);
+  if N = 0 then
+    Exit(True);
+  Result := (errno <> EAGAIN) and (errno <> EWOULDBLOCK);
+end;
+
+procedure DropClosedPeerBytes(AContext: TDextEpollContext);
+var
+  Buf: array[0..4095] of Byte;
+  N: Integer;
+begin
+  if (AContext = nil) or (AContext.FFd < 0) then
+    Exit;
+  while True do
+  begin
+    N := recv(AContext.FFd, Buf[0], SizeOf(Buf), MSG_DONTWAIT);
+    if N > 0 then
+      Continue;
+    if N = 0 then
+    begin
+      AContext.MarkPeerClosed;
+      Exit;
+    end;
+    if (errno = EAGAIN) or (errno = EWOULDBLOCK) then
+      Exit;
+    AContext.MarkPeerClosed;
+    Exit;
+  end;
+end;
 
 { TDextEpollContext }
  
@@ -567,6 +662,9 @@ begin
   FTLSOutputStart := 0;
   FTLSOutputEnd := 0;
   FTLSHandshakeComplete := False;
+  FPeerClosed := 0;
+  FHandlerActive := 0;
+  FClosedDuringHandler := 0;
   FSendFileFd := -1;
   FSendFileOffset := 0;
   FSendFileLen := 0;
@@ -614,7 +712,7 @@ begin
   while (FTLSOutputEnd > FTLSOutputStart) and (FFd >= 0) do
   begin
     SentBytes := Posix.SysSocket.send(FFd, FTLSOutputBuffer[FTLSOutputStart],
-      FTLSOutputEnd - FTLSOutputStart, 0);
+      FTLSOutputEnd - FTLSOutputStart, MSG_NOSIGNAL);
     if SentBytes > 0 then
       Inc(FTLSOutputStart, SentBytes)
     else
@@ -654,7 +752,23 @@ begin
       Inc(FReadLen, ReadCount);
     Inc(Total, Max(0, ReadCount));
   until ReadCount <= 0;
+  if FTLS.GetLastIOStatus = tlsIOClosed then
+  begin
+    MarkPeerClosed;
+    // A complete request can share the packet with close_notify. Keep the
+    // plaintext so the handler can still answer, then close after the response.
+    if Total > 0 then
+      Exit(Total);
+    Exit(-1);
+  end;
   Result := Total;
+end;
+
+procedure TDextEpollContext.MarkPeerClosed;
+begin
+  TInterlocked.Exchange(FPeerClosed, 1);
+  if FHandlerActive <> 0 then
+    TInterlocked.Exchange(FClosedDuringHandler, 1);
 end;
  
 { TDextEpollHttpParser }
@@ -848,6 +962,22 @@ begin
   FSocket := ASocket;
   FConnectionId := UInt64(ASocket);
   FTLS := ATLS;
+  FContext := nil;
+  FPeerClosed := 0;
+end;
+
+procedure TDextEpollConnection.AttachContext(AContext: TDextEpollContext);
+begin
+  FContext := AContext;
+  if (AContext <> nil) and (AContext.FPeerClosed <> 0) then
+    FPeerClosed := 1;
+end;
+
+procedure TDextEpollConnection.MarkPeerClosed;
+begin
+  TInterlocked.Exchange(FPeerClosed, 1);
+  if FContext <> nil then
+    FContext.MarkPeerClosed;
 end;
 
 destructor TDextEpollConnection.Destroy;
@@ -857,6 +987,7 @@ end;
 
 procedure TDextEpollConnection.Close;
 begin
+  MarkPeerClosed;
   if FSocket >= 0 then
   begin
     __close(FSocket);
@@ -867,13 +998,13 @@ end;
 procedure TDextEpollConnection.Send(const ABuffer: TBytes);
 begin
   if Length(ABuffer) > 0 then
-    Posix.SysSocket.send(FSocket, ABuffer[0], Length(ABuffer), 0);
+    Posix.SysSocket.send(FSocket, ABuffer[0], Length(ABuffer), MSG_NOSIGNAL);
 end;
 
 procedure TDextEpollConnection.Send(const ASpan: TByteSpan);
 begin
   if ASpan.Length > 0 then
-    Posix.SysSocket.send(FSocket, ASpan.Data^, ASpan.Length, 0);
+    Posix.SysSocket.send(FSocket, ASpan.Data^, ASpan.Length, MSG_NOSIGNAL);
 end;
 
 function TDextEpollConnection.GetConnectionId: UInt64;
@@ -920,6 +1051,42 @@ end;
 function TDextEpollConnection.IsSecure: Boolean;
 begin
   Result := FTLS <> nil;
+end;
+
+function TDextEpollConnection.IsConnected: Boolean;
+var
+  Closed: Boolean;
+begin
+  Result := False;
+  if FSocket < 0 then
+    Exit;
+  if (FContext <> nil) and (FContext.FFd < 0) then
+    Exit;
+  Closed := (FPeerClosed <> 0) or ((FContext <> nil) and (FContext.FPeerClosed <> 0));
+  if (not Closed) and (FTLS <> nil) and (FTLS.GetLastIOStatus = tlsIOClosed) then
+  begin
+    MarkPeerClosed;
+    Closed := True;
+  end;
+  if Closed then
+  begin
+    // close_notify that arrived with a complete request must not turn the
+    // refresh into a false store_busy. A later FIN or RST is a give-up, even
+    // when FPeerClosed is already set and the I/O thread is no longer reading.
+    if (FContext <> nil) and (FContext.FHandlerActive <> 0) and
+       (FContext.FClosedDuringHandler = 0) then
+    begin
+      if TcpPeerHungUp(FSocket) then
+      begin
+        FContext.MarkPeerClosed;
+        Result := False;
+      end
+      else
+        Result := True;
+    end;
+    Exit;
+  end;
+  Result := True;
 end;
 
 function TDextEpollConnection.GetTlsVersion: string;
@@ -995,6 +1162,11 @@ begin
   // O buffer permanece válido durante o processamento síncrono do request.
   // Compartilhamos o TBytes por referência contada para evitar uma cópia inteira do payload.
   FBuffer := ABody;
+
+  // Copy the bytes this request still needs. The live read buffer can receive
+  // the next request while this handler runs, including a pipelined request
+  // that arrived during a store-lock wait.
+  FBuffer := Copy(ABody);
 
   // Stream que lê diretamente do buffer compartilhado sem cópia adicional
   FBodyStream := TDextReadOnlyBytesStream.Create(FBuffer, ABodyOffset, ABodyLen);
@@ -1377,29 +1549,24 @@ SendFileCheck:
 end;
 
 procedure TDextEpollResponse.SendHeaders;
-  procedure AppendStr(const AStr: string; var ABuffer: array of Byte;
-    var AOffset: Integer);
-  var
-    I, StrLen: Integer;
-  begin
-    StrLen := Length(AStr);
-    if StrLen = 0 then Exit;
-    for I := 1 to StrLen do
-    begin
-      ABuffer[AOffset] := Byte(AStr[I]);
-      Inc(AOffset);
-    end;
-  end;
 var
-  TempBuf: array[0..2047] of Byte;
+  TempBuf: TBytes;
   BufferOffset: Integer;
   Pair: TPair<string, string>;
   SegCount, TotalBytes, I: Integer;
+  Overflow: Boolean;
+
+  function Append(const AText: string): Boolean;
+  begin
+    Result := AppendResponseHeaderBytes(TempBuf, BufferOffset, AText);
+  end;
+
 begin
   if FContext.FGeneration <> FGeneration then Exit;
   if FHeadersSent then Exit;
 
   BufferOffset := 0;
+  SetLength(TempBuf, 256);
 
   if not FHeaders.ContainsKey('Content-Type') then
     FHeaders.Add('Content-Type', 'text/plain');
@@ -1426,35 +1593,76 @@ begin
       FHeaders.Add('Connection', 'close');
   end;
 
-  AppendStr('HTTP/1.1 ', TempBuf, BufferOffset);
-  AppendStr(IntToStr(FStatusCode), TempBuf, BufferOffset);
-  AppendStr(' ', TempBuf, BufferOffset);
-  AppendStr(FReason, TempBuf, BufferOffset);
-  AppendStr(#13#10, TempBuf, BufferOffset);
+  Overflow := not Append('HTTP/1.1 ');
+  if not Overflow then
+    Overflow := not Append(IntToStr(FStatusCode));
+  if not Overflow then
+    Overflow := not Append(' ');
+  if not Overflow then
+    Overflow := not Append(FReason);
+  if not Overflow then
+    Overflow := not Append(#13#10);
 
-  for Pair in FHeaders do
+  if not Overflow then
+    for Pair in FHeaders do
+    begin
+      if (not Append(Pair.Key)) or (not Append(': ')) or
+         (not Append(Pair.Value)) or (not Append(#13#10)) then
+      begin
+        Overflow := True;
+        Break;
+      end;
+    end;
+
+  if not Overflow then
+    for I := 0 to FCookies.Count - 1 do
+    begin
+      if (not Append('Set-Cookie: ')) or (not Append(FCookies[I])) or
+         (not Append(#13#10)) then
+      begin
+        Overflow := True;
+        Break;
+      end;
+    end;
+
+  if (not Overflow) and (not Append(#13#10)) then
+    Overflow := True;
+
+  if Overflow then
   begin
-    AppendStr(Pair.Key, TempBuf, BufferOffset);
-    AppendStr(': ', TempBuf, BufferOffset);
-    AppendStr(Pair.Value, TempBuf, BufferOffset);
-    AppendStr(#13#10, TempBuf, BufferOffset);
+    FStatusCode := 500;
+    FReason := 'Internal Server Error';
+    FHeaders.Clear;
+    FCookies.Clear;
+    FResponseWriter.Reset;
+    FContext.FKeepAlive := False;
+    BufferOffset := 0;
+    SetLength(TempBuf, 256);
+    Append('HTTP/1.1 500 Internal Server Error'#13#10);
+    Append('Content-Type: text/plain'#13#10);
+    Append('Content-Length: 31'#13#10);
+    Append('Connection: close'#13#10#13#10);
+    Append('Response headers are too large.');
   end;
 
-  for var Cookie in FCookies do
-  begin
-    AppendStr('Set-Cookie: ', TempBuf, BufferOffset);
-    AppendStr(Cookie, TempBuf, BufferOffset);
-    AppendStr(#13#10, TempBuf, BufferOffset);
-  end;
-
-  AppendStr(#13#10, TempBuf, BufferOffset);
-
-  // Store headers in a dedicated buffer — NOT in FResponseWriter —
-  // so the Flush() writev places headers strictly before body segments.
   SetLength(FHeaderBuf, BufferOffset);
-  Move(TempBuf[0], FHeaderBuf[0], BufferOffset);
+  if BufferOffset > 0 then
+    Move(TempBuf[0], FHeaderBuf[0], BufferOffset);
   FHeaderLen := BufferOffset;
   FHeadersSent := True;
+end;
+
+procedure TDextEpollResponse.ResetForRetry;
+begin
+  if FHeadersSent then
+    Exit;
+  FStatusCode := 200;
+  FReason := 'OK';
+  FHeaders.Clear;
+  FCookies.Clear;
+  FResponseWriter.Reset;
+  FHeaderBuf := nil;
+  FHeaderLen := 0;
 end;
 
 procedure TDextEpollResponse.SetHeader(const AName, AValue: string);
@@ -1478,8 +1686,10 @@ begin
     raise EInvalidOp.Create('Headers already sent');
   FStatusCode := ACode;
   if AReason <> '' then
-    FReason := AReason
+    FReason := StripHeaderCtl(AReason)
   else
+    FReason := 'OK';
+  if FReason = '' then
     FReason := 'OK';
 end;
 
@@ -1546,16 +1756,18 @@ begin
   FCoreId := ACoreId;
   FEpollFd := -1;
   FListenSocket := -1;
+  FListenReady := 0;
+  FListenError := '';
   FPipeFds[0] := -1;
   FPipeFds[1] := -1;
   FreeOnTerminate := False;
   SetLength(FReadBuffer, 8192);
   FContextPool := TList.Create;
   FActiveContexts := TList.Create;
-  FTaskPool := TList.Create;
+  FTaskPool := TDextTaskPool.Create(CreateEpollTask, 256);
   FCompletionLock := TObject.Create;
   SetLength(FCompletions, AEngine.FOptions.MaxQueueCapacity +
-    AEngine.FOptions.MaxExecutorThreads + 16);
+    Max(AEngine.FOptions.MaxExecutorThreads, CPUCount) + 16);
   if Length(FCompletions) < 64 then
     SetLength(FCompletions, 64);
   FCompletionHead := 0;
@@ -1595,13 +1807,16 @@ begin
   FContextPool.Free;
   FActiveContexts.Free;
 
-  for I := 0 to FTaskPool.Count - 1 do
-    TDextEpollTask(FTaskPool[I]).Free;
   FTaskPool.Free;
 
   FCompletions := nil;
   FCompletionLock.Free;
   inherited;
+end;
+
+function CreateEpollTask: TObject;
+begin
+  Result := TDextEpollTask.Create;
 end;
 
 procedure TDextEpollWorker.RecycleTask(ATask: TDextEpollTask);
@@ -1614,22 +1829,15 @@ begin
     ATask.Response := nil;
     ATask.OnRequest := nil;
     ATask.Worker := nil;
-    if FTaskPool.Count < 256 then
-      FTaskPool.Add(ATask)
-    else
-      ATask.Free;
+    ATask.LockWaitDeadline := 0;
+    ATask.NextRetryTick := 0;
+    FTaskPool.Recycle(ATask);
   end;
 end;
 
 function TDextEpollWorker.AcquireTask: TDextEpollTask;
 begin
-  if FTaskPool.Count > 0 then
-  begin
-    Result := TDextEpollTask(FTaskPool.Last);
-    FTaskPool.Delete(FTaskPool.Count - 1);
-  end
-  else
-    Result := TDextEpollTask.Create;
+  Result := TDextEpollTask(FTaskPool.Acquire);
 end;
 
 procedure TDextEpollWorker.EnqueueCompletion(AContext: TDextEpollContext;
@@ -1701,17 +1909,15 @@ begin
     if Context.FWriteSegmentsCount > 0 then
       Continue;
 
+    if Context.FPeerClosed <> 0 then
+      Context.FKeepAlive := False;
+    TInterlocked.Exchange(Context.FHandlerActive, 0);
+    Context.FLastActive := GetTickCount64;
+
     if Context.FKeepAlive then
     begin
-      var Remaining: Integer;
-      if (Context.FConsumedBytes > 0) and (Context.FConsumedBytes < Context.FReadLen) then
-      begin
-        Remaining := Context.FReadLen - Context.FConsumedBytes;
-        Move(Context.FReadBuffer[Context.FConsumedBytes], Context.FReadBuffer[0], Remaining);
-        Context.FReadLen := Remaining;
-      end
-      else
-        Context.FReadLen := 0;
+      // ProcessBuffer already removed the finished request. Bytes that
+      // arrived while the handler ran stay in FReadLen and must be parsed.
       Context.FConsumedBytes := 0;
 
       if FEngine.FProfileEnabled then
@@ -1769,6 +1975,8 @@ begin
   AContext.FTLSOutputStart := 0;
   AContext.FTLSOutputEnd := 0;
   AContext.FTLSHandshakeComplete := False;
+  AContext.FHandlerActive := 0;
+  AContext.FClosedDuringHandler := 0;
 
   if FContextPool.Count < 1024 then
     FContextPool.Add(AContext)
@@ -1848,6 +2056,7 @@ begin
   Event.events := EPOLLIN;
   Event.data.fd := FPipeFds[0];
   epoll_ctl(FEpollFd, EPOLL_CTL_ADD, FPipeFds[0], @Event);
+  TInterlocked.Exchange(FListenReady, 1);
 end;
 
 procedure TDextEpollWorker.CloseLocalReactor;
@@ -1877,15 +2086,43 @@ begin
   end;
 end;
 
+threadvar
+  StoreHookExecutor: TDextBoundedExecutor;
+
+procedure EpollStoreBlockBegin;
+begin
+  if (StoreHookExecutor <> nil) then
+    StoreHookExecutor.BeginBlockingWait;
+end;
+
+procedure EpollStoreBlockEnd;
+begin
+  if (StoreHookExecutor <> nil) then
+    StoreHookExecutor.EndBlockingWait;
+end;
+
 procedure ExecuteTask(Data: Pointer);
 var
   LTask: TDextEpollTask;
 begin
   LTask := TDextEpollTask(Data);
   try
-    if (LTask.Context.FGeneration = LTask.Generation) and
-       Assigned(LTask.OnRequest) then
-      LTask.OnRequest(LTask.Connection, LTask.Request, LTask.Response);
+    BeginIdentityStoreWait(LTask.LockWaitDeadline);
+    if (LTask.Worker <> nil) and
+       (TDextEpollWorker(LTask.Worker).FEngine <> nil) then
+      StoreHookExecutor := TDextEpollEngine(TDextEpollWorker(LTask.Worker).FEngine).FExecutor
+    else
+      StoreHookExecutor := nil;
+    SetIdentityStoreBlockHooks(EpollStoreBlockBegin, EpollStoreBlockEnd);
+    try
+      if (LTask.Context.FGeneration = LTask.Generation) and
+         Assigned(LTask.OnRequest) then
+        LTask.OnRequest(LTask.Connection, LTask.Request, LTask.Response);
+    finally
+      SetIdentityStoreBlockHooks(nil, nil);
+      StoreHookExecutor := nil;
+      EndIdentityStoreWait;
+    end;
   finally
     TDextEpollWorker(LTask.Worker).EnqueueCompletion(LTask.Context, LTask.Generation, LTask.Response);
     LTask.Connection := nil;
@@ -1937,6 +2174,13 @@ begin
     LTask.Response := AResponse;
     LTask.OnRequest := LOnRequest;
     LTask.Worker := Self;
+    LTask.LockWaitDeadline := 0;
+    LTask.NextRetryTick := 0;
+    if AContext <> nil then
+    begin
+      TInterlocked.Exchange(AContext.FHandlerActive, 1);
+      RearmRead(AContext);
+    end;
 
     if not FEngine.Executor.TryEnqueue(ExecuteTask, LTask) then
     begin
@@ -1958,6 +2202,8 @@ begin
           LTaskEvent.data.ptr := AContext;
           epoll_ctl(LEpollFd, EPOLL_CTL_MOD, LFd, @LTaskEvent);
         end;
+        if AContext <> nil then
+          TInterlocked.Exchange(AContext.FHandlerActive, 0);
         RecycleTask(LTask);
       end;
     end;
@@ -1965,6 +2211,8 @@ begin
   else
   begin
     // Inline execution
+    if AContext <> nil then
+      TInterlocked.Exchange(AContext.FHandlerActive, 1);
     try
       try
         if Assigned(LOnRequest) then
@@ -1995,6 +2243,9 @@ begin
             ProcessBuffer(AContext);
         end;
       end;
+
+      if AContext <> nil then
+        TInterlocked.Exchange(AContext.FHandlerActive, 0);
 
       if (AContext <> nil) and (AContext.FEngine <> nil) and
          TDextEpollEngine(AContext.FEngine).FProfileEnabled then
@@ -2036,6 +2287,99 @@ begin
   epoll_ctl(FEpollFd, EPOLL_CTL_MOD, AContext.FFd, @Event);
 end;
 
+procedure TDextEpollWorker.ServiceInUseRead(AContext: TDextEpollContext);
+var
+  RawRecvRet: Integer;
+  RecvRet: Integer;
+  Limit: Integer;
+  Room: Integer;
+begin
+  if (AContext = nil) or (AContext.FFd < 0) then
+    Exit;
+  if AContext.FPeerClosed <> 0 then
+  begin
+    // close_notify can be followed by more bytes. Leaving them unread rearms
+    // the socket forever and pins a CPU. Drop them, then watch for FIN or RST.
+    DropClosedPeerBytes(AContext);
+    if (AContext.FFd >= 0) and (not TcpPeerHungUp(AContext.FFd)) and
+       (AContext.FHandlerActive <> 0) then
+      RearmRead(AContext)
+    else if TcpPeerHungUp(AContext.FFd) then
+      AContext.MarkPeerClosed;
+    Exit;
+  end;
+  Limit := 16 * 1024 * 1024;
+  if (AContext.FEngine <> nil) and
+     (TDextEpollEngine(AContext.FEngine).FOptions.MaxRequestBodySize > 0) then
+    Limit := Integer(TDextEpollEngine(AContext.FEngine).FOptions.MaxRequestBodySize);
+  if AContext.FReadLen >= Limit then
+  begin
+    AContext.FKeepAlive := False;
+    Exit;
+  end;
+  while True do
+  begin
+    RawRecvRet := 0;
+    if AContext.FReadLen >= Limit then
+      Break;
+    Room := Limit - AContext.FReadLen;
+    if Room > 4096 then
+      Room := 4096;
+    if AContext.FReadLen + Room > Length(AContext.FReadBuffer) then
+      SetLength(AContext.FReadBuffer, AContext.FReadLen + Room);
+    if AContext.FTLS <> nil then
+    begin
+      RawRecvRet := recv(AContext.FFd, AContext.FTLSNetworkBuffer[0],
+        Length(AContext.FTLSNetworkBuffer), 0);
+      RecvRet := RawRecvRet;
+      if RawRecvRet > 0 then
+      begin
+        RecvRet := AContext.FeedTLS(
+          @AContext.FTLSNetworkBuffer[0], RawRecvRet);
+        if RecvRet < 0 then
+        begin
+          AContext.MarkPeerClosed;
+          Break;
+        end;
+      end;
+    end
+    else
+      RecvRet := recv(AContext.FFd,
+        AContext.FReadBuffer[AContext.FReadLen], Room, 0);
+    if RecvRet > 0 then
+    begin
+      if AContext.FTLS = nil then
+        AContext.FReadLen := AContext.FReadLen + RecvRet;
+      if AContext.FReadLen >= Limit then
+        Break;
+    end
+    else if RecvRet = 0 then
+    begin
+      if (AContext.FTLS <> nil) and (RawRecvRet > 0) then
+        Continue;
+      AContext.MarkPeerClosed;
+      Break;
+    end
+    else
+    begin
+      if (errno = EAGAIN) or (errno = EWOULDBLOCK) then
+        Break;
+      AContext.MarkPeerClosed;
+      Break;
+    end;
+  end;
+  if AContext.FReadLen >= Limit then
+    AContext.FKeepAlive := False;
+  if (AContext.FFd >= 0) and (AContext.FPeerClosed = 0) and
+     (AContext.FReadLen < Limit) then
+    RearmRead(AContext);
+end;
+
+procedure TDextEpollWorker.ParkIdentityTask(ATask: TDextEpollTask);
+begin
+  FEngine.ParkIdentityTask(ATask);
+end;
+
 procedure TDextEpollWorker.RejectAndClose(AContext: TDextEpollContext;
   ACode: Integer; const AReason: string);
 var
@@ -2066,6 +2410,7 @@ var
   BodyOffset: Integer;
   ContentLength: Int64;
   Connection: IDextServerConnection;
+  EpollConnection: TDextEpollConnection;
   RawRequest: IDextRawRequest;
   RawResponse: IDextRawResponse;
   Parse: TDextHttpParseResult;
@@ -2082,6 +2427,16 @@ var
 begin
   if AContext.FReadLen <= 0 then
   begin
+    if AContext.FPeerClosed <> 0 then
+    begin
+      if AContext.FFd >= 0 then
+        __close(AContext.FFd);
+      AContext.FFd := -1;
+      FActiveContexts.Remove(AContext);
+      ReleaseContext(AContext);
+      TInterlocked.Decrement(FEngine.FActiveConnections);
+      Exit;
+    end;
     RearmRead(AContext);
     Exit;
   end;
@@ -2118,6 +2473,11 @@ begin
 
   if Parse = hprIncomplete then
   begin
+    if AContext.FPeerClosed <> 0 then
+    begin
+      RejectAndClose(AContext, 400, 'Bad Request');
+      Exit;
+    end;
     if AContext.FReadLen >= MaxHeader then
     begin
       RejectAndClose(AContext, 431, 'Request Header Fields Too Large');
@@ -2223,7 +2583,9 @@ begin
   TInterlocked.Increment(FEngine.FTotalRequests);
   AContext.FConsumedBytes := ConsumeLen;
 
-      Connection := TDextEpollConnection.Create(AContext.FFd, AContext.FTLS);
+  EpollConnection := TDextEpollConnection.Create(AContext.FFd, AContext.FTLS);
+  EpollConnection.AttachContext(AContext);
+  Connection := EpollConnection;
   if Info.Chunked then
     RawRequest := TDextEpollRequest.Create(
       Method,
@@ -2323,7 +2685,12 @@ begin
   try
     CreateLocalReactor;
   except
-    Exit;
+    on E: Exception do
+    begin
+      FListenError := E.Message;
+      TInterlocked.Exchange(FListenReady, -1);
+      Exit;
+    end;
   end;
 
   try
@@ -2411,6 +2778,9 @@ begin
               Context.FTLSOutputStart := 0;
               Context.FTLSOutputEnd := 0;
               Context.FTLSHandshakeComplete := False;
+              Context.FPeerClosed := 0;
+              Context.FHandlerActive := 0;
+              Context.FClosedDuringHandler := 0;
             end
             else
             begin
@@ -2590,11 +2960,26 @@ begin
               end
               else
               begin
-                Context.FReadLen := 0;
-                FillChar(Event, SizeOf(Event), 0);
-                Event.events := EPOLLIN or EPOLLONESHOT;
-                Event.data.ptr := Context;
-                epoll_ctl(FEpollFd, EPOLL_CTL_MOD, Context.FFd, @Event);
+                TInterlocked.Exchange(Context.FHandlerActive, 0);
+                Context.FLastActive := GetTickCount64;
+                if Context.FPeerClosed <> 0 then
+                begin
+                  __close(Context.FFd);
+                  Context.FFd := -1;
+                  FActiveContexts.Remove(Context);
+                  ReleaseContext(Context);
+                  TInterlocked.Decrement(FEngine.FActiveConnections);
+                  Continue;
+                end;
+                if Context.FReadLen > 0 then
+                  ProcessBuffer(Context)
+                else
+                begin
+                  FillChar(Event, SizeOf(Event), 0);
+                  Event.events := EPOLLIN or EPOLLONESHOT;
+                  Event.data.ptr := Context;
+                  epoll_ctl(FEpollFd, EPOLL_CTL_MOD, Context.FFd, @Event);
+                end;
                 Continue;
               end;
             end;
@@ -2607,6 +2992,12 @@ begin
           end;
 
           // Evento de Leitura (EPOLLIN)
+          if Context.FHandlerActive <> 0 then
+          begin
+            ServiceInUseRead(Context);
+            Continue;
+          end;
+
           if Assigned(FEngine.FConnectionHandler) then
           begin
             ReadFailedOrClosed := False;
@@ -2622,6 +3013,12 @@ begin
                 begin
                   RecvRet := Context.FeedTLS(
                     @Context.FTLSNetworkBuffer[0], RawRecvRet);
+                  if RecvRet < 0 then
+                  begin
+                    Context.MarkPeerClosed;
+                    ReadFailedOrClosed := True;
+                    Break;
+                  end;
                   if RecvRet = 0 then
                     Continue;
                 end;
@@ -2694,8 +3091,17 @@ begin
                 Length(Context.FTLSNetworkBuffer), 0);
               RecvRet := RawRecvRet;
               if RawRecvRet > 0 then
+              begin
                 RecvRet := Context.FeedTLS(
                   @Context.FTLSNetworkBuffer[0], RawRecvRet);
+                if RecvRet < 0 then
+                begin
+                  Context.MarkPeerClosed;
+                  if Context.FReadLen <= 0 then
+                    ReadFailedOrClosed := True;
+                  Break;
+                end;
+              end;
             end
             else
               RecvRet := recv(Context.FFd,
@@ -2709,7 +3115,9 @@ begin
             begin
               if (Context.FTLS <> nil) and (RawRecvRet > 0) then
                 Continue;
-              ReadFailedOrClosed := True;
+              Context.MarkPeerClosed;
+              if Context.FReadLen <= 0 then
+                ReadFailedOrClosed := True;
               Break;
             end
             else
@@ -2747,12 +3155,13 @@ begin
         for j := FActiveContexts.Count - 1 downto 0 do
         begin
           Ctx := TDextEpollContext(FActiveContexts[j]);
-          if SocketRequestExpired(Ctx.FClock, FEngine.FOptions, NowTicks) or
+          if (Ctx.FHandlerActive = 0) and
+             (SocketRequestExpired(Ctx.FClock, FEngine.FOptions, NowTicks) or
              ((Ctx.FClock.HeaderStartedTick = 0) and
               (FEngine.FOptions.KeepAliveTimeoutSec > 0) and
               (NowTicks >= Ctx.FLastActive) and
               ((NowTicks - Ctx.FLastActive) >=
-                Int64(FEngine.FOptions.KeepAliveTimeoutSec) * 1000)) then
+                Int64(FEngine.FOptions.KeepAliveTimeoutSec) * 1000))) then
           begin
             __close(Ctx.FFd);
             FActiveContexts.Delete(j);
@@ -2785,6 +3194,8 @@ end;
 constructor TDextEpollEngine.Create(const AOptions: TServerEngineOptions);
 var
   TLSOptions: TDextTLSOptions;
+  ExecutorThreads: Integer;
+  QueueCapacity: Integer;
 begin
   inherited Create;
   FOptions := AOptions;
@@ -2797,15 +3208,25 @@ begin
       FOptions.SslCertFile, FOptions.SslKeyFile);
     TLSOptions.RootCertFile := FOptions.SslRootCertFile;
     TLSOptions.Provider := 'OpenSSL';
-    TLSOptions.ALPNProtocols := ['h2', 'http/1.1'];
+    TLSOptions.ALPNProtocols := ['http/1.1'];
     FTLSProvider := TDextOpenSSLContextProvider.Create(TLSOptions);
   end;
 
   FProfileEnabled := SameText(
     GetEnvironmentVariable('DEXT_PROFILE_EPOLL'), 'true');
-  if FOptions.MaxExecutorThreads > 0 then
-    FExecutor := TDextBoundedExecutor.Create(
-      FOptions.MaxExecutorThreads, FOptions.MaxQueueCapacity);
+  ExecutorThreads := FOptions.MaxExecutorThreads;
+  if ExecutorThreads <= 0 then
+    ExecutorThreads := CPUCount;
+  if ExecutorThreads <= 0 then
+    ExecutorThreads := 1;
+  QueueCapacity := FOptions.MaxQueueCapacity;
+  if QueueCapacity <= 0 then
+    QueueCapacity := 1024;
+  FExecutor := TDextBoundedExecutor.Create(ExecutorThreads, QueueCapacity);
+  FParkLock := TCriticalSection.Create;
+  FParked := TList.Create;
+  FParkEvent := TEvent.Create(nil, False, False, '');
+  FParkThread := nil;
 end;
 
 destructor TDextEpollEngine.Destroy;
@@ -2813,7 +3234,123 @@ begin
   Stop;
   FWorkers.Free;
   FExecutor.Free;
+  FParked.Free;
+  FParkLock.Free;
+  FParkEvent.Free;
   inherited;
+end;
+
+type
+  TDextEpollParkWaiter = class(TThread)
+  public
+    Engine: TDextEpollEngine;
+    procedure Execute; override;
+  end;
+
+procedure TDextEpollParkWaiter.Execute;
+var
+  Due: TList;
+  I: Integer;
+  Task: TDextEpollTask;
+begin
+  Due := TList.Create;
+  try
+    while not Terminated do
+    begin
+      Engine.FParkEvent.WaitFor(10);
+      Due.Clear;
+      Engine.FParkLock.Enter;
+      try
+        for I := 0 to Engine.FParked.Count - 1 do
+          Due.Add(Engine.FParked[I]);
+        Engine.FParked.Clear;
+      finally
+        Engine.FParkLock.Leave;
+      end;
+      for I := 0 to Due.Count - 1 do
+      begin
+        Task := TDextEpollTask(Due[I]);
+        if (Task.NextRetryTick <> 0) and
+           (TThread.GetTickCount64 < Task.NextRetryTick) then
+          Engine.ParkIdentityTask(Task)
+        else if (Engine.FExecutor = nil) or
+           (not Engine.FExecutor.TryEnqueue(ExecuteTask, Task)) then
+          Engine.ParkIdentityTask(Task);
+      end;
+    end;
+  finally
+    Due.Free;
+  end;
+end;
+
+procedure TDextEpollEngine.ParkIdentityTask(ATask: TDextEpollTask);
+begin
+  if ATask = nil then
+    Exit;
+  FParkLock.Enter;
+  try
+    FParked.Add(ATask);
+  finally
+    FParkLock.Leave;
+  end;
+end;
+
+procedure TDextEpollEngine.StartParkWaiter;
+var
+  Waiter: TDextEpollParkWaiter;
+begin
+  if FParkThread <> nil then
+    Exit;
+  Waiter := TDextEpollParkWaiter.Create(True);
+  Waiter.FreeOnTerminate := False;
+  Waiter.Engine := Self;
+  FParkThread := Waiter;
+  Waiter.Start;
+end;
+
+procedure TDextEpollEngine.StopParkWaiter;
+begin
+  if FParkThread = nil then
+    Exit;
+  FParkThread.Terminate;
+  if FParkEvent <> nil then
+    FParkEvent.SetEvent;
+  FParkThread.WaitFor;
+  FParkThread.Free;
+  FParkThread := nil;
+end;
+
+procedure TDextEpollEngine.FlushParkedTasks;
+var
+  I: Integer;
+  Task: TDextEpollTask;
+  Snapshot: TList;
+begin
+  Snapshot := TList.Create;
+  try
+    FParkLock.Enter;
+    try
+      for I := 0 to FParked.Count - 1 do
+        Snapshot.Add(FParked[I]);
+      FParked.Clear;
+    finally
+      FParkLock.Leave;
+    end;
+    for I := 0 to Snapshot.Count - 1 do
+    begin
+      Task := TDextEpollTask(Snapshot[I]);
+      if Task.Worker <> nil then
+      begin
+        TDextEpollWorker(Task.Worker).EnqueueCompletion(
+          Task.Context, Task.Generation, Task.Response);
+        TDextEpollWorker(Task.Worker).RecycleTask(Task);
+      end
+      else
+        Task.Free;
+    end;
+  finally
+    Snapshot.Free;
+  end;
 end;
 
 procedure TDextEpollEngine.ReportMetrics(const AContext: TDextEpollContext);
@@ -2855,10 +3392,15 @@ var
   I: Integer;
   ThreadCount: Integer;
   Worker: TDextEpollWorker;
+  ReadyCount: Integer;
+  Deadline: UInt64;
+  ListenError: string;
 begin
   if FRunning then Exit;
 
   FRunning := True;
+  signal(SIGPIPE, SIG_IGN);
+  StartParkWaiter;
 
   ThreadCount := FOptions.IoThreadCount;
   if ThreadCount <= 0 then
@@ -2870,6 +3412,33 @@ begin
     FWorkers.Add(Worker);
     Worker.Start;
   end;
+
+  Deadline := TThread.GetTickCount64 + 5000;
+  repeat
+    ReadyCount := 0;
+    ListenError := '';
+    for I := 0 to FWorkers.Count - 1 do
+    begin
+      Worker := TDextEpollWorker(FWorkers[I]);
+      if Worker.FListenReady < 0 then
+        ListenError := Worker.FListenError;
+      if Worker.FListenReady > 0 then
+        Inc(ReadyCount);
+    end;
+    if ListenError <> '' then
+    begin
+      Stop;
+      raise EOSError.Create('Epoll listen failed: ' + ListenError);
+    end;
+    if ReadyCount = FWorkers.Count then
+      Exit;
+    if TThread.GetTickCount64 >= Deadline then
+    begin
+      Stop;
+      raise EOSError.Create('Epoll listen timed out before the port was ready');
+    end;
+    TThread.Sleep(10);
+  until False;
 end;
 
 procedure TDextEpollEngine.Stop(AGracefulTimeoutMs: Integer);
@@ -2880,6 +3449,9 @@ begin
   if not FRunning then Exit;
 
   FRunning := False;
+
+  StopParkWaiter;
+  FlushParkedTasks;
 
   // Drain application work while reactor workers and their connection
   // contexts are still alive. This prevents executor completions from
