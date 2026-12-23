@@ -1,4 +1,4 @@
-﻿{***************************************************************************}
+{***************************************************************************}
 {                                                                           }
 {           Dext Framework                                                  }
 {                                                                           }
@@ -79,14 +79,32 @@ type
   TControllerScanner = class(TInterfacedObject, IControllerScanner)
   private
     FCachedMethods: IList<TCachedMethod>;
+    // Explicit list: when FFiltered is True only these classes are controllers.
+    FFiltered: Boolean;
+    FControllers: TArray<TClass>;
+    // Listed classes that got no route from the last RegisterRoutes.
+    FUnrouted: TArray<TClass>;
     procedure ExecuteCachedMethod(Context: IHttpContext; const CachedMethod: TCachedMethod);
     function CreateHandler(const AMethod: TCachedMethod): TRequestDelegate;
+    function IsListed(ARttiType: TRttiType): Boolean;
   public
-    constructor Create;
+    /// <summary>Scans every type linked into the program.</summary>
+    constructor Create; overload;
+    /// <summary>
+    ///   Considers only the listed classes: any other type is skipped, even if
+    ///   it has route attributes. An empty list finds no controller.
+    /// </summary>
+    constructor Create(const AControllers: array of TClass); overload;
     destructor Destroy; override;
     function FindControllers: TArray<TControllerInfo>;
     procedure RegisterServices(Services: IServiceCollection);
     function RegisterRoutes(AppBuilder: IApplicationBuilder): Integer;
+    /// <summary>
+    ///   The listed classes that got no route from RegisterRoutes: not a
+    ///   controller, or a controller without route methods. Empty when the
+    ///   scanner has no list.
+    /// </summary>
+    function UnroutedControllers: TArray<TClass>;
   end;
 
 implementation
@@ -105,6 +123,42 @@ constructor TControllerScanner.Create;
 begin
   inherited Create;
   FCachedMethods := TCollections.CreateList<TCachedMethod>;
+end;
+
+constructor TControllerScanner.Create(const AControllers: array of TClass);
+var
+  I: Integer;
+begin
+  Create;
+  FFiltered := True;
+  SetLength(FControllers, Length(AControllers));
+  for I := 0 to High(AControllers) do
+    FControllers[I] := AControllers[I];
+end;
+
+function TControllerScanner.IsListed(ARttiType: TRttiType): Boolean;
+var
+  LClass: TClass;
+begin
+  if not FFiltered then
+    Exit(True);
+  // A list holds classes: record controllers are not part of it.
+  if not ARttiType.IsInstance then
+    Exit(False);
+  for LClass in FControllers do
+    if ARttiType.AsInstance.MetaclassType = LClass then
+      Exit(True);
+  Result := False;
+end;
+
+function ContainsClass(const AClasses: TArray<TClass>; AClass: TClass): Boolean;
+var
+  LClass: TClass;
+begin
+  for LClass in AClasses do
+    if LClass = AClass then
+      Exit(True);
+  Result := False;
 end;
 
 function TControllerScanner.FindControllers: TArray<TControllerInfo>;
@@ -135,14 +189,14 @@ begin
   try
     Types := TActivator.GetRttiContext.GetTypes;
 
-    SafeWriteLn('🔍 ' + Format('Scanning %d types...', [Length(Types)]));
+    SafeWriteLn('?? ' + Format('Scanning %d types...', [Length(Types)]));
 
     for RttiType in Types do
     begin
-      // FILTER: Records or Classes
-      if (RttiType.TypeKind in [tkRecord, tkClass]) then
+      // FILTER: Records or Classes (only the listed ones, if a list was given)
+      if (RttiType.TypeKind in [tkRecord, tkClass]) and IsListed(RttiType) then
       begin
-        // Verificar se tem métodos com atributos de rota
+        // Verificar se tem m�todos com atributos de rota
         HasRouteMethods := False;
         MethodsList := TCollections.CreateList<TControllerMethod>;
 
@@ -154,7 +208,7 @@ begin
           if (RttiType.TypeKind = tkRecord) and (not Method.IsStatic) then
             Continue;
 
-          // Para classes, aceitamos métodos de instância
+          // Para classes, aceitamos m�todos de inst�ncia
           if (RttiType.TypeKind = tkClass) and (Method.Visibility <> mvPublic) and (Method.Visibility <> mvPublished) then
              Continue;
 
@@ -228,7 +282,7 @@ begin
         // IF ROUTE METHODS EXIST, ADD AS CONTROLLER
         if HasRouteMethods then
         begin
-          SafeWriteLn('    ⚡ ADDING CONTROLLER: ' + RttiType.Name);
+          SafeWriteLn('    ? ADDING CONTROLLER: ' + RttiType.Name);
           ControllerInfo.RttiType := RttiType;
           ControllerInfo.Methods := MethodsList.ToArray;
 
@@ -250,14 +304,14 @@ begin
     end;
 
     Result := Controllers.ToArray;
-    SafeWriteLn('✨ ' + Format('Total controllers found: %d', [Length(Result)]));
+    SafeWriteLn('? ' + Format('Total controllers found: %d', [Length(Result)]));
 
     {$IFDEF MSWINDOWS}{$WARN SYMBOL_PLATFORM OFF}
     if (Length(Result) = 0) and (DebugHook <> 0) then
     begin
       SafeWriteLn('');
-      SafeWriteLn('❌  NO CONTROLLERS FOUND!');
-      SafeWriteLn('💡  TIP: If your controllers are not being detected, they might have been optimized away by the linker.');
+      SafeWriteLn('?  NO CONTROLLERS FOUND!');
+      SafeWriteLn('??  TIP: If your controllers are not being detected, they might have been optimized away by the linker.');
       SafeWriteLn('    To fix this, add a reference to the controller class in the initialization section of its unit:');
       SafeWriteLn('    initialization');
       SafeWriteLn('      TMyController.ClassName;');
@@ -275,7 +329,7 @@ var
   Controller: TControllerInfo;
 begin
   Controllers := FindControllers;
-  SafeWriteLn('⚙️ ' + Format('Registering %d controllers in DI...', [Length(Controllers)]));
+  SafeWriteLn('?? ' + Format('Registering %d controllers in DI...', [Length(Controllers)]));
 
   for Controller in Controllers do
   begin
@@ -283,7 +337,7 @@ begin
     begin
       // Register as Transient
       Services.AddTransient(TServiceType.FromClass(Controller.RttiType.AsInstance.MetaclassType), Controller.RttiType.AsInstance.MetaclassType);
-      SafeWriteLn('  ✅ Registered service: ' + Controller.RttiType.Name);
+      SafeWriteLn('  ? Registered service: ' + Controller.RttiType.Name);
     end;
   end;
 end;
@@ -322,11 +376,15 @@ var
   MethodRoles: string;
   MethodPolicy: string;
   ScanType: TRttiType;
+  RoutesBefore: Integer;
+  Routed: TArray<TClass>;
+  LClass: TClass;
 begin
   Result := 0;
+  Routed := nil;
   Controllers := FindControllers;
 
-  SafeWriteLn('🔍 ' + Format('Found %d controllers:', [Length(Controllers)]));
+  SafeWriteLn('?? ' + Format('Found %d controllers:', [Length(Controllers)]));
 
   // METHOD CACHE TO AVOID RTTI REFERENCE ISSUES
   for Controller in Controllers do
@@ -350,8 +408,9 @@ begin
       end;
     end;
 
-    SafeWriteLn('  🔹 ' + Format('  %s (Prefix: "%s")', [Controller.RttiType.Name, Prefix]));
+    SafeWriteLn('  ?? ' + Format('  %s (Prefix: "%s")', [Controller.RttiType.Name, Prefix]));
 
+    RoutesBefore := Result;
     for ControllerMethod in Controller.Methods do
     begin
       // BUILD FULL PATH: Prefix + MethodPath
@@ -370,11 +429,11 @@ begin
 
       if IsIgnored then
       begin
-        SafeWriteLn('      🚫 Ignored by [SwaggerIgnore]');
+        SafeWriteLn('      ?? Ignored by [SwaggerIgnore]');
         Continue;
       end;
 
-      // ? CRIAR CACHE DO MÉTODO
+      // ? CRIAR CACHE DO M�TODO
       CachedMethod.TypeName := Controller.RttiType.QualifiedName;
       CachedMethod.MethodName := ControllerMethod.Method.Name;
       CachedMethod.IsClass := (Controller.RttiType.TypeKind = tkClass);
@@ -490,14 +549,14 @@ begin
         if (SecuritySchemes.Count > 0) then
         begin
            Metadata.Security := SecuritySchemes.ToArray;
-           SafeWriteLn('      🔒 Secured with: ' + string.Join(', ', Metadata.Security));
+           SafeWriteLn('      ?? Secured with: ' + string.Join(', ', Metadata.Security));
            MetadataUpdated := True;
         end;
 
         if MethodAllowsAnonymous then
         begin
           Metadata.AllowAnonymous := True;
-          SafeWriteLn('      🔓 Allows Anonymous Access');
+          SafeWriteLn('      ?? Allows Anonymous Access');
           MetadataUpdated := True;
         end;
 
@@ -532,7 +591,7 @@ begin
               begin
                 Metadata.RequestType := ParamType.Handle;
                 Updated := True;
-                SafeWriteLn('      📥 RequestType: ' + ParamType.Name);
+                SafeWriteLn('      ?? RequestType: ' + ParamType.Name);
                 Break;
               end;
             end;
@@ -580,16 +639,30 @@ begin
 
       Inc(Result);
     end;
+
+    if (Result > RoutesBefore) and Controller.RttiType.IsInstance then
+      Routed := Routed + [Controller.RttiType.AsInstance.MetaclassType];
   end;
 
-  SafeWriteLn('✅ ' + Format('Registered %d auto-routes', [Result]));
-  SafeWriteLn('💾 ' + Format('Cached %d methods for runtime execution', [FCachedMethods.Count]));
+  FUnrouted := nil;
+  if FFiltered then
+    for LClass in FControllers do
+      if not ContainsClass(Routed, LClass) and not ContainsClass(FUnrouted, LClass) then
+        FUnrouted := FUnrouted + [LClass];
+
+  SafeWriteLn('? ' + Format('Registered %d auto-routes', [Result]));
+  SafeWriteLn('?? ' + Format('Cached %d methods for runtime execution', [FCachedMethods.Count]));
 end;
 
 destructor TControllerScanner.Destroy;
 begin
   FCachedMethods := nil;
   inherited Destroy;
+end;
+
+function TControllerScanner.UnroutedControllers: TArray<TClass>;
+begin
+  Result := FUnrouted;
 end;
 
 function TControllerScanner.CreateHandler(const AMethod: TCachedMethod): TRequestDelegate;
@@ -610,14 +683,14 @@ var
   i: Integer;
   Invoker: THandlerInvoker;
 begin
-  SafeWriteLn('🚀 ' + Format('Executing: %s -> %s.%s', [CachedMethod.FullPath, CachedMethod.TypeName, CachedMethod.MethodName]));
+  SafeWriteLn('?? ' + Format('Executing: %s -> %s.%s', [CachedMethod.FullPath, CachedMethod.TypeName, CachedMethod.MethodName]));
 
   // ? ENFORCE AUTHORIZATION
   if CachedMethod.RequiresAuth then
   begin
     if (Context.User = nil) or (Context.User.Identity = nil) or (not Context.User.Identity.IsAuthenticated) then
     begin
-      SafeWriteLn('❌ Authorization failed: User not authenticated');
+      SafeWriteLn('? Authorization failed: User not authenticated');
       Context.Response.Status(401).Json('{"error": "Unauthorized"}');
       Exit;
     end;
@@ -642,7 +715,7 @@ begin
 
       if not isAuthorized then
       begin
-        SafeWriteLn('❌ Authorization failed: User does not have required roles: ' + CachedMethod.Roles);
+        SafeWriteLn('? Authorization failed: User does not have required roles: ' + CachedMethod.Roles);
         Context.Response.Status(403).Json('{"error": "Forbidden - Missing required role"}');
         Exit;
       end;
@@ -653,7 +726,7 @@ begin
     begin
       if not TAuthorizationPolicyRegistry.Evaluate(CachedMethod.Policy, Context.User) then
       begin
-        SafeWriteLn('❌ Authorization failed: User failed policy evaluation: ' + CachedMethod.Policy);
+        SafeWriteLn('? Authorization failed: User failed policy evaluation: ' + CachedMethod.Policy);
         Context.Response.Status(403).Json('{"error": "Forbidden - Policy check failed"}');
         Exit;
       end;
@@ -670,7 +743,7 @@ begin
 
       if ControllerInstance = nil then
       begin
-        SafeWriteLn('❌ Controller instance not found: ' + CachedMethod.TypeName);
+        SafeWriteLn('? Controller instance not found: ' + CachedMethod.TypeName);
         Context.Response.Status(500).Json(Format('{"error": "Controller instance not found: %s"}', [CachedMethod.TypeName]));
         Exit;
       end;
@@ -717,7 +790,7 @@ begin
   except
     on E: Exception do
     begin
-      SafeWriteLn('❌ Error executing method: ' + E.Message);
+      SafeWriteLn('? Error executing method: ' + E.Message);
 
       // ? EXECUTE ACTION FILTERS - OnActionExecuted (with exception)
       ExecutedContext := TActionExecutedContext.Create(Context, CachedMethod.ActionDescriptor, nil, E);
@@ -729,7 +802,7 @@ begin
           Filter.OnActionExecuted(ExecutedContext);
           if ExecutedContext.ExceptionHandled then
           begin
-            SafeWriteLn('🛡️ Exception handled by filter');
+            SafeWriteLn('??? Exception handled by filter');
             // The filter may answer through a result instead of writing
             // the response itself.
             if Assigned(ExecutedContext.Result) then

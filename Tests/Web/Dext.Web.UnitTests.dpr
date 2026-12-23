@@ -1,4 +1,4 @@
-﻿program Dext.Web.UnitTests;
+program Dext.Web.UnitTests;
 
 {$OVERFLOWCHECKS OFF}
 {$RANGECHECKS OFF}
@@ -69,13 +69,14 @@ uses
   Dext.Identity.TlsClose.Tests in 'Dext.Identity.TlsClose.Tests.pas',
   Dext.Web.DotNetGap.Tests in 'Dext.Web.DotNetGap.Tests.pas',
   Dext.Server.ResponseHeaders in '..\..\Sources\Server\Dext.Server.ResponseHeaders.pas',
-  Dext.Server.ResponseHeaders.Tests in 'Dext.Server.ResponseHeaders.Tests.pas';
+  Dext.Server.ResponseHeaders.Tests in 'Dext.Server.ResponseHeaders.Tests.pas',
+  Dext.Web.MapControllersExplicit.Tests in 'Dext.Web.MapControllersExplicit.Tests.pas';
 
 begin
   SetConsoleCharSet();
   try
     SafeWriteLn;
-    SafeWriteLn('🧪 Dext Web Unit Tests');
+    SafeWriteLn('?? Dext Web Unit Tests');
     SafeWriteLn('======================');
     SafeWriteLn;
 
@@ -124,6 +125,7 @@ begin
         TIdentityTlsCloseTests,
         TDotNetGapTests,
         TResponseHeaderBoundTests,
+        TMapControllersExplicitTests,
         // HTTP/2 and HPACK Tests
         THpackStaticTableTests,
         THpackDynTableTests,

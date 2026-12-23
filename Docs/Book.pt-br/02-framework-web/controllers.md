@@ -108,6 +108,25 @@ begin
 end;
 ```
 
+### Mapeando apenas alguns controllers
+
+`MapControllers` mapeia todos os controllers presentes no programa. Para publicar
+apenas alguns, passe a lista: um controller presente mas fora da lista não recebe
+rotas, e seus caminhos respondem 404.
+
+```pascal
+App.MapControllers([TUsersController, TOrdersController]);
+```
+
+Citar a classe na lista também a mantém no executável, então o linker não pode
+removê-la. Uma lista vazia não mapeia nenhum controller. Controllers em record
+(métodos estáticos) só são mapeados pelo `MapControllers` sem lista.
+
+`MapControllers` pode ser chamado mais de uma vez: cada chamada acrescenta suas
+rotas, e as rotas das chamadas anteriores continuam funcionando. Uma classe da
+lista que não recebe nenhuma rota (não é um controller, ou não tem métodos com
+rota) é indicada no log com um aviso.
+
 ## Injeção via Construtor
 
 Serviços são injetados automaticamente via construtor quando registrados:

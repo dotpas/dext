@@ -108,6 +108,25 @@ begin
 end;
 ```
 
+### Mapping only some controllers
+
+`MapControllers` maps every controller linked into the program. To publish only
+some of them, pass the list: a controller that is linked but not listed gets no
+route, so its paths answer 404.
+
+```pascal
+App.MapControllers([TUsersController, TOrdersController]);
+```
+
+Listing a class also keeps it in the executable, so the linker cannot drop it.
+An empty list maps no controller. Record controllers (static methods) are only
+mapped by `MapControllers` without a list.
+
+`MapControllers` can be called more than once: each call adds its routes, and
+the routes of the earlier calls keep working. A listed class that gets no route
+(it is not a controller, or it has no route methods) is reported in the log with
+a warning.
+
 ## Constructor Injection
 
 Services are automatically injected via constructor when registered:
