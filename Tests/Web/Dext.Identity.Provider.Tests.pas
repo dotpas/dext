@@ -99,7 +99,8 @@ uses
   Posix.Base,
 {$ENDIF}
   Dext.Assertions,
-  Dext.Identity.Provider;
+  Dext.Identity.Provider,
+  Dext.Server.BlockingWait;
 
 {$IFDEF POSIX}
 const
@@ -860,7 +861,7 @@ begin
       end);
     Releaser.FreeOnTerminate := False;
     Releaser.Start;
-    BeginIdentityStoreWait(Deadline);
+    BeginBlockingWaitScope(Deadline);
     Watch := TStopwatch.StartNew;
     try
       try
@@ -870,7 +871,7 @@ begin
           Raised := True;
       end;
     finally
-      EndIdentityStoreWait;
+      EndBlockingWaitScope;
     end;
     Releaser.WaitFor;
     Holder := nil;

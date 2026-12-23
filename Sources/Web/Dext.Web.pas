@@ -44,7 +44,6 @@ uses
   Dext.Auth.BasicAuth,
   Dext.Auth.Identity,
   Dext.Auth.JWT,
-  Dext.Identity.Provider,
   Dext.Auth.Middleware,
   Dext.DI.Middleware,
   Dext.Web.ServiceScope,

@@ -365,8 +365,7 @@ implementation
 uses
   Dext.Logging.Global,
   Dext.Utils,
-  Dext.Http.Safety,
-  Dext.Identity.Provider;
+  Dext.Http.Safety;
 
 function UrlDecode(const AStr: string): string;
 var
@@ -1255,8 +1254,6 @@ begin
         Ctx := TDextNativeHttpContext.Create(AConnection, ARequest, AResponse, FServices);
         FPipeline(Ctx);
       except
-        on E: EIdentityStoreParked do
-          raise;
         on E: Exception do
         begin
           AResponse.SetStatus(500);

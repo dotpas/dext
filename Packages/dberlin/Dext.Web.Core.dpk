@@ -46,6 +46,7 @@ contains
   Dext.Server.RequestTimeouts in '..\..\Sources\Server\Dext.Server.RequestTimeouts.pas',
   Dext.Server.ResponseHeaders in '..\..\Sources\Server\Dext.Server.ResponseHeaders.pas',
   Dext.Server.TaskPool in '..\..\Sources\Server\Dext.Server.TaskPool.pas',
+  Dext.Server.BlockingWait in '..\..\Sources\Server\Dext.Server.BlockingWait.pas',
   Dext.Server.Engine.Interfaces in '..\..\Sources\Server\Dext.Server.Engine.Interfaces.pas',
   Dext.Server.HttpSys.Api in '..\..\Sources\Server\Dext.Server.HttpSys.Api.pas',
   Dext.Server.HttpSys in '..\..\Sources\Server\Dext.Server.HttpSys.pas',

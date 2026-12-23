@@ -184,36 +184,6 @@ type
     function LoginPageHtml(const AError: string): string;
   end;
 
-type
-  /// <summary>Called when an Epoll handler thread starts or ends a store-lock wait.</summary>
-  TIdentityStoreBlockProc = procedure;
-
-/// <summary>
-///   Starts a request scope in which a busy store lock waits on the calling
-///   thread. ADeadline starts at 0 and receives the 12 second deadline on the
-///   first busy wait. The pipeline runs once for that request.
-/// </summary>
-procedure BeginIdentityStoreWait(var ADeadline: UInt64);
-/// <summary>
-///   Installs the Epoll hooks that start a spare executor thread while the
-///   handler waits for the store lock. Pass nil to clear them.
-/// </summary>
-procedure SetIdentityStoreBlockHooks(ABegin, AEnd: TIdentityStoreBlockProc);
-/// <summary>Ends the store-wait scope started by BeginIdentityStoreWait.</summary>
-procedure EndIdentityStoreWait;
-/// <summary>
-///   True when the current scope parked because the store lock was busy.
-///   The handler must return without writing a response.
-/// </summary>
-function IdentityStoreWaitParked: Boolean;
-
-type
-  /// <summary>
-  ///   Raised when an Epoll request parks a busy store lock. Public Login,
-  ///   CompleteTwoFactor, and RotateRefresh do not return store_deferred.
-  /// </summary>
-  EIdentityStoreParked = class(Exception);
-
 implementation
 
 uses
@@ -235,7 +205,8 @@ uses
 {$ENDIF}
   Dext.Auth.JWT,
   Dext.Http.Safety,
-  Dext.Security.Csprng;
+  Dext.Security.Csprng,
+  Dext.Server.BlockingWait;
 
 const
   StoreLockWaitMs = 12000;
@@ -244,44 +215,6 @@ const
 var
   StoreGates: TDictionary<string, TCriticalSection>;
   StoreGatesGuard: TCriticalSection;
-
-threadvar
-  StoreWaitActive: Boolean;
-  StoreWaitParked: Boolean;
-  StoreWaitDeadline: PUInt64;
-  StoreBlockBegin: TIdentityStoreBlockProc;
-  StoreBlockEnd: TIdentityStoreBlockProc;
-
-procedure SetIdentityStoreBlockHooks(ABegin, AEnd: TIdentityStoreBlockProc);
-begin
-  StoreBlockBegin := ABegin;
-  StoreBlockEnd := AEnd;
-end;
-
-procedure BeginIdentityStoreWait(var ADeadline: UInt64);
-begin
-  StoreWaitActive := True;
-  StoreWaitParked := False;
-  StoreWaitDeadline := @ADeadline;
-end;
-
-procedure EndIdentityStoreWait;
-begin
-  StoreWaitActive := False;
-  StoreWaitParked := False;
-  StoreWaitDeadline := nil;
-end;
-
-function IdentityStoreWaitParked: Boolean;
-begin
-  Result := StoreWaitParked;
-end;
-
-procedure RaiseIfStoreParked;
-begin
-  if StoreWaitParked then
-    raise EIdentityStoreParked.Create('Identity store wait parked');
-end;
 
 function NormalizeStoreDirectory(const ADirectory: string): string;
 begin
@@ -743,18 +676,8 @@ begin
       Opened := TryTakeFileLock(StoreLock, Path);
       if not Opened then
       begin
-        if StoreWaitActive and (StoreWaitDeadline <> nil) then
-          Deadline := StoreWaitDeadline^
-        else
-          Deadline := 0;
-        if Deadline = 0 then
-        begin
-          Deadline := TThread.GetTickCount64 + StoreLockWaitMs;
-          if StoreWaitActive and (StoreWaitDeadline <> nil) then
-            StoreWaitDeadline^ := Deadline;
-        end;
-        if StoreWaitActive and Assigned(StoreBlockBegin) then
-          StoreBlockBegin();
+        Deadline := BlockingWaitDeadline(StoreLockWaitMs);
+        EnterBlockingWait;
         try
           while not Opened do
           begin
@@ -766,8 +689,7 @@ begin
             Opened := TryTakeFileLock(StoreLock, Path);
           end;
         finally
-          if StoreWaitActive and Assigned(StoreBlockEnd) then
-            StoreBlockEnd();
+          LeaveBlockingWait;
         end;
         if not Opened then
         begin
@@ -1000,7 +922,6 @@ begin
   StoreLock := AcquireStoreLock;
   if StoreLock = nil then
   begin
-    RaiseIfStoreParked;
     Result.ErrorCode := 'store_busy';
     Result.ErrorMessage := 'Identity store is busy';
     Exit;
@@ -1072,7 +993,6 @@ begin
   StoreLock := AcquireStoreLock;
   if StoreLock = nil then
   begin
-    RaiseIfStoreParked;
     Result.ErrorCode := 'store_busy';
     Result.ErrorMessage := 'Identity store is busy';
     Exit;
@@ -1332,7 +1252,6 @@ begin
     StoreLock := AcquireStoreLock(AStillWanted);
     if StoreLock = nil then
     begin
-      RaiseIfStoreParked;
       Result.ErrorCode := 'store_busy';
       Result.ErrorMessage := 'Identity store is busy';
       Exit;

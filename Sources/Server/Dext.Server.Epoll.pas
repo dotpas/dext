@@ -39,6 +39,7 @@ uses
   Dext.Collections.Dict,
   Dext.Collections.Vector,
   Dext.Core.Span,
+  Dext.Server.BlockingWait,
   Dext.Server.BoundedExecutor,
   Dext.Server.TaskPool,
   Dext.Server.Engine.Interfaces,
@@ -48,7 +49,6 @@ uses
   Dext.Server.RequestTimeouts,
   Dext.Net.Security,
   Dext.Net.Security.OpenSSL,
-  Dext.Identity.Provider,
   Dext.Server.ResponseHeaders,
   Dext.Web.ResponseWriter;
 
@@ -139,8 +139,6 @@ type
     Response: IDextRawResponse;
     OnRequest: TRequestEventHandler;
     Worker: TObject; // Ref to TDextEpollWorker
-    LockWaitDeadline: UInt64;
-    NextRetryTick: UInt64;
   end;
 
   /// <summary>
@@ -296,8 +294,6 @@ type
     ///   grows as needed and is rejected when it would pass 64 KiB.
     /// </summary>
     procedure SendHeaders;
-    /// <summary>Clears status, headers, cookies, and body before a parked retry.</summary>
-    procedure ResetForRetry;
     /// <summary>Writes raw bytes into the response body stream.</summary>
     /// <param name="ABuffer">The byte array buffer containing data to write.</param>
     /// <param name="AOffset">The zero-based byte offset in ABuffer from which to begin writing.</param>
@@ -356,7 +352,6 @@ type
     procedure ProcessBuffer(AContext: TDextEpollContext);
     procedure RearmRead(AContext: TDextEpollContext);
     procedure ServiceInUseRead(AContext: TDextEpollContext);
-    procedure ParkIdentityTask(ATask: TDextEpollTask);
     procedure RejectAndClose(AContext: TDextEpollContext; ACode: Integer;
       const AReason: string);
     procedure CreateLocalReactor;
@@ -414,17 +409,9 @@ type
     FSweepCount: Int64;
     FProfiledRequestCount: Int64;
     FTLSProvider: IDextTLSContextProvider;
-    FParkLock: TCriticalSection;
-    FParked: TList;
-    FParkEvent: TEvent;
-    FParkThread: TThread;
-    procedure StartParkWaiter;
-    procedure StopParkWaiter;
-    procedure FlushParkedTasks;
   protected
     procedure ReportMetrics(const AContext: TDextEpollContext);
   public
-    procedure ParkIdentityTask(ATask: TDextEpollTask);
     property Executor: TDextBoundedExecutor read FExecutor;
 
     /// <summary>Initializes a new epoll server engine.</summary>
@@ -1652,19 +1639,6 @@ begin
   FHeadersSent := True;
 end;
 
-procedure TDextEpollResponse.ResetForRetry;
-begin
-  if FHeadersSent then
-    Exit;
-  FStatusCode := 200;
-  FReason := 'OK';
-  FHeaders.Clear;
-  FCookies.Clear;
-  FResponseWriter.Reset;
-  FHeaderBuf := nil;
-  FHeaderLen := 0;
-end;
-
 procedure TDextEpollResponse.SetHeader(const AName, AValue: string);
 begin
   if FContext.FGeneration <> FGeneration then Exit;
@@ -1829,8 +1803,6 @@ begin
     ATask.Response := nil;
     ATask.OnRequest := nil;
     ATask.Worker := nil;
-    ATask.LockWaitDeadline := 0;
-    ATask.NextRetryTick := 0;
     FTaskPool.Recycle(ATask);
   end;
 end;
@@ -2087,41 +2059,41 @@ begin
 end;
 
 threadvar
-  StoreHookExecutor: TDextBoundedExecutor;
+  WaitingExecutor: TDextBoundedExecutor;
 
-procedure EpollStoreBlockBegin;
+procedure EpollWaitBegin;
 begin
-  if (StoreHookExecutor <> nil) then
-    StoreHookExecutor.BeginBlockingWait;
+  if WaitingExecutor <> nil then
+    WaitingExecutor.BeginBlockingWait;
 end;
 
-procedure EpollStoreBlockEnd;
+procedure EpollWaitEnd;
 begin
-  if (StoreHookExecutor <> nil) then
-    StoreHookExecutor.EndBlockingWait;
+  if WaitingExecutor <> nil then
+    WaitingExecutor.EndBlockingWait;
 end;
 
 procedure ExecuteTask(Data: Pointer);
 var
   LTask: TDextEpollTask;
+  WaitDeadline: UInt64;
 begin
   LTask := TDextEpollTask(Data);
+  WaitDeadline := 0;
   try
-    BeginIdentityStoreWait(LTask.LockWaitDeadline);
     if (LTask.Worker <> nil) and
        (TDextEpollWorker(LTask.Worker).FEngine <> nil) then
-      StoreHookExecutor := TDextEpollEngine(TDextEpollWorker(LTask.Worker).FEngine).FExecutor
+      WaitingExecutor := TDextEpollEngine(TDextEpollWorker(LTask.Worker).FEngine).FExecutor
     else
-      StoreHookExecutor := nil;
-    SetIdentityStoreBlockHooks(EpollStoreBlockBegin, EpollStoreBlockEnd);
+      WaitingExecutor := nil;
+    BeginBlockingWaitScope(WaitDeadline, EpollWaitBegin, EpollWaitEnd);
     try
       if (LTask.Context.FGeneration = LTask.Generation) and
          Assigned(LTask.OnRequest) then
         LTask.OnRequest(LTask.Connection, LTask.Request, LTask.Response);
     finally
-      SetIdentityStoreBlockHooks(nil, nil);
-      StoreHookExecutor := nil;
-      EndIdentityStoreWait;
+      EndBlockingWaitScope;
+      WaitingExecutor := nil;
     end;
   finally
     TDextEpollWorker(LTask.Worker).EnqueueCompletion(LTask.Context, LTask.Generation, LTask.Response);
@@ -2174,8 +2146,6 @@ begin
     LTask.Response := AResponse;
     LTask.OnRequest := LOnRequest;
     LTask.Worker := Self;
-    LTask.LockWaitDeadline := 0;
-    LTask.NextRetryTick := 0;
     if AContext <> nil then
     begin
       TInterlocked.Exchange(AContext.FHandlerActive, 1);
@@ -2373,11 +2343,6 @@ begin
   if (AContext.FFd >= 0) and (AContext.FPeerClosed = 0) and
      (AContext.FReadLen < Limit) then
     RearmRead(AContext);
-end;
-
-procedure TDextEpollWorker.ParkIdentityTask(ATask: TDextEpollTask);
-begin
-  FEngine.ParkIdentityTask(ATask);
 end;
 
 procedure TDextEpollWorker.RejectAndClose(AContext: TDextEpollContext;
@@ -3223,10 +3188,6 @@ begin
   if QueueCapacity <= 0 then
     QueueCapacity := 1024;
   FExecutor := TDextBoundedExecutor.Create(ExecutorThreads, QueueCapacity);
-  FParkLock := TCriticalSection.Create;
-  FParked := TList.Create;
-  FParkEvent := TEvent.Create(nil, False, False, '');
-  FParkThread := nil;
 end;
 
 destructor TDextEpollEngine.Destroy;
@@ -3234,123 +3195,7 @@ begin
   Stop;
   FWorkers.Free;
   FExecutor.Free;
-  FParked.Free;
-  FParkLock.Free;
-  FParkEvent.Free;
   inherited;
-end;
-
-type
-  TDextEpollParkWaiter = class(TThread)
-  public
-    Engine: TDextEpollEngine;
-    procedure Execute; override;
-  end;
-
-procedure TDextEpollParkWaiter.Execute;
-var
-  Due: TList;
-  I: Integer;
-  Task: TDextEpollTask;
-begin
-  Due := TList.Create;
-  try
-    while not Terminated do
-    begin
-      Engine.FParkEvent.WaitFor(10);
-      Due.Clear;
-      Engine.FParkLock.Enter;
-      try
-        for I := 0 to Engine.FParked.Count - 1 do
-          Due.Add(Engine.FParked[I]);
-        Engine.FParked.Clear;
-      finally
-        Engine.FParkLock.Leave;
-      end;
-      for I := 0 to Due.Count - 1 do
-      begin
-        Task := TDextEpollTask(Due[I]);
-        if (Task.NextRetryTick <> 0) and
-           (TThread.GetTickCount64 < Task.NextRetryTick) then
-          Engine.ParkIdentityTask(Task)
-        else if (Engine.FExecutor = nil) or
-           (not Engine.FExecutor.TryEnqueue(ExecuteTask, Task)) then
-          Engine.ParkIdentityTask(Task);
-      end;
-    end;
-  finally
-    Due.Free;
-  end;
-end;
-
-procedure TDextEpollEngine.ParkIdentityTask(ATask: TDextEpollTask);
-begin
-  if ATask = nil then
-    Exit;
-  FParkLock.Enter;
-  try
-    FParked.Add(ATask);
-  finally
-    FParkLock.Leave;
-  end;
-end;
-
-procedure TDextEpollEngine.StartParkWaiter;
-var
-  Waiter: TDextEpollParkWaiter;
-begin
-  if FParkThread <> nil then
-    Exit;
-  Waiter := TDextEpollParkWaiter.Create(True);
-  Waiter.FreeOnTerminate := False;
-  Waiter.Engine := Self;
-  FParkThread := Waiter;
-  Waiter.Start;
-end;
-
-procedure TDextEpollEngine.StopParkWaiter;
-begin
-  if FParkThread = nil then
-    Exit;
-  FParkThread.Terminate;
-  if FParkEvent <> nil then
-    FParkEvent.SetEvent;
-  FParkThread.WaitFor;
-  FParkThread.Free;
-  FParkThread := nil;
-end;
-
-procedure TDextEpollEngine.FlushParkedTasks;
-var
-  I: Integer;
-  Task: TDextEpollTask;
-  Snapshot: TList;
-begin
-  Snapshot := TList.Create;
-  try
-    FParkLock.Enter;
-    try
-      for I := 0 to FParked.Count - 1 do
-        Snapshot.Add(FParked[I]);
-      FParked.Clear;
-    finally
-      FParkLock.Leave;
-    end;
-    for I := 0 to Snapshot.Count - 1 do
-    begin
-      Task := TDextEpollTask(Snapshot[I]);
-      if Task.Worker <> nil then
-      begin
-        TDextEpollWorker(Task.Worker).EnqueueCompletion(
-          Task.Context, Task.Generation, Task.Response);
-        TDextEpollWorker(Task.Worker).RecycleTask(Task);
-      end
-      else
-        Task.Free;
-    end;
-  finally
-    Snapshot.Free;
-  end;
 end;
 
 procedure TDextEpollEngine.ReportMetrics(const AContext: TDextEpollContext);
@@ -3400,7 +3245,6 @@ begin
 
   FRunning := True;
   signal(SIGPIPE, SIG_IGN);
-  StartParkWaiter;
 
   ThreadCount := FOptions.IoThreadCount;
   if ThreadCount <= 0 then
@@ -3450,8 +3294,6 @@ begin
 
   FRunning := False;
 
-  StopParkWaiter;
-  FlushParkedTasks;
 
   // Drain application work while reactor workers and their connection
   // contexts are still alive. This prevents executor completions from
