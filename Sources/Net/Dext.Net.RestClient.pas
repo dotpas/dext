@@ -180,7 +180,7 @@ uses
     function Timeout(AValue: Integer): IRestClient;
     /// <summary>Configures the maximum number of automatic retries in case of network failure.</summary>
     function Retry(AValue: Integer): IRestClient;
-    /// <summary>Configures whether to ignore SSL certificate validation errors (default: True).</summary>
+    /// <summary>Configures whether to ignore SSL certificate validation errors (default: False, certificates are validated).</summary>
     function IgnoreCertificateErrors(AValue: Boolean = True): IRestClient;
     /// <summary>Alias for IgnoreCertificateErrors to allow self-signed certificates.</summary>
     function AllowSelfSigned(AValue: Boolean = True): IRestClient;
@@ -363,11 +363,11 @@ uses
       const ABody: TStream; AOwnsBody: Boolean; AHeaders: IDictionary<string, string>;
       const ATarget: TStream; const AProgress: TRestReceiveAnonEvent;
       AOwnsTarget: Boolean = False): TAsyncBuilder<IRestResponse>;
-    /// Nome di file sicuro a partire da cio' che dice il server.
+    /// Safe file name built from what the server says.
     class function SanitizeFileName(const AName: string): string; static;
-    /// Il filename dichiarato in Content-Disposition, gia' ripulito ('' se non c'e').
+    /// The filename declared in Content-Disposition, already sanitised ('' if there is none).
     class function DispositionFileName(const AResponse: IRestResponse): string; static;
-    /// Chiude il giro: 304 lascia tutto com'e', successo rinomina, errore no.
+    /// Closes the loop: 304 leaves everything as it is, success renames, error does not.
     class procedure FinishDownload(const AResponse: IRestResponse;
       const APartPath, ATargetPath: string; AOptions: TRestDownloadOptions); static;
     /// Retorna o tamanho do arquivo de forma compativel com Delphi 10.4 Sydney+.
@@ -629,7 +629,7 @@ implementation
 
 uses
   System.Math,
-  System.IOUtils, // DownloadToFile: file temporaneo + rename atomico
+  System.IOUtils, // DownloadToFile: temporary file + atomic rename
   System.NetEncoding, // filename*=UTF-8'' (RFC 5987)
   Dext.Json,
   Dext.Logging.Tracing;
@@ -727,7 +727,7 @@ constructor TRestResponse.CreateStreamed(AStatusCode: Integer;
 begin
   if AErrorPayload <> nil then
   begin
-    // C'e' un corpo da leggere (e' un errore): stessa strada di sempre.
+    // There is a body to read (it is an error): same path as always.
     Create(AStatusCode, AStatusText, AErrorPayload, AHeaders);
     Exit;
   end;
@@ -761,8 +761,8 @@ function TRestResponse.GetContentString: string;
 var
   Data: TBytes;
 begin
-  // Nil dopo una chiamata in streaming andata bene: il corpo e' nello stream del
-  // chiamante, e da qui non deve rimaterializzarsi.
+  // Nil after a successful streaming call: the body is in the caller's stream
+  // and must not be materialised again from here.
   if (FContentStream = nil) or (FContentStream.Size = 0) then Exit('');
 
   FContentStream.Position := 0;
@@ -831,7 +831,7 @@ begin
   FTimeout := 30000;
   FHeaders := TCollections.CreateDictionary<string, string>;
   FContentType := ctJson;
-  FIgnoreCertErrors := True;
+  FIgnoreCertErrors := False; // secure by default: invalid certificates are rejected
   FPool := TConnectionPool(TRestClient.FSharedPool);
   FLock := TCriticalSection.Create;
 end;
@@ -1029,7 +1029,7 @@ var
 begin
   if ATarget = nil then
     raise EArgumentNilException.Create('ExecuteIntoAsync: target stream is required');
-  // Quello della richiesta SOSTITUISCE quello del client (non si sommano).
+  // The request's handler REPLACES the client's one (they are not combined).
   Handler := AProgress;
   if not Assigned(Handler) then
     Handler := FOnReceive;
@@ -1068,10 +1068,10 @@ begin
   TargetSize := 0;
   if Streaming then
   begin
-    // Dove sta il chiamante ADESSO: e' il punto a cui rimettere lo stream prima
-    // di ogni tentativo, cosi' un retry riscrive il tentativo fallito invece di
-    // accodarcisi. Se lo stream non sa muoversi, il retry lo si TOGLIE: ritentare
-    // corromperebbe il download, e fallire piano e' meglio di un file sbagliato.
+    // Where the caller stands NOW: the point the stream is put back to before
+    // every attempt, so a retry overwrites the failed attempt instead of
+    // appending to it. If the stream cannot seek, retry is turned OFF: retrying
+    // would corrupt the download, and failing cleanly beats a wrong file.
     try
       TargetBase := ATarget.Position;
       TargetSize := ATarget.Size;
@@ -1131,10 +1131,10 @@ begin
       end;
     end;
 
-    // In streaming la codifica la negozia l'ENGINE: sull'RTL accende la
-    // decompressione al volo (e chiede lui gzip), su Indy chiede identity perche'
-    // li' la decompressione passa da un buffer temporaneo e vanificherebbe lo
-    // streaming. Imporre qui "gzip, deflate" scavalcherebbe quella scelta.
+    // When streaming, the ENGINE negotiates the encoding: on the RTL it turns on
+    // on-the-fly decompression (and asks for gzip itself); on Indy it asks for
+    // identity, because there decompression goes through a temporary buffer and
+    // would defeat streaming. Forcing "gzip, deflate" here would override that.
     if (not HasAcceptEncoding) and (not Streaming) then
       HeadList.Add(TDextNetHeader.Create('Accept-Encoding', 'gzip, deflate'));
 
@@ -1228,7 +1228,7 @@ begin
 
                     if Streaming then
                     begin
-                      // Ogni tentativo riparte da dove stava il chiamante.
+                      // Every attempt starts again from where the caller stood.
                       if CanSeek then
                       begin
                         ATarget.Size := TargetSize;
@@ -1241,7 +1241,7 @@ begin
                           if Assigned(AProgress) then
                             AProgress(AContentLength, AReadCount, AAbort);
                         end);
-                      // Corpo assente se e' andata bene, payload d'errore se no.
+                      // No body on success, the error payload otherwise.
                       Result := TValue.From<IRestResponse>(TRestResponse.CreateStreamed(
                         Response.GetStatusCode, Response.GetStatusText,
                         Response.GetHeaders, Response.GetContentStream));
@@ -1273,8 +1273,8 @@ begin
           CertStream.Free;
           if AOwnsBody and Assigned(ABody) then
             ABody.Free;
-          // Il file .part si chiude QUI, dentro il task: chi viene dopo (il
-          // rename) deve trovarlo gia' rilasciato.
+          // The .part file is closed HERE, inside the task: whatever comes next
+          // (the rename) must find it already released.
           if AOwnsTarget and Assigned(ATarget) then
             ATarget.Free;
         end;
@@ -1319,9 +1319,9 @@ class function TRestClientImpl.SanitizeFileName(const AName: string): string;
 var
   C: Char;
 begin
-  // Del nome dato dal server si tiene SOLO l'ultimo segmento, e nemmeno quello
-  // per intero: separatori, '..' e caratteri non validi via. Cosi' un
-  // Content-Disposition ostile non puo' uscire dalla cartella di destinazione.
+  // Of the name given by the server only the LAST segment is kept, and not even
+  // all of it: separators, '..' and invalid characters are removed. This way a
+  // hostile Content-Disposition cannot escape the destination folder.
   Result := AName.Trim(['"', ' ']);
   Result := Result.Replace('\', '/');
   if Result.Contains('/') then
@@ -1342,7 +1342,7 @@ begin
   if Header = '' then
     Exit;
   Pieces := Header.Split([';']);
-  // filename*=UTF-8''nome vince su filename="nome" (RFC 5987).
+  // filename*=UTF-8''name wins over filename="name" (RFC 5987).
   for Part in Pieces do
     if Part.Trim.StartsWith('filename*=', True) then
     begin
@@ -1391,8 +1391,8 @@ class procedure TRestClientImpl.FinishDownload(const AResponse: IRestResponse;
 var
   FinalPath, Name: string;
 begin
-  // 304: il file locale e' ancora buono. Non si tocca niente, e il .part vuoto
-  // che era stato aperto se ne va.
+  // 304: the local file is still good. Nothing is touched, and the empty .part
+  // that had been opened goes away.
   if AResponse.GetStatusCode = 304 then
   begin
     if TFile.Exists(APartPath) and (GetFileSize(APartPath) = 0) then
@@ -1400,8 +1400,8 @@ begin
     Exit;
   end;
 
-  // Errore: il gate non ha scritto niente nel .part, quindi quello che c'era
-  // resta li' -- pronto per un doResume piu' avanti. Nessun rename.
+  // Error: the gate wrote nothing into the .part, so whatever was there stays
+  // -- ready for a later doResume. No rename.
   if not AResponse.GetIsSuccess then
     Exit;
 
@@ -1410,7 +1410,7 @@ begin
   begin
     Name := DispositionFileName(AResponse);
     if Name <> '' then
-      // Il nome lo sceglie il server, la CARTELLA no.
+      // The server chooses the name, NOT the folder.
       FinalPath := TPath.Combine(TPath.GetDirectoryName(ATargetPath), Name);
   end;
 
@@ -1418,11 +1418,11 @@ begin
   begin
     if not (doOverwrite in AOptions) then
       raise EInOutError.CreateFmt(
-        'DownloadToFile: "%s" esiste gia. Passa doOverwrite per sostituirlo.',
+        'DownloadToFile: "%s" already exists. Pass doOverwrite to replace it.',
         [FinalPath]);
     TFile.Delete(FinalPath);
   end;
-  // Il file prende il nome definitivo solo ORA: o e' intero, o non c'e'.
+  // The file takes its final name only NOW: either it is whole, or it is not there.
   TFile.Move(APartPath, FinalPath);
 end;
 
@@ -1441,12 +1441,12 @@ begin
   TargetPath := TPath.GetFullPath(ATargetFilePath);
   Opts := AOptions;
 
-  // Se la destinazione c'e' gia' e non si puo' sostituire, meglio saperlo PRIMA
-  // di scaricare mezzo giga.
+  // If the destination already exists and cannot be replaced, better to know it
+  // BEFORE downloading half a gigabyte.
   if TFile.Exists(TargetPath) and not (doOverwrite in Opts) and
      not (doValidateETag in Opts) and not (doUseContentDisposition in Opts) then
     raise EInOutError.CreateFmt(
-      'DownloadToFile: "%s" esiste gia. Passa doOverwrite per sostituirlo.',
+      'DownloadToFile: "%s" already exists. Pass doOverwrite to replace it.',
       [TargetPath]);
 
   ForceDirectories(TPath.GetDirectoryName(TargetPath));
@@ -1459,7 +1459,7 @@ begin
   begin
     Existing := GetFileSize(PartPath);
     if Existing > 0 then
-      // "Dammi il resto": se il server sta al gioco risponde 206 e si accoda.
+      // "Give me the rest": if the server plays along it answers 206 and we append.
       Headers.AddOrSetValue('Range', Format('bytes=%d-', [Existing]));
   end;
   if (doValidateETag in Opts) and TFile.Exists(ETagPath) and TFile.Exists(TargetPath) then
@@ -1468,7 +1468,7 @@ begin
   if Existing > 0 then
   begin
     Part := TFileStream.Create(PartPath, fmOpenReadWrite or fmShareDenyWrite);
-    Part.Seek(0, soEnd); // il gia' scaricato non si tocca
+    Part.Seek(0, soEnd); // what was already downloaded is not touched
   end
   else
     Part := TFileStream.Create(PartPath, fmCreate or fmShareDenyWrite);
@@ -1491,8 +1491,8 @@ begin
       end;
     end;
 
-  // ExecuteCore possiede il .part e lo chiude dentro il task; il rename avviene
-  // dopo, a file gia' rilasciato.
+  // ExecuteCore owns the .part and closes it inside the task; the rename happens
+  // afterwards, with the file already released.
   Result := ExecuteCore(hmGET, AEndpoint, nil, False, Headers, Part, Handler, True)
     .ThenBy(NextProc);
 end;

@@ -56,20 +56,20 @@ type
 
     // === Streaming download (S58) ===
     /// <summary>
-    ///   Esegue la richiesta scrivendo il corpo della risposta DIRETTAMENTE in
-    ///   AResponseStream, mano a mano che arriva.
+    ///   Executes the request writing the response body DIRECTLY into
+    ///   AResponseStream, as it arrives.
     /// </summary>
     /// <remarks>
-    ///   Andata bene, la risposta non ha corpo: `ContentStream` e' nil e
-    ///   `ContentString` e' vuota -- i byte sono nello stream del chiamante. Su
-    ///   uno stato di errore (>= 400) il corpo c'e' ed e' il messaggio del
-    ///   server, mentre lo stream di destinazione resta INTATTO.
+    ///   On success the response has no body: `ContentStream` is nil and
+    ///   `ContentString` is empty -- the bytes are in the caller's stream. On
+    ///   an error status (>= 400) the body is there and holds the server's
+    ///   message, while the destination stream stays UNTOUCHED.
     /// </remarks>
     function ExecuteInto(const AResponseStream: TStream): TAsyncBuilder<IRestResponse>;
     /// <summary>
-    ///   Avanzamento della ricezione per QUESTA richiesta. Se c'e', SOSTITUISCE
-    ///   quello impostato sul client. Gira sul thread di lavoro: una progress-bar
-    ///   VCL/FMX va marshallata.
+    ///   Receive progress for THIS request. When set, it REPLACES the one set
+    ///   on the client. It runs on the worker thread: a VCL/FMX progress bar
+    ///   must be marshalled.
     /// </summary>
     function OnReceive(const AHandler: TRestReceiveEvent): TRestRequest; overload;
     /// <summary>Variante anonima di OnReceive.</summary>
@@ -741,7 +741,7 @@ begin
       Body := Data.GetBody;
   end;
 
-  // Handler di richiesta; se non c'e', ExecuteIntoAsync ricade su quello del client.
+  // Request handler; when there is none, ExecuteIntoAsync falls back to the client's.
   Result := Client.Instance.ExecuteIntoAsync(Data.GetMethod, GetFullUrl,
     AResponseStream, Body, OwnsBody, Data.GetHeaders, Data.GetReceiveHandler);
 
