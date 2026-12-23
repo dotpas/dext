@@ -1195,7 +1195,9 @@ finalization
   MapLoadCancelled := True;
   if Assigned(MapLoadTokenSource) then
     MapLoadTokenSource.Cancel;
-  if Assigned(MapReadyEvent) then
+  // Release builds never start the map load, so MapReadyEvent stays unset.
+  // Waiting here would add 10 seconds to every process exit.
+  if (MapLoadAttempted or Assigned(MapLoadTask)) and Assigned(MapReadyEvent) then
     MapReadyEvent.WaitFor(10000);
   try
     MapLoadTask := nil;

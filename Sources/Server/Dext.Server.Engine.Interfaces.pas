@@ -217,6 +217,7 @@ type
     /// <summary>
     ///   True while the client socket is still open. A TLS close_notify
     ///   counts as disconnected even when ciphertext is still unread.
+    ///   The check does not consume bytes that belong to a later request.
     /// </summary>
     function IsConnected: Boolean;
     /// <summary>Closes the client connection abruptly.</summary>

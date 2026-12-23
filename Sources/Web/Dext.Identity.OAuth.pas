@@ -95,9 +95,11 @@ type
     ///   the query string. Introspection returns the client_id stored on an
     ///   access token. A refresh token is active only for the client that
     ///   received it. A refresh or login that cannot take the store lock
-    ///   within 12 seconds returns 503. Concurrent refreshes wait their turn
-    ///   and succeed when the lock is free. A wrong TOTP code stays on the
-    ///   code form with the same pending ticket.
+    ///   within 12 seconds returns 503. That 12 second bound starts when the
+    ///   request first finds the lock busy, so queued logins do not wait
+    ///   behind each other for another full bound. Concurrent refreshes wait
+    ///   their turn and succeed when the lock is free. A wrong TOTP code stays
+    ///   on the code form with the same pending ticket.
     /// </summary>
     procedure Map(const ABuilder: IApplicationBuilder);
   end;
@@ -516,6 +518,8 @@ begin
     Login := FProvider.Login(Param(AContext, 'email'), Param(AContext, 'password'),
       Param(AContext, 'client_id'));
 
+  if Login.ErrorCode = 'store_deferred' then
+    Exit;
   if Login.NeedsTwoFactor then
   begin
     Results.Html(LoginHtml(AContext, '', Login.PendingTicket, True)).Execute(AContext);
@@ -693,6 +697,8 @@ begin
       begin
         Result := (AContext.Connection = nil) or AContext.Connection.IsConnected;
       end);
+    if Login.ErrorCode = 'store_deferred' then
+      Exit;
     if Login.ErrorCode = 'store_busy' then
     begin
       Results.Json(TokenError('temporarily_unavailable', 'Identity store is busy'), 503)

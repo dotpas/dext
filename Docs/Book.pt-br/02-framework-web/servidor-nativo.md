@@ -103,7 +103,7 @@ Em vez de ter uma única thread aceitando conexões e distribuindo-as para threa
    - Segurança de threads absoluta: uma vez que um socket cliente dispara um evento e é capturado por um worker, ele não disparará em nenhum outro loop de trabalho até que seja explicitamente rearmado.
 
 3. **Despacho Assíncrono de Requisições**:
-   Quando a thread de trabalho termina de ler e fazer o parse completo da requisição HTTP, ela não executa o manipulador na thread de E/S. Ela coloca a requisição no executor limitado. `MaxExecutorThreads` 0 usa a quantidade de CPUs. Assim a thread de E/S continua aceitando e lendo outras conexões, inclusive o discovery, enquanto um manipulador espera. `Start` só retorna depois que cada worker fez o bind e está escutando.
+   Quando a thread de trabalho termina de ler e fazer o parse completo da requisição HTTP, ela não executa o manipulador na thread de E/S. Ela coloca a requisição no executor limitado. `MaxExecutorThreads` 0 usa a quantidade de CPUs. Assim a thread de E/S continua aceitando e lendo outras conexões, inclusive o discovery, enquanto um manipulador espera. A espera pelo lock do store de identidade estaciona a requisição e libera a thread do executor, então o discovery continua respondendo quando todas as threads do executor estariam presas. `Start` só retorna depois que cada worker fez o bind e está escutando.
 
 4. **Escrita Assíncrona e Rearme da Conexão**:
    - A thread do pool processa a requisição e gera a resposta HTTP.
@@ -116,7 +116,7 @@ Em vez de ter uma única thread aceitando conexões e distribuindo-as para threa
    - **TCP Fast Open (TFO)**: Permite que pacotes SYN iniciais tragam dados de requisição, economizando um RTT.
    - **Transmissão Zero-Copy (sendfile)**: Transmissão de arquivos via `sendfile()` transfere dados diretamente do descritor de arquivo para o descritor de rede no nível do kernel, sem alocar memória em espaço do usuário.
    - **Context Pooling**: Reutiliza instâncias de `TDextEpollContext` a partir de um pool local da thread de trabalho, mitigando fragmentação de heap.
-   - **Gerenciamento de Timeouts & Keep-Alive**: A varredura fecha a requisição em andamento quando a espera de cabeçalho, a taxa do corpo ou o prazo do corpo expira, e fecha a conexão keep-alive ociosa depois de `KeepAliveTimeoutSec`. Uma espera de cabeçalho negativa deixa o cliente silencioso aberto.
+   - **Gerenciamento de Timeouts & Keep-Alive**: A varredura fecha a requisição em andamento quando a espera de cabeçalho, a taxa do corpo ou o prazo do corpo expira, e fecha a conexão keep-alive ociosa depois de `KeepAliveTimeoutSec`. Uma conexão cujo manipulador ainda está rodando está em uso, então a varredura não a fecha como ociosa. Um manipulador com mais de 120 segundos ainda pode responder. Uma espera de cabeçalho negativa deixa o cliente silencioso aberto.
    - **SO_LINGER e Drenagem**: Encerramento controlado usando a opção `SO_LINGER` para garantir o envio total de pacotes pendentes antes do fechamento.
 
 ## Escalonamento de Windows Processor Groups
@@ -172,7 +172,7 @@ Caso deseje vincular um certificado manual existente à porta no Kernel:
 
 ## 🔒 HTTPS e TLS Nativo no Linux (`epoll` + OpenSSL)
 
-No Linux (WSL2, Ubuntu, Debian ou RHEL), o Dext utiliza o motor **`epoll`** combinado com o **OpenSSL 3.x Memory BIO Engine** de forma totalmente desacoplada, garantindo criptografia TLS zero-copy de alta performance sem depender de proxies reversos (Nginx/HAProxy). O HTTPS do Epoll oferece só `http/1.1` no ALPN do TLS, então um client que também oferece `h2` segue em HTTP/1.1. Um `close_notify` TLS conta como desconexão.
+No Linux (WSL2, Ubuntu, Debian ou RHEL), o Dext utiliza o motor **`epoll`** combinado com o **OpenSSL 3.x Memory BIO Engine** de forma totalmente desacoplada, garantindo criptografia TLS zero-copy de alta performance sem depender de proxies reversos (Nginx/HAProxy). O HTTPS do Epoll oferece só `http/1.1` no ALPN do TLS, então um client que também oferece `h2` segue em HTTP/1.1. Um `close_notify` TLS conta como desconexão. Uma requisição que chega com o `close_notify` no mesmo pacote ainda é respondida. Uma requisição seguinte que chega enquanto o primeiro manipulador espera fica na conexão e é respondida depois da primeira resposta. `IsConnected` não lê esses bytes.
 
 > [!IMPORTANT]
 > O OpenSSL nativo vem **desligado** por padrão (`{.$DEFINE DEXT_ENABLE_SSL}` em `Sources/Common/Dext.inc`). Sem essa diretiva a instalação Linux64 não pede `libssl` no SDK. Para HTTPS, descomente `{$DEFINE DEXT_ENABLE_SSL}`, instale `libssl-dev`, atualize o cache do SDK Manager e recompile. Detalhes: [cannot find -lcrypto](../../Articles/2026-08-28-dext-openssl-linux-sdk-cannot-find-lcrypto-pt-br.md).

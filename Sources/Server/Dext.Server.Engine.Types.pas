@@ -67,7 +67,9 @@ type
     /// <summary>
     ///   Max threads for the Epoll request executor. 0 uses the CPU count.
     ///   Epoll always runs handlers on this executor so an I/O thread can keep
-    ///   accepting and reading while a handler waits.
+    ///   accepting and reading while a handler waits. An identity store-lock
+    ///   wait parks the request and frees the executor thread, so discovery
+    ///   still answers when every executor thread would otherwise be stuck.
     /// </summary>
     MaxExecutorThreads: Integer;
     /// <summary>Max queue capacity for task executor (default: 1024).</summary>

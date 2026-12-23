@@ -120,7 +120,8 @@ type
     ///   AClientId, when present, is stored on the refresh token and on the
     ///   access token as client_id.
     ///   A busy store lock is waited on for up to 12 seconds. If it stays held,
-    ///   ErrorCode is store_busy.
+    ///   ErrorCode is store_busy. On the Epoll server that wait does not keep
+    ///   an executor thread, so discovery still answers.
     /// </summary>
     function Login(const AEmail, APassword: string; const AClientId: string = ''): TIdentityLoginResult;
     /// <summary>
@@ -128,7 +129,8 @@ type
     ///   The same code is accepted at most once, including across instances
     ///   that share StoreDirectory. A busy store lock is waited on for up to
     ///   12 seconds. If it stays held, ErrorCode is store_busy and the ticket
-    ///   stays unused.
+    ///   stays unused. The 12 second bound starts when the request first
+    ///   finds the lock busy.
     /// </summary>
     function CompleteTwoFactor(const APendingTicket, ACode: string): TIdentityLoginResult;
 
@@ -169,7 +171,8 @@ type
     ///   StoreDirectory. The store path is normalized, so /x and /x/. share
     ///   one lock. Every caller waits up to 12 seconds for a busy lock. If the
     ///   lock is still held after that, ErrorCode is store_busy and the refresh
-    ///   token is not consumed.
+    ///   token is not consumed. The wait does not occupy the whole Epoll
+    ///   executor, and the 12 second bound is not queued behind other waiters.
     ///   AStillWanted, when assigned, is checked while waiting and again
     ///   before the token is consumed. A False result leaves the token unused.
     /// </summary>
@@ -179,6 +182,20 @@ type
     /// <summary>HTML login page. AError is HTML-encoded before it is written.</summary>
     function LoginPageHtml(const AError: string): string;
   end;
+
+/// <summary>
+///   Starts a request scope in which a busy store lock parks the handler
+///   instead of sleeping on the calling thread. ADeadline starts at 0 and
+///   receives the 12 second deadline on the first busy wait.
+/// </summary>
+procedure BeginIdentityStoreWait(var ADeadline: UInt64);
+/// <summary>Ends the park scope started by BeginIdentityStoreWait.</summary>
+procedure EndIdentityStoreWait;
+/// <summary>
+///   True when the current scope parked because the store lock was busy.
+///   The handler must return without writing a response.
+/// </summary>
+function IdentityStoreWaitParked: Boolean;
 
 implementation
 
@@ -210,6 +227,30 @@ const
 var
   StoreGates: TDictionary<string, TCriticalSection>;
   StoreGatesGuard: TCriticalSection;
+
+threadvar
+  StoreWaitActive: Boolean;
+  StoreWaitParked: Boolean;
+  StoreWaitDeadline: PUInt64;
+
+procedure BeginIdentityStoreWait(var ADeadline: UInt64);
+begin
+  StoreWaitActive := True;
+  StoreWaitParked := False;
+  StoreWaitDeadline := @ADeadline;
+end;
+
+procedure EndIdentityStoreWait;
+begin
+  StoreWaitActive := False;
+  StoreWaitParked := False;
+  StoreWaitDeadline := nil;
+end;
+
+function IdentityStoreWaitParked: Boolean;
+begin
+  Result := StoreWaitParked;
+end;
 
 function NormalizeStoreDirectory(const ADirectory: string): string;
 begin
@@ -671,6 +712,20 @@ begin
       Opened := TryTakeFileLock(StoreLock, Path);
       if not Opened then
       begin
+        if StoreWaitActive and (StoreWaitDeadline <> nil) then
+        begin
+          if StoreWaitDeadline^ = 0 then
+            StoreWaitDeadline^ := TThread.GetTickCount64 + StoreLockWaitMs;
+          if (Assigned(AStillWanted) and (not AStillWanted())) or
+             (TThread.GetTickCount64 >= StoreWaitDeadline^) then
+          begin
+            StoreLock.Free;
+            Exit;
+          end;
+          StoreWaitParked := True;
+          StoreLock.Free;
+          Exit;
+        end;
         Deadline := TThread.GetTickCount64 + StoreLockWaitMs;
         while not Opened do
         begin
@@ -912,6 +967,12 @@ begin
   StoreLock := AcquireStoreLock;
   if StoreLock = nil then
   begin
+    if IdentityStoreWaitParked then
+    begin
+      Result.ErrorCode := 'store_deferred';
+      Result.ErrorMessage := 'Identity store is busy';
+      Exit;
+    end;
     Result.ErrorCode := 'store_busy';
     Result.ErrorMessage := 'Identity store is busy';
     Exit;
@@ -983,6 +1044,12 @@ begin
   StoreLock := AcquireStoreLock;
   if StoreLock = nil then
   begin
+    if IdentityStoreWaitParked then
+    begin
+      Result.ErrorCode := 'store_deferred';
+      Result.ErrorMessage := 'Identity store is busy';
+      Exit;
+    end;
     Result.ErrorCode := 'store_busy';
     Result.ErrorMessage := 'Identity store is busy';
     Exit;
@@ -1242,6 +1309,12 @@ begin
     StoreLock := AcquireStoreLock(AStillWanted);
     if StoreLock = nil then
     begin
+      if IdentityStoreWaitParked then
+      begin
+        Result.ErrorCode := 'store_deferred';
+        Result.ErrorMessage := 'Identity store is busy';
+        Exit;
+      end;
       Result.ErrorCode := 'store_busy';
       Result.ErrorMessage := 'Identity store is busy';
       Exit;
