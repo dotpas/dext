@@ -246,6 +246,8 @@ begin
   UserShape := Prototype.Entity<TUser>;
   Should(User).HaveValue(UserShape.Name, 'Alice');
   Should(User).HaveValue(UserShape.Age, 30);
+  // Enum Smart Property: the type argument is required here and in Should.Enum<T>
+  Should(User).HaveValue<TUserStatus>(UserShape.Status, usActive);
   Users.Should.AllMatch(UserShape.Age > 0);
 end;
 ```

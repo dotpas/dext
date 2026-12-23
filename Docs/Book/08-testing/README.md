@@ -266,6 +266,10 @@ Should(procedure begin Calc.DivByZero end).Throw<EInvalidOp>;
 // Smart Assertions (Strongly Typed)
 var u := Prototype.Entity<TUser>; // Ghost entity for metadata
 Should(User).HaveValue(u.Name, 'Alice');
+
+// Enums: with a Smart Property (Prop<TUserStatus>), pass the enum type explicitly
+Should.Enum<TUserStatus>(User.Status).Be(usActive);
+Should(User).HaveValue<TUserStatus>(u.Status, usActive);
 ```
 
 ## Unit Testing Entities (Memory Warning)

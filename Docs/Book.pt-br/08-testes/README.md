@@ -273,6 +273,10 @@ Should(procedure begin Calc.DivByZero end).Throw<EInvalidOp>;
 // Asserções Inteligentes (Fortemente Tipadas)
 var u := Prototype.Entity<TUsuario>; // Entidade fantasma para metadados
 Should(User).HaveValue(u.Name, 'Maria');
+
+// Enums: com uma Smart Property (Prop<TUserStatus>), informe o tipo do enum
+Should.Enum<TUserStatus>(User.Status).Be(usActive);
+Should(User).HaveValue<TUserStatus>(u.Status, usActive);
 ```
 
 ## Teste de Entidades (Aviso sobre Memória)
