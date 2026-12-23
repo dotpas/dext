@@ -24,7 +24,6 @@ uses
   Dext.Search.SqlDialect,
   Dext.Web.Gateway,
   Dext.Web.Gateway.Upstream,
-  Dext.Web.DataApi.OData,
   Dext.DI.ServiceKeys,
   Dext.DI.Attributes,
   Dext.DI.Interfaces,
@@ -58,7 +57,6 @@ type
     [Test] procedure Amqp_SendReceive_RoundTrip;
     [Test] procedure FtsDialect_SqlFragments;
     [Test] procedure Gateway_HubWsAndGrpc_Stubs;
-    [Test] procedure OData_ExpandNesting_Paths;
     [Test] procedure KeyedDi_NonStringKeys;
     [Test] procedure Differ_FkOnDeleteOnUpdate;
     [Test] procedure Retry_JitterAndScheduler;
@@ -114,17 +112,6 @@ begin
   Up := Grpc;
   Resp := Up.Send('POST', 'http://grpc/dext.v1.Svc/Method', nil, '');
   Dext.Assertions.Should(Resp.ContentType.Contains('grpc')).BeTrue;
-end;
-
-procedure TDextOpenLocalRemainderTests.OData_ExpandNesting_Paths;
-var
-  Paths: TArray<string>;
-begin
-  Paths := TOdataQuery.ExpandPaths('Orders($expand=Items),Customer');
-  Dext.Assertions.Should(Length(Paths) >= 3).BeTrue;
-  Dext.Assertions.Should(Paths[0]).Be('Orders');
-  Dext.Assertions.Should(Paths[1]).Be('Orders.Items');
-  Dext.Assertions.Should(Paths[2]).Be('Customer');
 end;
 
 procedure TDextOpenLocalRemainderTests.KeyedDi_NonStringKeys;

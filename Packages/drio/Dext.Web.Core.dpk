@@ -94,7 +94,6 @@ contains
   Dext.Web.DataApi in '..\..\Sources\Web\Dext.Web.DataApi.pas',
   Dext.Web.DataApi.Resolver in '..\..\Sources\Web\Dext.Web.DataApi.Resolver.pas',
   Dext.Web.DataApi.Utils in '..\..\Sources\Web\Dext.Web.DataApi.Utils.pas',
-  Dext.Web.DataApi.OData in '..\..\Sources\Web\Dext.Web.DataApi.OData.pas',
   Dext.Web.DataApi.Search in '..\..\Sources\Web\Dext.Web.DataApi.Search.pas',
   Dext.Web.DCS in '..\..\Sources\Web\Dext.Web.DCS.pas',
   Dext.Web.Extensions in '..\..\Sources\Web\Dext.Web.Extensions.pas',

@@ -34,7 +34,6 @@ uses
   Dext.OpenAPI.Extensions,
   Dext.Web.DataApi.Resolver,
   Dext.Web.DataApi.Utils,
-  Dext.Web.DataApi.OData,
   Dext.Web.ModelBinding,
   Dext.Core.Reflection,
   Dext.Specifications.Base,
@@ -210,8 +209,7 @@ type
     procedure RegisterRoutes(const ABuilder: IApplicationBuilder);
     function CheckAuthorization(const Context: IHttpContext; AIsWrite: Boolean): IResult;
     function GetJsonSettings: TJsonSettings;
-    procedure ApplyQueryParameters(const Context: IHttpContext; const ASpec: ISpecification;
-      var AWantCount: Boolean);
+    procedure ApplyQueryParameters(const Context: IHttpContext; const ASpec: ISpecification);
     function ResolvePropertyName(const ASnakeName: string): string;
     function GetDbContext(const Context: IHttpContext): TDbContext;
     function ValueToJson(const AValue: TValue): string;
@@ -806,7 +804,7 @@ begin
 end;
 
 procedure TDataApiHandler.ApplyQueryParameters(const Context: IHttpContext;
-  const ASpec: ISpecification; var AWantCount: Boolean);
+  const ASpec: ISpecification);
 var
   PropName, BinaryOp, ValStr: string;
   Param: TPair<string, string>;
@@ -815,17 +813,8 @@ var
   LimitValue: Integer;
   MaxLimit: Integer;
 begin
-  AWantCount := False;
   for Param in Context.Request.Query.ToArray do
   begin
-    // OData ($top, $skip, $filter, $orderby, $select, $expand, $count) — S84
-    if TOdataQuery.TryApplyParam(Param.Key, Param.Value, ASpec,
-      function(const AName: string): string
-      begin
-        Result := ResolvePropertyName(AName);
-      end, FOptions.MaxPageSizeValue, AWantCount) then
-      Continue;
-
     // Reservas de paginação
     if Param.Key = '_limit' then
     begin
@@ -936,8 +925,6 @@ var
   List: IList<TObject>;
   Spec: ISpecification;
   Auth: IResult;
-  WantCount: Boolean;
-  Total: Integer;
   ValueJson: string;
   Q: string;
   Search: IDextSearch;
@@ -964,18 +951,11 @@ begin
     SetObj := DbCtx.DataSet(FEntityClass.ClassInfo);
 
     Spec := TSpecification<TObject>.Create;
-    WantCount := False;
-    ApplyQueryParameters(Context, Spec, WantCount);
+    ApplyQueryParameters(Context, Spec);
 
     List := SetObj.ListObjects(Spec);
     ValueJson := ValueToJson(TValue.From<IObjectList>(List as IObjectList));
-    if WantCount then
-    begin
-      Total := SetObj.CountObjects(Spec);
-      Result := Results.Json(TOdataQuery.WrapCountPayload(Total, ValueJson));
-    end
-    else
-      Result := Results.Json(ValueJson);
+    Result := Results.Json(ValueJson);
   except
     on E: Exception do
     begin
