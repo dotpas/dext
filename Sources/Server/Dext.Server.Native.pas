@@ -603,7 +603,7 @@ begin
       SetString(Value, EqP + 1, AmpP - (EqP + 1));
       DecodedKey := UrlDecode(Key);
       DecodedValue := UrlDecode(Value);
-      if QueryPairRejected(PairCount, DecodedKey, DecodedValue) then
+      if PairCount >= MaxQueryPairs then
         Break;
       Result.SetItem(DecodedKey, DecodedValue);
       Inc(PairCount);
@@ -614,7 +614,7 @@ begin
       if Key <> '' then
       begin
         DecodedKey := UrlDecode(Key);
-        if QueryPairRejected(PairCount, DecodedKey, '') then
+        if PairCount >= MaxQueryPairs then
           Break;
         Result.SetItem(DecodedKey, '');
         Inc(PairCount);

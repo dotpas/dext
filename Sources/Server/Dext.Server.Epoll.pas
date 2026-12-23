@@ -180,7 +180,9 @@ type
     ///   the socket, so a later request that arrived during a handler stays
     ///   buffered for the next parse. A TLS close_notify that arrives with a
     ///   complete request still leaves the connection open long enough to
-    ///   answer. A close during the handler counts as disconnected.
+    ///   answer. A later TCP FIN or RST counts as disconnected even when
+    ///   close_notify already marked the peer closed. A close during the
+    ///   handler counts as disconnected.
     /// </summary>
     function IsConnected: Boolean;
     /// <summary>Negotiated TLS version, or empty when the socket is plain.</summary>
@@ -594,6 +596,24 @@ const
   SIGPIPE = 13;
   SIG_IGN = Pointer(1);
   MSG_NOSIGNAL = $4000;
+  MSG_PEEK = 2;
+  MSG_DONTWAIT = $40;
+
+function TcpPeerHungUp(AFd: Integer): Boolean;
+var
+  B: Byte;
+  N: Integer;
+begin
+  Result := True;
+  if AFd < 0 then
+    Exit;
+  N := recv(AFd, B, 1, MSG_PEEK or MSG_DONTWAIT);
+  if N > 0 then
+    Exit(False);
+  if N = 0 then
+    Exit(True);
+  Result := (errno <> EAGAIN) and (errno <> EWOULDBLOCK);
+end;
 
 { TDextEpollContext }
  
@@ -1024,10 +1044,19 @@ begin
   if Closed then
   begin
     // close_notify that arrived with a complete request must not turn the
-    // refresh into a false store_busy. A close during the handler is a give-up.
+    // refresh into a false store_busy. A later FIN or RST is a give-up, even
+    // when FPeerClosed is already set and the I/O thread is no longer reading.
     if (FContext <> nil) and (FContext.FHandlerActive <> 0) and
        (FContext.FClosedDuringHandler = 0) then
-      Result := True;
+    begin
+      if TcpPeerHungUp(FSocket) then
+      begin
+        FContext.MarkPeerClosed;
+        Result := False;
+      end
+      else
+        Result := True;
+    end;
     Exit;
   end;
   Result := True;
@@ -2036,50 +2065,50 @@ begin
   end;
 end;
 
+threadvar
+  StoreHookExecutor: TDextBoundedExecutor;
+
+procedure EpollStoreBlockBegin;
+begin
+  if (StoreHookExecutor <> nil) then
+    StoreHookExecutor.BeginBlockingWait;
+end;
+
+procedure EpollStoreBlockEnd;
+begin
+  if (StoreHookExecutor <> nil) then
+    StoreHookExecutor.EndBlockingWait;
+end;
+
 procedure ExecuteTask(Data: Pointer);
 var
   LTask: TDextEpollTask;
-  Parked: Boolean;
 begin
   LTask := TDextEpollTask(Data);
-  Parked := False;
   try
-    if (LTask.LockWaitDeadline <> 0) and (LTask.Response <> nil) and
-       ((LTask.Response as TObject) is TDextEpollResponse) then
-      TDextEpollResponse(LTask.Response as TObject).ResetForRetry;
     BeginIdentityStoreWait(LTask.LockWaitDeadline);
+    if (LTask.Worker <> nil) and
+       (TDextEpollWorker(LTask.Worker).FEngine <> nil) then
+      StoreHookExecutor := TDextEpollEngine(TDextEpollWorker(LTask.Worker).FEngine).FExecutor
+    else
+      StoreHookExecutor := nil;
+    SetIdentityStoreBlockHooks(EpollStoreBlockBegin, EpollStoreBlockEnd);
     try
-      try
-        if (LTask.Context.FGeneration = LTask.Generation) and
-           Assigned(LTask.OnRequest) then
-          LTask.OnRequest(LTask.Connection, LTask.Request, LTask.Response);
-      except
-        on E: EIdentityStoreParked do
-          Parked := True;
-      end;
-      if IdentityStoreWaitParked then
-        Parked := True;
+      if (LTask.Context.FGeneration = LTask.Generation) and
+         Assigned(LTask.OnRequest) then
+        LTask.OnRequest(LTask.Connection, LTask.Request, LTask.Response);
     finally
+      SetIdentityStoreBlockHooks(nil, nil);
+      StoreHookExecutor := nil;
       EndIdentityStoreWait;
     end;
-    if Parked and ((LTask.Context = nil) or
-       (LTask.Context.FGeneration <> LTask.Generation)) then
-      Parked := False;
   finally
-    if Parked then
-    begin
-      LTask.NextRetryTick := TThread.GetTickCount64 + 10;
-      TDextEpollWorker(LTask.Worker).ParkIdentityTask(LTask);
-    end
-    else
-    begin
-      TDextEpollWorker(LTask.Worker).EnqueueCompletion(LTask.Context, LTask.Generation, LTask.Response);
-      LTask.Connection := nil;
-      LTask.Request := nil;
-      LTask.Response := nil;
-      LTask.OnRequest := nil;
-      TDextEpollWorker(LTask.Worker).RecycleTask(LTask);
-    end;
+    TDextEpollWorker(LTask.Worker).EnqueueCompletion(LTask.Context, LTask.Generation, LTask.Response);
+    LTask.Connection := nil;
+    LTask.Request := nil;
+    LTask.Response := nil;
+    LTask.OnRequest := nil;
+    TDextEpollWorker(LTask.Worker).RecycleTask(LTask);
   end;
 end;
 
@@ -2247,7 +2276,13 @@ begin
   if (AContext = nil) or (AContext.FFd < 0) then
     Exit;
   if AContext.FPeerClosed <> 0 then
+  begin
+    if TcpPeerHungUp(AContext.FFd) then
+      AContext.MarkPeerClosed
+    else if AContext.FHandlerActive <> 0 then
+      RearmRead(AContext);
     Exit;
+  end;
   Limit := 16 * 1024 * 1024;
   if (AContext.FEngine <> nil) and
      (TDextEpollEngine(AContext.FEngine).FOptions.MaxRequestBodySize > 0) then

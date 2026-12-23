@@ -83,7 +83,7 @@ type
     [Test]
     procedure Refresh_ConcurrentDifferentUsers_AllSucceed;
     [Test]
-    procedure Login_ParkScope_RaisesInsteadOfStoreDeferred;
+    procedure Login_ParkScope_WaitsOnceWithoutStoreDeferred;
   end;
 
 implementation
@@ -821,7 +821,7 @@ begin
   end;
 end;
 
-procedure TIdentityProviderTests.Login_ParkScope_RaisesInsteadOfStoreDeferred;
+procedure TIdentityProviderTests.Login_ParkScope_WaitsOnceWithoutStoreDeferred;
 var
   Dir: string;
   Idp: TIdentityProvider;
@@ -829,17 +829,19 @@ var
   LockPath: string;
   Deadline: UInt64;
   Raised: Boolean;
-  WroteDeferred: Boolean;
   Login: TIdentityLoginResult;
+  Releaser: TThread;
   Watch: TStopwatch;
 begin
   Dir := TPath.Combine(TPath.GetTempPath, 'dext-idp-park-' + FormatDateTime('hhnnsszzz', Now));
   TDirectory.CreateDirectory(Dir);
   Idp := TIdentityProvider.Create('idp-test-secret-key-32chars!!', Dir);
   Holder := nil;
+  Releaser := nil;
   Raised := False;
-  WroteDeferred := False;
   Deadline := 0;
+  Login.Ok := False;
+  Login.ErrorCode := '';
   try
     Idp.RegisterUser('park@example.com', 'password-1');
     LockPath := TPath.Combine(Dir, 'idp.lock');
@@ -850,25 +852,39 @@ begin
     if posix_flock(Integer(Holder.Handle), LockExclusive) <> 0 then
       raise Exception.Create('Cannot take the identity store lock');
 {$ENDIF}
+    Releaser := TThread.CreateAnonymousThread(
+      procedure
+      begin
+        TThread.Sleep(200);
+        Holder.Free;
+      end);
+    Releaser.FreeOnTerminate := False;
+    Releaser.Start;
     BeginIdentityStoreWait(Deadline);
     Watch := TStopwatch.StartNew;
     try
       try
         Login := Idp.Login('park@example.com', 'password-1');
-        if Login.ErrorCode = 'store_deferred' then
-          WroteDeferred := True;
       except
-        on E: EIdentityStoreParked do
+        on E: Exception do
           Raised := True;
       end;
     finally
       EndIdentityStoreWait;
     end;
-    Should(Raised).BeTrue;
-    Should(WroteDeferred).BeFalse;
-    Should(Watch.ElapsedMilliseconds < 1000).BeTrue;
+    Releaser.WaitFor;
+    Holder := nil;
+    Should(Raised).BeFalse;
+    Should(Login.Ok).BeTrue;
+    Should(Login.ErrorCode).NotBe('store_deferred');
+    Should(Watch.ElapsedMilliseconds >= 150).BeTrue;
     Should(Deadline <> 0).BeTrue;
   finally
+    if Releaser <> nil then
+    begin
+      Releaser.WaitFor;
+      Releaser.Free;
+    end;
     Holder.Free;
     Idp.Free;
     if TDirectory.Exists(Dir) then

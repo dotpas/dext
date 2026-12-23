@@ -50,6 +50,10 @@ type
     procedure Routing_NoVersionedRoutes_VersionIgnored;
     [Test('Routing with versioned routes picks the version from query or header')]
     procedure Routing_VersionedRoutes_PicksTheVersion;
+    [Test('A query state longer than 4096 characters stays on the request')]
+    procedure Query_StateAbove4096_IsKept;
+    [Test('An oversized parameter after state does not drop state')]
+    procedure Query_OversizedParamAfterState_KeepsState;
   end;
 
 implementation
@@ -458,6 +462,30 @@ begin
   Should(GCalled).Be('one').Because('the X-Version header');
   // A version that no route serves (3.0) answers 400 with a problem
   // document: Dext.Web.Routing.Versioning.Tests (#244).
+end;
+
+procedure TNativeRequestTests.Query_StateAbove4096_IsKept;
+var
+  State: string;
+  Ctx: IHttpContext;
+begin
+  State := StringOfChar('s', 4100);
+  Ctx := NewContext(nil, TFakeRawRequest.Create('GET', '/authorize',
+    'state=' + State + '&code_challenge=abc'));
+  Should(Ctx.Request.GetQueryParam('state')).Be(State);
+  Should(Length(Ctx.Request.GetQueryParam('state'))).Be(4100);
+  Should(Ctx.Request.GetQueryParam('code_challenge')).Be('abc');
+end;
+
+procedure TNativeRequestTests.Query_OversizedParamAfterState_KeepsState;
+var
+  Ctx: IHttpContext;
+begin
+  Ctx := NewContext(nil, TFakeRawRequest.Create('GET', '/authorize',
+    'state=xyz&code_challenge=abc&pad=' + StringOfChar('p', 4100)));
+  Should(Ctx.Request.GetQueryParam('state')).Be('xyz');
+  Should(Ctx.Request.GetQueryParam('code_challenge')).Be('abc');
+  Should(Length(Ctx.Request.GetQueryParam('pad'))).Be(4100);
 end;
 
 end.

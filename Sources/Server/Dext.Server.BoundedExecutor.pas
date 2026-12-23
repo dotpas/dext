@@ -55,6 +55,8 @@ type
   TDextBoundedExecutor = class
   private
     FThreads: TArray<TThread>;
+    FSpareThreads: TList;
+    FBlockedWorkers: Integer;
     FQueue: TDextTaskQueue;
     FLock: TCriticalSection;
     FSemaphore: TSemaphore;
@@ -77,6 +79,13 @@ type
     destructor Destroy; override;
     function TryEnqueue(AProc: TDextTaskProc; AData: Pointer): Boolean; overload;
     function TryEnqueue(const AProc: TProc): Boolean; overload;
+    /// <summary>
+    ///   Marks the calling worker as blocked and starts a spare worker so
+    ///   other tasks still run. Pair with EndBlockingWait.
+    /// </summary>
+    procedure BeginBlockingWait;
+    /// <summary>Ends a blocking wait started by BeginBlockingWait.</summary>
+    procedure EndBlockingWait;
     /// <summary>
     ///   Stops accepting tasks and joins the workers. With ADrain = False (default) the
     ///   tasks still queued are discarded (see OnDiscard); with ADrain = True the workers
@@ -163,7 +172,9 @@ begin
   FMaxQueueCapacity := AMaxQueueCapacity;
   FQueue.Initialize(FMaxQueueCapacity);
   FLock := TCriticalSection.Create;
-  FSemaphore := TSemaphore.Create(nil, 0, FMaxQueueCapacity + FMaxThreads, '');
+  FSpareThreads := TList.Create;
+  FBlockedWorkers := 0;
+  FSemaphore := TSemaphore.Create(nil, 0, FMaxQueueCapacity + FMaxThreads + 64, '');
   FRunning := True;
   FQueueCount := 0;
 
@@ -186,9 +197,61 @@ destructor TDextBoundedExecutor.Destroy;
 begin
   Shutdown(False);
   DiscardPending;
+  FSpareThreads.Free;
   FLock.Free;
   FSemaphore.Free;
   inherited Destroy;
+end;
+
+procedure TDextBoundedExecutor.BeginBlockingWait;
+var
+  Spare: TThread;
+  NeedSpare: Boolean;
+begin
+  NeedSpare := False;
+  FLock.Enter;
+  try
+    if not FRunning then
+      Exit;
+    Inc(FBlockedWorkers);
+    if FSpareThreads.Count < FBlockedWorkers then
+      NeedSpare := True;
+  finally
+    FLock.Leave;
+  end;
+  if not NeedSpare then
+    Exit;
+  Spare := TThread.CreateAnonymousThread(
+    procedure
+    begin
+      WorkerExecute(TThread.CurrentThread);
+    end);
+  Spare.FreeOnTerminate := False;
+  FLock.Enter;
+  try
+    if FRunning and (FSpareThreads.Count < 64) then
+      FSpareThreads.Add(Spare)
+    else
+    begin
+      Spare.Free;
+      Spare := nil;
+    end;
+  finally
+    FLock.Leave;
+  end;
+  if Spare <> nil then
+    Spare.Start;
+end;
+
+procedure TDextBoundedExecutor.EndBlockingWait;
+begin
+  FLock.Enter;
+  try
+    if FBlockedWorkers > 0 then
+      Dec(FBlockedWorkers);
+  finally
+    FLock.Leave;
+  end;
 end;
 
 function TDextBoundedExecutor.GetRunning: Boolean;
@@ -279,6 +342,8 @@ begin
 
   if Length(FThreads) > 0 then
     FSemaphore.Release(Length(FThreads));
+  if FSpareThreads.Count > 0 then
+    FSemaphore.Release(FSpareThreads.Count);
 
   for i := 0 to Length(FThreads) - 1 do
   begin
@@ -292,6 +357,18 @@ begin
       FThreads[i] := nil;
     end;
   end;
+
+  for i := 0 to FSpareThreads.Count - 1 do
+  begin
+    if FSpareThreads[i] <> nil then
+    begin
+      if not ADrain then
+        TThread(FSpareThreads[i]).Terminate;
+      TThread(FSpareThreads[i]).WaitFor;
+      TThread(FSpareThreads[i]).Free;
+    end;
+  end;
+  FSpareThreads.Clear;
 
   // With no workers (or tasks accepted by a race) nothing runs the rest: discard it.
   if ADrain then

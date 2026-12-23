@@ -78,6 +78,12 @@ type
     procedure Authorize_1900CharState_Redirects;
     [Test]
     procedure Authorize_OversizedState_Returns400;
+    [Test]
+    procedure Authorize_StateAbove4096_Returns400;
+    [Test]
+    procedure Authorize_OversizedParamAfterState_StillShowsLogin;
+    [Test]
+    procedure Login_PostState6000_Returns400;
   end;
 
 implementation
@@ -858,6 +864,97 @@ begin
     Should(Resp.StatusCode).Be(400);
     Should(Resp.GetHeader('Location')).Be('');
     Should(Resp.Body).Contain('invalid_request');
+  finally
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Authorize_StateAbove4096_Returns400;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Resp: IDextTestHttpResponse;
+  State: string;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterClient('web', RedirectUri);
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    State := StringOfChar('s', 4100);
+    Resp := Factory.CreateClient.Get(
+      '/authorize?response_type=token&client_id=web&redirect_uri=' + RedirectUri +
+      '&state=' + State);
+    Should(Resp.StatusCode).Be(400);
+    Should(Resp.GetHeader('Location')).Be('');
+    Should(Resp.Body).Contain('invalid_request');
+  finally
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Authorize_OversizedParamAfterState_StillShowsLogin;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Resp: IDextTestHttpResponse;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterClient('web', RedirectUri);
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    Resp := Factory.CreateClient.Get(AuthorizePath(RedirectUri) +
+      '&pad=' + StringOfChar('p', 4100));
+    Should(Resp.StatusCode).Be(200);
+    Should(Resp.GetHeader('Location')).Be('');
+  finally
+    Factory.Free;
+    Idp.Free;
+  end;
+end;
+
+procedure TIdentityOAuthTests.Login_PostState6000_Returns400;
+var
+  Idp: TIdentityProvider;
+  Factory: TDextApplicationFactory<TObject>;
+  Resp: IDextTestHttpResponse;
+  Body: string;
+begin
+  Idp := TIdentityProvider.Create(Secret);
+  Idp.RegisterUser('ada@example.com', 'password-1');
+  Idp.RegisterClient('web', RedirectUri);
+  Factory := TDextApplicationFactory<TObject>.Create
+    .WithConfigure(
+      procedure(App: TWebApplication)
+      var
+        Server: TIdentityOAuthServer;
+      begin
+        Server := TIdentityOAuthServer.Create(Idp, 'http://localhost', Secret);
+        Server.Map(App.Builder);
+      end);
+  try
+    Body := LoginBody(RedirectUri);
+    Body := StringReplace(Body, 'state=xyz', 'state=' + StringOfChar('s', 6000), []);
+    Resp := Factory.CreateClient.Post('/idp/login', Body);
+    Should(Resp.StatusCode).Be(400);
+    Should(Resp.GetHeader('Location')).Be('');
   finally
     Factory.Free;
     Idp.Free;

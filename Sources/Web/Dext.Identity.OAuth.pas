@@ -100,7 +100,9 @@ type
     ///   behind each other for another full bound. Concurrent refreshes wait
     ///   their turn and succeed when the lock is free. A wrong TOTP code stays
     ///   on the code form with the same pending ticket. A state longer than
-    ///   2048 characters returns 400 and is not copied into Location.
+    ///   2048 characters, including a query state longer than 4096
+    ///   characters, returns 400 and is not copied into Location. A later
+    ///   oversized query parameter does not drop an earlier valid state.
     /// </summary>
     procedure Map(const ABuilder: IApplicationBuilder);
   end;
@@ -522,6 +524,11 @@ var
   Redirect, Problem, State, Pending, Code, Subject, Scope, Query: string;
   Login: TIdentityLoginResult;
 begin
+  if Length(Param(AContext, 'state')) > 2048 then
+  begin
+    Results.Text('invalid_request', 400).Execute(AContext);
+    Exit;
+  end;
   Pending := Param(AContext, 'pending_ticket');
   if Pending <> '' then
     Login := FProvider.CompleteTwoFactor(Pending, Param(AContext, 'totp'))

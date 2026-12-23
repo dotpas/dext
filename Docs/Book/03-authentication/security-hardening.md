@@ -8,7 +8,7 @@ The native servers, DataAPI, JWT handler, and HTTP client ship with safer defaul
 
 A chunked body with a bare LF or a bare CR in the size line, the chunk extension, or a trailer is **400 Bad Request**, even when a later CRLF is present.
 
-Query strings keep at most **64** pairs. A decoded key or value longer than **4096** characters stops further pairs from being added.
+Query strings keep at most **64** pairs. A decoded key or value longer than **4096** characters is kept, and the pairs after it are still read.
 
 ## Response headers
 

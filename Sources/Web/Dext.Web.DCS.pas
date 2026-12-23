@@ -434,7 +434,7 @@ begin
       Item := FRequest.Query.Items[I];
       if Item.Name <> '' then
       begin
-        if QueryPairRejected(FQuery.Count, Item.Name, Item.Value) then
+        if FQuery.Count >= MaxQueryPairs then
           Break;
         FQuery.AddOrSetValue(Item.Name, Item.Value);
       end;

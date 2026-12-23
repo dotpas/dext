@@ -120,10 +120,8 @@ type
     ///   AClientId, when present, is stored on the refresh token and on the
     ///   access token as client_id.
     ///   A busy store lock is waited on for up to 12 seconds. If it stays held,
-    ///   ErrorCode is store_busy. On the Epoll server that wait does not keep
-    ///   an executor thread, so discovery still answers. While that wait is
-    ///   parked, Login raises EIdentityStoreParked and does not return
-    ///   store_deferred.
+    ///   ErrorCode is store_busy. On the Epoll server that wait starts a spare
+    ///   executor thread, so discovery still answers. The pipeline runs once.
     /// </summary>
     function Login(const AEmail, APassword: string; const AClientId: string = ''): TIdentityLoginResult;
     /// <summary>
@@ -132,8 +130,7 @@ type
     ///   that share StoreDirectory. A busy store lock is waited on for up to
     ///   12 seconds. If it stays held, ErrorCode is store_busy and the ticket
     ///   stays unused. The 12 second bound starts when the request first
-    ///   finds the lock busy. While an Epoll wait is parked, this raises
-    ///   EIdentityStoreParked and does not return store_deferred.
+    ///   finds the lock busy. On Epoll the wait does not rerun the pipeline.
     /// </summary>
     function CompleteTwoFactor(const APendingTicket, ACode: string): TIdentityLoginResult;
 
@@ -178,8 +175,7 @@ type
     ///   executor, and the 12 second bound is not queued behind other waiters.
     ///   AStillWanted, when assigned, is checked while waiting and again
     ///   before the token is consumed. A False result leaves the token unused.
-    ///   While an Epoll wait is parked, this raises EIdentityStoreParked and
-    ///   does not return store_deferred.
+    ///   On Epoll the wait does not rerun the pipeline.
     /// </summary>
     function RotateRefresh(const ARefreshToken: string; const AClientId: string = '';
       const AStillWanted: TFunc<Boolean> = nil): TIdentityLoginResult;
@@ -188,13 +184,22 @@ type
     function LoginPageHtml(const AError: string): string;
   end;
 
+type
+  /// <summary>Called when an Epoll handler thread starts or ends a store-lock wait.</summary>
+  TIdentityStoreBlockProc = procedure;
+
 /// <summary>
-///   Starts a request scope in which a busy store lock parks the handler
-///   instead of sleeping on the calling thread. ADeadline starts at 0 and
-///   receives the 12 second deadline on the first busy wait.
+///   Starts a request scope in which a busy store lock waits on the calling
+///   thread. ADeadline starts at 0 and receives the 12 second deadline on the
+///   first busy wait. The pipeline runs once for that request.
 /// </summary>
 procedure BeginIdentityStoreWait(var ADeadline: UInt64);
-/// <summary>Ends the park scope started by BeginIdentityStoreWait.</summary>
+/// <summary>
+///   Installs the Epoll hooks that start a spare executor thread while the
+///   handler waits for the store lock. Pass nil to clear them.
+/// </summary>
+procedure SetIdentityStoreBlockHooks(ABegin, AEnd: TIdentityStoreBlockProc);
+/// <summary>Ends the store-wait scope started by BeginIdentityStoreWait.</summary>
 procedure EndIdentityStoreWait;
 /// <summary>
 ///   True when the current scope parked because the store lock was busy.
@@ -244,6 +249,14 @@ threadvar
   StoreWaitActive: Boolean;
   StoreWaitParked: Boolean;
   StoreWaitDeadline: PUInt64;
+  StoreBlockBegin: TIdentityStoreBlockProc;
+  StoreBlockEnd: TIdentityStoreBlockProc;
+
+procedure SetIdentityStoreBlockHooks(ABegin, AEnd: TIdentityStoreBlockProc);
+begin
+  StoreBlockBegin := ABegin;
+  StoreBlockEnd := AEnd;
+end;
 
 procedure BeginIdentityStoreWait(var ADeadline: UInt64);
 begin
@@ -731,28 +744,30 @@ begin
       if not Opened then
       begin
         if StoreWaitActive and (StoreWaitDeadline <> nil) then
+          Deadline := StoreWaitDeadline^
+        else
+          Deadline := 0;
+        if Deadline = 0 then
         begin
-          if StoreWaitDeadline^ = 0 then
-            StoreWaitDeadline^ := TThread.GetTickCount64 + StoreLockWaitMs;
-          if (Assigned(AStillWanted) and (not AStillWanted())) or
-             (TThread.GetTickCount64 >= StoreWaitDeadline^) then
-          begin
-            StoreLock.Free;
-            Exit;
-          end;
-          StoreWaitParked := True;
-          StoreLock.Free;
-          Exit;
+          Deadline := TThread.GetTickCount64 + StoreLockWaitMs;
+          if StoreWaitActive and (StoreWaitDeadline <> nil) then
+            StoreWaitDeadline^ := Deadline;
         end;
-        Deadline := TThread.GetTickCount64 + StoreLockWaitMs;
-        while not Opened do
-        begin
-          if Assigned(AStillWanted) and (not AStillWanted()) then
-            Break;
-          if TThread.GetTickCount64 >= Deadline then
-            Break;
-          TThread.Sleep(StoreLockPollMs);
-          Opened := TryTakeFileLock(StoreLock, Path);
+        if StoreWaitActive and Assigned(StoreBlockBegin) then
+          StoreBlockBegin();
+        try
+          while not Opened do
+          begin
+            if Assigned(AStillWanted) and (not AStillWanted()) then
+              Break;
+            if TThread.GetTickCount64 >= Deadline then
+              Break;
+            TThread.Sleep(StoreLockPollMs);
+            Opened := TryTakeFileLock(StoreLock, Path);
+          end;
+        finally
+          if StoreWaitActive and Assigned(StoreBlockEnd) then
+            StoreBlockEnd();
         end;
         if not Opened then
         begin

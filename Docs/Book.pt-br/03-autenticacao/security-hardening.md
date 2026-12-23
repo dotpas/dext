@@ -8,7 +8,7 @@ Os servidores nativos, o DataAPI, o handler JWT e o cliente HTTP passam a nascer
 
 Um corpo chunked com LF sozinho ou CR sozinho na linha de tamanho, na extensão do chunk ou num trailer recebe **400 Bad Request**, mesmo quando um CRLF aparece depois.
 
-A query string guarda no máximo **64** pares. Uma chave ou valor decodificado com mais de **4096** caracteres interrompe a leitura dos pares seguintes.
+A query string guarda no máximo **64** pares. Uma chave ou valor decodificado com mais de **4096** caracteres é guardado, e os pares seguintes continuam sendo lidos.
 
 ## Cabeçalhos de resposta
 
