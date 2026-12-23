@@ -19,8 +19,6 @@ uses
   Dext.Assertions,
   Dext.Testing,
   Dext.Testing.Attributes,
-  Dext.Cloud.Queue,
-  Dext.Cloud.Queue.Amqp,
   Dext.Search.SqlDialect,
   Dext.Web.Gateway,
   Dext.Web.Gateway.Upstream,
@@ -47,7 +45,6 @@ type
   [TestFixture('Open local remainder')]
   TDextOpenLocalRemainderTests = class
   public
-    [Test] procedure Amqp_SendReceive_RoundTrip;
     [Test] procedure FtsDialect_SqlFragments;
     [Test] procedure Gateway_HubWsAndGrpc_Stubs;
     [Test] procedure KeyedDi_NonStringKeys;
@@ -60,20 +57,6 @@ type
   end;
 
 implementation
-
-procedure TDextOpenLocalRemainderTests.Amqp_SendReceive_RoundTrip;
-var
-  Q: IDextQueueProvider;
-  Id: string;
-  Msgs: TArray<TDextQueueMessage>;
-begin
-  Q := TAmqpQueueProvider.Create(TDextAmqpConfig.Local);
-  Id := Q.SendAsync('orders', 'hello-amqp').Await;
-  Dext.Assertions.Should(Id <> '').BeTrue;
-  Msgs := Q.ReceiveAsync('orders', 1, 0).Await;
-  Dext.Assertions.Should(Length(Msgs)).Be(1);
-  Dext.Assertions.Should(Msgs[0].Body).Be('hello-amqp');
-end;
 
 procedure TDextOpenLocalRemainderTests.FtsDialect_SqlFragments;
 begin

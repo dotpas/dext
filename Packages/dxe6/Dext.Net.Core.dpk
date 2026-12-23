@@ -61,24 +61,6 @@ contains
   Dext.Search.Sqlite in '..\..\Sources\Search\Dext.Search.Sqlite.pas',
   Dext.Search.Vector in '..\..\Sources\Search\Dext.Search.Vector.pas',
   Dext.Search.Extensions in '..\..\Sources\Search\Dext.Search.Extensions.pas',
-  Dext.Search in '..\..\Sources\Search\Dext.Search.pas',
-  Dext.Cloud.Storage in '..\..\Sources\Cloud\Dext.Cloud.Storage.pas',
-  Dext.Cloud.Aws.SigV4 in '..\..\Sources\Cloud\Dext.Cloud.Aws.SigV4.pas',
-  Dext.Cloud.Storage.S3 in '..\..\Sources\Cloud\Dext.Cloud.Storage.S3.pas',
-  Dext.Cloud.Azure.SharedKey in '..\..\Sources\Cloud\Dext.Cloud.Azure.SharedKey.pas',
-  Dext.Cloud.Storage.Azure in '..\..\Sources\Cloud\Dext.Cloud.Storage.Azure.pas',
-  Dext.Cloud.Queue in '..\..\Sources\Cloud\Dext.Cloud.Queue.pas',
-  Dext.Cloud.Queue.Sqs in '..\..\Sources\Cloud\Dext.Cloud.Queue.Sqs.pas',
-  Dext.Cloud.Azure.ServiceBus.Sas in '..\..\Sources\Cloud\Dext.Cloud.Azure.ServiceBus.Sas.pas',
-  Dext.Cloud.Queue.ServiceBus in '..\..\Sources\Cloud\Dext.Cloud.Queue.ServiceBus.pas',
-  Dext.Cloud.Email in '..\..\Sources\Cloud\Dext.Cloud.Email.pas',
-  Dext.Cloud.Email.Ses in '..\..\Sources\Cloud\Dext.Cloud.Email.Ses.pas',
-  Dext.Cloud.Email.SendGrid in '..\..\Sources\Cloud\Dext.Cloud.Email.SendGrid.pas',
-  Dext.Cloud.DocumentDb in '..\..\Sources\Cloud\Dext.Cloud.DocumentDb.pas',
-  Dext.Cloud.DocumentDb.Cosmos in '..\..\Sources\Cloud\Dext.Cloud.DocumentDb.Cosmos.pas',
-  Dext.Cloud.Storage.Extensions in '..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas',
-  Dext.Cloud.Memory in '..\..\Sources\Cloud\Dext.Cloud.Memory.pas',
-  Dext.Cloud.Extensions in '..\..\Sources\Cloud\Dext.Cloud.Extensions.pas',
-  Dext.Cloud in '..\..\Sources\Cloud\Dext.Cloud.pas';
+  Dext.Search in '..\..\Sources\Search\Dext.Search.pas';
 
 end.

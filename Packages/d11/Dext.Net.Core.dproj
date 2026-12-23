@@ -115,24 +115,6 @@
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Vector.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.Extensions.pas"/>
         <DCCReference Include="..\..\Sources\Search\Dext.Search.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Aws.SigV4.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.S3.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Azure.SharedKey.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Azure.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.Sqs.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Azure.ServiceBus.Sas.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Queue.ServiceBus.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Email.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Email.Ses.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Email.SendGrid.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.DocumentDb.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.DocumentDb.Cosmos.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Storage.Extensions.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Memory.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.Extensions.pas"/>
-        <DCCReference Include="..\..\Sources\Cloud\Dext.Cloud.pas"/>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
