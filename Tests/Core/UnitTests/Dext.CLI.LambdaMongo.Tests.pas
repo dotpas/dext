@@ -31,15 +31,11 @@ type
     [Test]
     procedure LambdaTemplate_OnDiskHasBootstrap;
     [Test]
-    procedure MongoApiTemplate_OnDiskHasAddMongo;
-    [Test]
     procedure PackageBootstrap_CreatesZipWithBootstrapEntry;
     [Test]
     procedure Publish_DeployWithoutDryRun_Raises;
     [Test]
     procedure GenerateLambda_WritesBootstrapFiles;
-    [Test]
-    procedure GenerateMongoApi_WritesStartup;
   end;
 
 implementation
@@ -73,19 +69,6 @@ begin
   Text := TFile.ReadAllText(Path, TEncoding.UTF8);
   Dext.Assertions.Should(Text.Contains('TLambdaRuntime.Run')).BeTrue;
   Dext.Assertions.Should(Text.Contains('@ProjectName')).BeTrue;
-end;
-
-procedure TDextCLILambdaMongoTests.MongoApiTemplate_OnDiskHasAddMongo;
-var
-  Root, Path, Text: string;
-begin
-  Root := FindRepoRoot;
-  Dext.Assertions.Should(Root <> '').BeTrue;
-  Path := TPath.Combine(Root, 'Templates\Projects\mongo-api\Startup.pas.template');
-  Text := TFile.ReadAllText(Path, TEncoding.UTF8);
-  Dext.Assertions.Should(Text.Contains('AddMongo')).BeTrue;
-  Dext.Assertions.Should(Text.Contains('@MongoConnectionString')).BeTrue;
-  Dext.Assertions.Should(Text.Contains('/mongo/ping')).BeTrue;
 end;
 
 procedure TDextCLILambdaMongoTests.PackageBootstrap_CreatesZipWithBootstrapEntry;
@@ -155,25 +138,6 @@ begin
       TPath.Combine(Root, 'Templates'));
     Dext.Assertions.Should(TFile.Exists(TPath.Combine(OutDir, 'HelloFn\bootstrap.dpr'))).BeTrue;
     Dext.Assertions.Should(TFile.Exists(TPath.Combine(OutDir, 'HelloFn\bootstrap.dproj'))).BeTrue;
-  finally
-    if TDirectory.Exists(OutDir) then
-      TDirectory.Delete(OutDir, True);
-  end;
-end;
-
-procedure TDextCLILambdaMongoTests.GenerateMongoApi_WritesStartup;
-var
-  Root, OutDir, Startup: string;
-begin
-  Root := FindRepoRoot;
-  Dext.Assertions.Should(Root <> '').BeTrue;
-  OutDir := TPath.Combine(TPath.GetTempPath, 'dext-new-mongo-' + TGUID.NewGuid.ToString.Trim(['{', '}']));
-  try
-    TDextNewProjectGenerator.GenerateMongoApi('ShopApi', OutDir,
-      TPath.Combine(Root, 'Templates'), 'mongodb://localhost:27017/shop');
-    Startup := TFile.ReadAllText(TPath.Combine(OutDir, 'ShopApi\Startup.pas'), TEncoding.UTF8);
-    Dext.Assertions.Should(Startup.Contains('AddMongo')).BeTrue;
-    Dext.Assertions.Should(Startup.Contains('mongodb://localhost:27017/shop')).BeTrue;
   finally
     if TDirectory.Exists(OutDir) then
       TDirectory.Delete(OutDir, True);

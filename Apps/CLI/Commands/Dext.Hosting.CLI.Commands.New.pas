@@ -44,7 +44,7 @@ end;
 
 function TNewCommand.GetDescription: string;
 begin
-  Result := 'Scaffolds a project. Usage: new ai-agent|cloud|lambda|azure-function|apphost|mongo-api|web|console <Name> [options]';
+  Result := 'Scaffolds a project. Usage: new ai-agent|cloud|lambda|azure-function|apphost|web|console <Name> [options]';
 end;
 
 procedure TNewCommand.ShowUsage;
@@ -61,14 +61,12 @@ begin
   SafeWriteLn('  lambda          AWS Lambda bootstrap (provided.al2023)');
   SafeWriteLn('  azure-function  Azure Functions custom-handler scaffold');
   SafeWriteLn('  apphost         Aspire-style AppHost topology scaffold');
-  SafeWriteLn('  mongo-api       Mongo document API host (AddMongo memory)');
   SafeWriteLn('  web             Web app with controllers / Swagger');
   SafeWriteLn('  console         Console host with DI');
   SafeWriteLn('');
   SafeWriteLn('Options:');
   SafeWriteLn('  --provider, -p   AI provider:model (ai-agent only; default ollama:llama3.2)');
   SafeWriteLn('  --profile        Cloud profile (cloud only; memory|minio|aws|azure; default memory)');
-  SafeWriteLn('  --connection, -c Mongo connection string (mongo-api; default mongodb://localhost:27017/app)');
   SafeWriteLn('  --output, -o     Output directory (default: ./<ProjectName>)');
   SafeWriteLn('  --templates      Override Templates root folder');
   SafeWriteLn('');
@@ -78,14 +76,13 @@ begin
   SafeWriteLn('  dext new lambda MyFunc');
   SafeWriteLn('  dext new azure-function MyAzFn');
   SafeWriteLn('  dext new apphost MyTopo');
-  SafeWriteLn('  dext new mongo-api MyApi');
   SafeWriteLn('  dext new web MySite');
   SafeWriteLn('');
 end;
 
 procedure TNewCommand.Execute(const Args: TCommandLineArgs);
 var
-  Kind, ProjectName, OutputDir, TemplatesRoot, Provider, Profile, Conn: string;
+  Kind, ProjectName, OutputDir, TemplatesRoot, Provider, Profile: string;
 begin
   if (Args.Values.Count < 2) or Args.HasOption('help') or Args.HasOption('h') then
   begin
@@ -101,7 +98,6 @@ begin
   TemplatesRoot := Args.GetOption('templates', '');
   Provider := Args.GetOption('provider', Args.GetOption('p', 'ollama:llama3.2'));
   Profile := Args.GetOption('profile', 'memory');
-  Conn := Args.GetOption('connection', Args.GetOption('c', 'mongodb://localhost:27017/app'));
 
   try
     TemplatesRoot := TDextNewProjectGenerator.FindTemplatesRoot(TemplatesRoot);
@@ -116,8 +112,6 @@ begin
       TDextNewProjectGenerator.GenerateAzureFunction(ProjectName, OutputDir, TemplatesRoot)
     else if SameText(Kind, 'apphost') or SameText(Kind, 'aspire') then
       TDextNewProjectGenerator.GenerateAppHost(ProjectName, OutputDir, TemplatesRoot)
-    else if SameText(Kind, 'mongo-api') or SameText(Kind, 'mongoapi') then
-      TDextNewProjectGenerator.GenerateMongoApi(ProjectName, OutputDir, TemplatesRoot, Conn)
     else
       TDextNewProjectGenerator.Generate(Kind, ProjectName, OutputDir, TemplatesRoot);
 
@@ -154,11 +148,6 @@ begin
     else if SameText(Kind, 'apphost') or SameText(Kind, 'aspire') then
     begin
       SafeWriteLn('  AppHost topology: AddRedis / AddProject / WithReference (scaffold Run)');
-    end
-    else if SameText(Kind, 'mongo-api') or SameText(Kind, 'mongoapi') then
-    begin
-      SafeWriteLn('  GET  /mongo/ping');
-      SafeWriteLn('  Connection: ' + Conn);
     end;
   except
     on E: Exception do
