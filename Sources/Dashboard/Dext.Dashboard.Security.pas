@@ -1,3 +1,28 @@
+{***************************************************************************}
+{                                                                           }
+{           Dext Framework                                                  }
+{                                                                           }
+{           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
+{                                                                           }
+{***************************************************************************}
+{                                                                           }
+{  Author:  Cesar Romero                                                    }
+{  Created: 2026-12-12                                                      }
+{                                                                           }
+{***************************************************************************}
 unit Dext.Dashboard.Security;
 
 /// <summary>
@@ -113,15 +138,15 @@ const
     '8', '9', 'a', 'b', 'c', 'd', 'e', 'f');
 var
   B: TBytes;
-  I: Integer;
+  i: Integer;
 begin
   SetLength(B, 32);
   RandomBytes(B);
   SetLength(Result, 64);
-  for I := 0 to 31 do
+  for i := 0 to 31 do
   begin
-    Result[2 * I + 1] := Digits[B[I] shr 4];
-    Result[2 * I + 2] := Digits[B[I] and $0F];
+    Result[2 * i + 1] := Digits[B[i] shr 4];
+    Result[2 * i + 2] := Digits[B[i] and $0F];
   end;
 end;
 
@@ -187,14 +212,14 @@ end;
 
 function SameDashboardToken(const A, B: string): Boolean;
 var
-  I: Integer;
+  i: Integer;
   Diff: Integer;
 begin
   if (A = '') or (Length(A) <> Length(B)) then
     Exit(False);
   Diff := 0;
-  for I := 1 to Length(A) do
-    Diff := Diff or (Ord(A[I]) xor Ord(B[I]));
+  for i := 1 to Length(A) do
+    Diff := Diff or (Ord(A[i]) xor Ord(B[i]));
   Result := Diff = 0;
 end;
 

@@ -33,8 +33,9 @@ interface
 
 uses
   System.SysUtils,
-  System.Generics.Collections,
-  System.SyncObjs;
+  System.SyncObjs,
+  Dext.Collections,
+  Dext.Collections.Dict;
 
 const
   /// <summary>Credential Manager target prefix for application secrets.</summary>
@@ -75,7 +76,7 @@ type
   TMemorySecretStore = class(TInterfacedObject, IDextSecretStore)
   private
     FScopeId: string;
-    FData: TDictionary<string, string>;
+    FData: IDictionary<string, string>;
     FLock: TCriticalSection;
   public
     constructor Create(const ScopeId: string);
@@ -139,14 +140,14 @@ begin
   if Trim(ScopeId) = '' then
     raise EDextSecretStoreException.Create('Secret store ScopeId cannot be empty.');
   FScopeId := Trim(ScopeId);
-  FData := TDictionary<string, string>.Create;
+  FData := TCollections.CreateDictionary<string, string>;
   FLock := TCriticalSection.Create;
 end;
 
 destructor TMemorySecretStore.Destroy;
 begin
   FLock.Free;
-  FData.Free;
+  FData := nil;
   inherited;
 end;
 
@@ -202,19 +203,10 @@ begin
 end;
 
 function TMemorySecretStore.ListNames: TArray<string>;
-var
-  Key: string;
-  I: Integer;
 begin
   FLock.Enter;
   try
-    SetLength(Result, FData.Count);
-    I := 0;
-    for Key in FData.Keys do
-    begin
-      Result[I] := Key;
-      Inc(I);
-    end;
+    Result := FData.Keys;
   finally
     FLock.Leave;
   end;

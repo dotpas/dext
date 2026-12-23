@@ -4,6 +4,19 @@
 {                                                                           }
 {           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
 {                                                                           }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
 {***************************************************************************}
 {                                                                           }
 {  Author:  Cesar Romero                                                    }
@@ -21,7 +34,6 @@ interface
 uses
   System.SysUtils,
   System.Classes,
-  System.Generics.Collections,
   Dext.Web.Gateway,
   Dext.RateLimiting.Core,
   Dext.RateLimiting.Limiters,
@@ -91,95 +103,91 @@ var
   Lines: TArray<string>;
   Line, Key, Value: string;
   Parts: TArray<string>;
-  Routes: TList<TGatewayRoute>;
-  I, Colon: Integer;
+  Routes: IList<TGatewayRoute>;
+  i, Colon: Integer;
   Name, Path, Upstream: string;
   Limit, Window: Integer;
 begin
   Result := TGatewayOptions.Default;
-  Routes := TList<TGatewayRoute>.Create;
-  try
-    Lines := AYaml.Replace(#13#10, #10).Replace(#13, #10).Split([#10]);
-    for Line in Lines do
+  Routes := TCollections.CreateList<TGatewayRoute>;
+  Lines := AYaml.Replace(#13#10, #10).Replace(#13, #10).Split([#10]);
+  for Line in Lines do
+  begin
+    Value := Trim(Line);
+    if (Value = '') or Value.StartsWith('#') then
+      Continue;
+    if Value.StartsWith('-') then
     begin
-      Value := Trim(Line);
-      if (Value = '') or Value.StartsWith('#') then
-        Continue;
-      if Value.StartsWith('-') then
+      Name := '';
+      Path := '';
+      Upstream := '';
+      Limit := 0;
+      Window := 60;
+      // Inline map: - name: x path: /p upstream: http://u limit: 10 window: 60
+      Parts := Value.Substring(1).Trim.Split([' ']);
+      i := 0;
+      while i < Length(Parts) do
       begin
-        Name := '';
-        Path := '';
-        Upstream := '';
-        Limit := 0;
-        Window := 60;
-        // Inline map: - name: x path: /p upstream: http://u limit: 10 window: 60
-        Parts := Value.Substring(1).Trim.Split([' ']);
-        I := 0;
-        while I < Length(Parts) do
+        Key := Trim(Parts[i]);
+        if Key.EndsWith(':') then
         begin
-          Key := Trim(Parts[I]);
-          if Key.EndsWith(':') then
+          Key := Copy(Key, 1, Length(Key) - 1);
+          if i + 1 < Length(Parts) then
           begin
-            Key := Copy(Key, 1, Length(Key) - 1);
-            if I + 1 < Length(Parts) then
-            begin
-              Value := Unquote(Parts[I + 1]);
-              Inc(I, 2);
-            end
-            else
-            begin
-              Inc(I);
-              Continue;
-            end;
+            Value := Unquote(Parts[i + 1]);
+            Inc(i, 2);
           end
           else
           begin
-            Colon := Pos(':', Key);
-            if Colon > 0 then
-            begin
-              Value := Unquote(Copy(Key, Colon + 1, MaxInt));
-              Key := Copy(Key, 1, Colon - 1);
-              Inc(I);
-            end
-            else
-            begin
-              Inc(I);
-              Continue;
-            end;
+            Inc(i);
+            Continue;
           end;
-          if SameText(Key, 'name') then
-            Name := Value
-          else if SameText(Key, 'path') then
-            Path := Value
-          else if SameText(Key, 'upstream') then
-            Upstream := Value
-          else if SameText(Key, 'limit') then
-            Limit := StrToIntDef(Value, 0)
-          else if SameText(Key, 'window') then
-            Window := StrToIntDef(Value, 60);
-        end;
-        if (Path <> '') and (Upstream <> '') then
+        end
+        else
         begin
-          if Name = '' then
-            Name := Path;
-          Routes.Add(TGatewayRoute.Create(Name, Path, Upstream, Limit, Window));
+          Colon := Pos(':', Key);
+          if Colon > 0 then
+          begin
+            Value := Unquote(Copy(Key, Colon + 1, MaxInt));
+            Key := Copy(Key, 1, Colon - 1);
+            Inc(i);
+          end
+          else
+          begin
+            Inc(i);
+            Continue;
+          end;
         end;
-      end
-      else
-      begin
-        Colon := Pos(':', Value);
-        if Colon <= 0 then
-          Continue;
-        Key := Trim(Copy(Value, 1, Colon - 1));
-        Value := Unquote(Copy(Value, Colon + 1, MaxInt));
-        if SameText(Key, 'traceHeader') or SameText(Key, 'trace_header') then
-          Result.TraceHeaderName := Value;
+        if SameText(Key, 'name') then
+          Name := Value
+        else if SameText(Key, 'path') then
+          Path := Value
+        else if SameText(Key, 'upstream') then
+          Upstream := Value
+        else if SameText(Key, 'limit') then
+          Limit := StrToIntDef(Value, 0)
+        else if SameText(Key, 'window') then
+          Window := StrToIntDef(Value, 60);
       end;
+      if (Path <> '') and (Upstream <> '') then
+      begin
+        if Name = '' then
+          Name := Path;
+        Routes.Add(TGatewayRoute.Create(Name, Path, Upstream, Limit, Window));
+      end;
+    end
+    else
+    begin
+      Colon := Pos(':', Value);
+      if Colon <= 0 then
+        Continue;
+      Key := Trim(Copy(Value, 1, Colon - 1));
+      Value := Unquote(Copy(Value, Colon + 1, MaxInt));
+      if SameText(Key, 'traceHeader') or SameText(Key, 'trace_header') then
+        Result.TraceHeaderName := Value;
     end;
-    Result.Routes := Routes.ToArray;
-  finally
-    Routes.Free;
   end;
+  Result.Routes := Routes.ToArray;
 end;
 
 class function TGatewayBffAggregator.Aggregate(const AUpstream: IGatewayUpstream;

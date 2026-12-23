@@ -1,3 +1,28 @@
+{***************************************************************************}
+{                                                                           }
+{           Dext Framework                                                  }
+{                                                                           }
+{           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
+{                                                                           }
+{***************************************************************************}
+{                                                                           }
+{  Author:  Cesar Romero                                                    }
+{  Created: 2026-12-12                                                      }
+{                                                                           }
+{***************************************************************************}
 unit Dext.Dashboard.Routes;
 
 interface
@@ -381,7 +406,7 @@ begin
       Registry: TProjectRegistry;
       Projects: TArray<TProjectInfo>;
       SB: TStringBuilder;
-      I: Integer;
+      i: Integer;
       EscapedPath, EscapedName: string;
       Res: IResult;
     begin
@@ -391,16 +416,16 @@ begin
        SB := TStringBuilder.Create;
        try
          SB.Append('[');
-         for I := 0 to High(Projects) do
+         for i := 0 to High(Projects) do
          begin
-           if I > 0 then SB.Append(',');
-           EscapedPath := Projects[I].Path.Replace('\', '\\').Replace('"', '\"');
-           EscapedName := Projects[I].Name.Replace('\', '\\').Replace('"', '\"');
+           if i > 0 then SB.Append(',');
+           EscapedPath := Projects[i].Path.Replace('\', '\\').Replace('"', '\"');
+           EscapedName := Projects[i].Name.Replace('\', '\\').Replace('"', '\"');
            
            SB.Append('{');
            SB.Append('"path":"').Append(EscapedPath).Append('",');
            SB.Append('"name":"').Append(EscapedName).Append('",');
-           SB.Append('"lastAccess":"').Append(DateToISO8601(Projects[I].LastAccess, False)).Append('"');
+           SB.Append('"lastAccess":"').Append(DateToISO8601(Projects[i].LastAccess, False)).Append('"');
            SB.Append('}');
          end;
 
@@ -496,7 +521,7 @@ begin
       TestFiles: TArray<string>;
       Name: string;
       Found: Boolean;
-      I: Integer;
+      i: Integer;
       TestObj: IDextJsonObject;
     begin
        if not Ctx.Request.Query.TryGetValue('path', ScanPath) then
@@ -525,8 +550,8 @@ begin
                  Name := TPath.GetFileNameWithoutExtension(F);
                  // Avoid duplicates if dproj already found
                  Found := False;
-                 for I := 0 to Projects.GetCount - 1 do
-                   if Projects.GetString(I).Equals(Name) then
+                 for i := 0 to Projects.GetCount - 1 do
+                   if Projects.GetString(i).Equals(Name) then
                    begin
                      Found := True;
                      Break;
@@ -547,8 +572,8 @@ begin
                  Name := TPath.GetFileNameWithoutExtension(F);
                  // Avoid duplicates
                  Found := False;
-                 for I := 0 to Tests.GetCount - 1 do
-                   if (Tests.GetNode(I).GetNodeType = jntObject) and Tests.GetObject(I).GetString('name').Equals(Name) then
+                 for i := 0 to Tests.GetCount - 1 do
+                   if (Tests.GetNode(i).GetNodeType = jntObject) and Tests.GetObject(i).GetString('name').Equals(Name) then
                    begin
                      Found := True;
                      Break;
@@ -646,7 +671,7 @@ begin
       Body: string;
       Node: IDextJsonNode;
       JArr: IDextJsonArray;
-      I: Integer;
+      i: Integer;
       Path: string;
       ProjObj, TestsObj: IDextJsonArray;
       TestObj: IDextJsonObject;
@@ -682,9 +707,9 @@ begin
             BaseDirs.Duplicates := dupIgnore;
             BaseDirs.Sorted := True;
 
-            for I := 0 to JArr.GetCount - 1 do
+            for i := 0 to JArr.GetCount - 1 do
             begin
-              Path := JArr.GetString(I);
+              Path := JArr.GetString(i);
               if FileExists(Path) then
               begin
                 ProjObj.Add(TPath.GetFileNameWithoutExtension(Path));
@@ -767,7 +792,7 @@ begin
       Node: IDextJsonNode;
       Json, ResJson: IDextJsonObject;
       ProjArr, TestsArr: IDextJsonArray;
-      I: Integer;
+      i: Integer;
       ProjectPath: string;
       SelectedTests: TArray<string>;
       SelectedTestsList: TStringList;
@@ -797,8 +822,8 @@ begin
               if Json.Contains('tests') then
               begin
                 TestsArr := Json.GetArray('tests');
-                for I := 0 to TestsArr.GetCount - 1 do
-                  SelectedTestsList.Add(TestsArr.GetString(I));
+                for i := 0 to TestsArr.GetCount - 1 do
+                  SelectedTestsList.Add(TestsArr.GetString(i));
               end;
               SelectedTests := SelectedTestsList.ToStringArray;
             finally
@@ -820,9 +845,9 @@ begin
             if Json.Contains('projects') then
             begin
               ProjArr := Json.GetArray('projects');
-              for I := 0 to ProjArr.GetCount - 1 do
+              for i := 0 to ProjArr.GetCount - 1 do
               begin
-                ProjectPath := ProjArr.GetString(I);
+                ProjectPath := ProjArr.GetString(i);
                 if FileExists(ProjectPath) then
                 begin
                   RunnerResult := TTestRunner.RunProject(ProjectPath, UseCoverage);
@@ -1017,7 +1042,7 @@ begin
       Node: IDextJsonNode;
       Json: IDextJsonObject;
       Config: TDextGlobalConfig;
-      I: Integer;
+      i: Integer;
       Updated: Boolean;
       E: TDextEnvironment;
       NewState: Boolean;
@@ -1037,14 +1062,14 @@ begin
                 try
                   Config.Load;
                   Updated := False;
-                  for I := 0 to Config.Environments.Count - 1 do
+                  for i := 0 to Config.Environments.Count - 1 do
                   begin
-                     E := Config.Environments[I];
+                     E := Config.Environments[i];
                      NewState := (E.Version = Ver);
                      if E.IsDefault <> NewState then
                      begin
                         E.IsDefault := NewState;
-                        Config.Environments[I] := E; 
+                        Config.Environments[i] := E; 
                         Updated := True;
                      end;
                   end;
@@ -1080,7 +1105,7 @@ begin
       Json, ResJson, ReqObj, VarObj: IDextJsonObject;
       Collection: THttpRequestCollection;
       ReqArr, VarArr: IDextJsonArray;
-      I: Integer;
+      i: Integer;
     begin
       SR := TStreamReader.Create(Ctx.Request.Body);
       try
@@ -1097,26 +1122,26 @@ begin
               try
                 ResJson := TDextJson.Provider.CreateObject;
                 ReqArr := TDextJson.Provider.CreateArray;
-                for I := 0 to Collection.Requests.Count - 1 do
+                for i := 0 to Collection.Requests.Count - 1 do
                 begin
                   ReqObj := TDextJson.Provider.CreateObject;
-                  ReqObj.SetString('name', Collection.Requests[I].Name);
-                  ReqObj.SetString('method', Collection.Requests[I].Method);
-                  ReqObj.SetString('url', Collection.Requests[I].Url);
-                  ReqObj.SetInteger('lineNumber', Collection.Requests[I].LineNumber);
-                  ReqObj.SetString('body', Collection.Requests[I].Body);
+                  ReqObj.SetString('name', Collection.Requests[i].Name);
+                  ReqObj.SetString('method', Collection.Requests[i].Method);
+                  ReqObj.SetString('url', Collection.Requests[i].Url);
+                  ReqObj.SetInteger('lineNumber', Collection.Requests[i].LineNumber);
+                  ReqObj.SetString('body', Collection.Requests[i].Body);
                   ReqArr.Add(ReqObj);
                 end;
                 ResJson.SetArray('requests', ReqArr);
                 
                 VarArr := TDextJson.Provider.CreateArray;
-                for I := 0 to Collection.Variables.Count - 1 do
+                for i := 0 to Collection.Variables.Count - 1 do
                 begin
                   VarObj := TDextJson.Provider.CreateObject;
-                  VarObj.SetString('name', Collection.Variables[I].Name);
-                  VarObj.SetString('value', Collection.Variables[I].Value);
-                  VarObj.SetBoolean('isEnvVar', Collection.Variables[I].IsEnvVar);
-                  VarObj.SetString('envVarName', Collection.Variables[I].EnvVarName);
+                  VarObj.SetString('name', Collection.Variables[i].Name);
+                  VarObj.SetString('value', Collection.Variables[i].Value);
+                  VarObj.SetBoolean('isEnvVar', Collection.Variables[i].IsEnvVar);
+                  VarObj.SetString('envVarName', Collection.Variables[i].EnvVarName);
                   VarArr.Add(VarObj);
                 end;
                 ResJson.SetArray('variables', VarArr);
@@ -1247,7 +1272,7 @@ begin
       JA: IDextJsonArray;
       SR: TStreamReader;
       Streamer: IEventStreamer;
-      I: Integer;
+      i: Integer;
       ItemNode: IDextJsonNode;
 
       procedure ProcessItem(AItem: IDextJsonObject);
@@ -1312,9 +1337,9 @@ begin
             else if Node.GetNodeType = jntArray then
             begin
               JA := Node as IDextJsonArray;
-              for I := 0 to JA.GetCount - 1 do
+              for i := 0 to JA.GetCount - 1 do
               begin
-                ItemNode := JA.GetNode(I);
+                ItemNode := JA.GetNode(i);
                 if (ItemNode <> nil) and (ItemNode.GetNodeType = jntObject) then
                   ProcessItem(ItemNode as IDextJsonObject);
               end;
@@ -1433,7 +1458,7 @@ begin
     procedure(Ctx: IHttpContext)
     var
       JSON: string;
-      I, StartI: Integer;
+      i, StartI: Integer;
       Snapshot: TArray<string>;
     begin
       // Copy under lock, then build JSON outside lock
@@ -1443,17 +1468,17 @@ begin
         StartI := FTraceHistory.Count - 200;
         if StartI < 0 then StartI := 0;
         SetLength(Snapshot, FTraceHistory.Count - StartI);
-        for I := StartI to FTraceHistory.Count - 1 do
-          Snapshot[I - StartI] := FTraceHistory[I];
+        for i := StartI to FTraceHistory.Count - 1 do
+          Snapshot[i - StartI] := FTraceHistory[i];
       finally
         TMonitor.Exit(FLock);
       end;
 
       JSON := '[';
-      for I := 0 to High(Snapshot) do
+      for i := 0 to High(Snapshot) do
       begin
-        if I > 0 then JSON := JSON + ',';
-        JSON := JSON + Snapshot[I];
+        if i > 0 then JSON := JSON + ',';
+        JSON := JSON + Snapshot[i];
       end;
       JSON := JSON + ']';
       Results.Json(JSON).Execute(Ctx);
@@ -1503,15 +1528,15 @@ begin
     procedure(Ctx: IHttpContext)
     var
       JSON: string;
-      I: Integer;
+      i: Integer;
     begin
       TMonitor.Enter(FLock);
       try
         JSON := '[';
-        for I := 0 to FMetricsHistory.Count - 1 do
+        for i := 0 to FMetricsHistory.Count - 1 do
         begin
-          if I > 0 then JSON := JSON + ',';
-          JSON := JSON + FMetricsHistory[I];
+          if i > 0 then JSON := JSON + ',';
+          JSON := JSON + FMetricsHistory[i];
         end;
         JSON := JSON + ']';
       finally
@@ -1720,7 +1745,7 @@ var
   Content: string;
   Node: IDextJsonNode;
   Arr: IDextJsonArray;
-  I: Integer;
+  i: Integer;
 begin
   Path := TPath.Combine(TPath.Combine(TPath.GetHomePath, '.dext'), 'telemetry.json');
   if not FileExists(Path) then Exit;
@@ -1732,8 +1757,8 @@ begin
     begin
       Arr := Node as IDextJsonArray;
       FTraceHistory.Clear;
-      for I := 0 to Arr.GetCount - 1 do
-        FTraceHistory.Add(Arr.GetNode(I).ToJson);
+      for i := 0 to Arr.GetCount - 1 do
+        FTraceHistory.Add(Arr.GetNode(i).ToJson);
     end;
   except
     // ignore load error
@@ -1745,7 +1770,7 @@ var
   Path: string;
   Dir: string;
   JSON: string;
-  I: Integer;
+  i: Integer;
   Snapshot: TArray<string>;
 begin
   Path := TPath.Combine(TPath.Combine(TPath.GetHomePath, '.dext'), 'telemetry.json');
@@ -1758,17 +1783,17 @@ begin
     TMonitor.Enter(FLock);
     try
       SetLength(Snapshot, FTraceHistory.Count);
-      for I := 0 to FTraceHistory.Count - 1 do
-        Snapshot[I] := FTraceHistory[I];
+      for i := 0 to FTraceHistory.Count - 1 do
+        Snapshot[i] := FTraceHistory[i];
     finally
       TMonitor.Exit(FLock);
     end;
 
     JSON := '[';
-    for I := 0 to High(Snapshot) do
+    for i := 0 to High(Snapshot) do
     begin
-      if I > 0 then JSON := JSON + ',';
-      JSON := JSON + Snapshot[I];
+      if i > 0 then JSON := JSON + ',';
+      JSON := JSON + Snapshot[i];
     end;
     JSON := JSON + ']';
 
@@ -1785,7 +1810,7 @@ var
   Content: string;
   Node: IDextJsonNode;
   Arr: IDextJsonArray;
-  I: Integer;
+  i: Integer;
 begin
   Path := TPath.Combine(TPath.Combine(TPath.GetHomePath, '.dext'), 'metrics.json');
   if not FileExists(Path) then Exit;
@@ -1797,8 +1822,8 @@ begin
     begin
       Arr := Node as IDextJsonArray;
       FMetricsHistory.Clear;
-      for I := 0 to Arr.GetCount - 1 do
-        FMetricsHistory.Add(Arr.GetNode(I).ToJson);
+      for i := 0 to Arr.GetCount - 1 do
+        FMetricsHistory.Add(Arr.GetNode(i).ToJson);
     end;
   except
     // ignore load error
@@ -1810,7 +1835,7 @@ var
   Path: string;
   Dir: string;
   JSON: string;
-  I: Integer;
+  i: Integer;
   Snapshot: TArray<string>;
 begin
   Path := TPath.Combine(TPath.Combine(TPath.GetHomePath, '.dext'), 'metrics.json');
@@ -1823,17 +1848,17 @@ begin
     TMonitor.Enter(FLock);
     try
       SetLength(Snapshot, FMetricsHistory.Count);
-      for I := 0 to FMetricsHistory.Count - 1 do
-        Snapshot[I] := FMetricsHistory[I];
+      for i := 0 to FMetricsHistory.Count - 1 do
+        Snapshot[i] := FMetricsHistory[i];
     finally
       TMonitor.Exit(FLock);
     end;
 
     JSON := '[';
-    for I := 0 to High(Snapshot) do
+    for i := 0 to High(Snapshot) do
     begin
-      if I > 0 then JSON := JSON + ',';
-      JSON := JSON + Snapshot[I];
+      if i > 0 then JSON := JSON + ',';
+      JSON := JSON + Snapshot[i];
     end;
     JSON := JSON + ']';
 

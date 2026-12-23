@@ -2,7 +2,27 @@
 {                                                                           }
 {           Dext Framework                                                  }
 {                                                                           }
-{           SignalR-compatible MessagePack Hub Protocol.                    }
+{           Copyright (C) 2026 Cesar Romero & Dext Contributors             }
+{                                                                           }
+{           Licensed under the Apache License, Version 2.0 (the "License"); }
+{           you may not use this file except in compliance with the License.}
+{           You may obtain a copy of the License at                         }
+{                                                                           }
+{               http://www.apache.org/licenses/LICENSE-2.0                  }
+{                                                                           }
+{           Unless required by applicable law or agreed to in writing,      }
+{           software distributed under the License is distributed on an     }
+{           "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,    }
+{           either express or implied. See the License for the specific     }
+{           language governing permissions and limitations under the        }
+{           License.                                                        }
+{                                                                           }
+{***************************************************************************}
+{                                                                           }
+{  Author:  Cesar Romero                                                    }
+{  Created: 2026-12-12                                                      }
+{                                                                           }
+{  SignalR-compatible MessagePack Hub Protocol.                             }
 {                                                                           }
 {***************************************************************************}
 unit Dext.Web.Hubs.Protocol.MessagePack;
@@ -213,7 +233,7 @@ end;
 
 procedure TMsgPackWriter.WriteValue(const AValue: TValue);
 var
-  I: Integer;
+  i: Integer;
 begin
   if AValue.IsEmpty then
   begin
@@ -237,8 +257,8 @@ begin
     tkDynArray, tkArray:
       begin
         WriteArrayHeader(AValue.GetArrayLength);
-        for I := 0 to AValue.GetArrayLength - 1 do
-          WriteValue(AValue.GetArrayElement(I));
+        for i := 0 to AValue.GetArrayLength - 1 do
+          WriteValue(AValue.GetArrayElement(i));
       end;
   else
     raise EConvertError.CreateFmt('Unsupported MessagePack TValue kind %d',
@@ -342,7 +362,7 @@ end;
 function TMsgPackReader.ReadValue: TValue;
 var
   Code: Byte;
-  Count, I: Integer;
+  Count, i: Integer;
   Items: TArray<TValue>;
   Bits: UInt64;
   Number: Double absolute Bits;
@@ -359,7 +379,7 @@ begin
   begin
     Count := Code and $0F;
     SetLength(Items, Count);
-    for I := 0 to Count - 1 do Items[I] := ReadValue;
+    for i := 0 to Count - 1 do Items[i] := ReadValue;
     Exit(TValue.From<TArray<TValue>>(Items));
   end;
   case Code of
@@ -389,7 +409,7 @@ begin
         Dec(FPos);
         Count := ReadArrayHeader;
         SetLength(Items, Count);
-        for I := 0 to Count - 1 do Items[I] := ReadValue;
+        for i := 0 to Count - 1 do Items[i] := ReadValue;
         Result := TValue.From<TArray<TValue>>(Items);
       end;
   else
@@ -437,18 +457,18 @@ end;
 function ReadVarInt(const Data: TBytes; AOffset, ACount: Integer;
   out AValue, ABytes: Integer): Boolean;
 var
-  I, Shift: Integer;
+  i, Shift: Integer;
   B: Byte;
 begin
   Result := False;
   AValue := 0;
   ABytes := 0;
   Shift := 0;
-  for I := 0 to 4 do
+  for i := 0 to 4 do
   begin
-    if I >= ACount then Exit;
-    B := Data[AOffset + I];
-    if (I = 4) and ((B and $F8) <> 0) then
+    if i >= ACount then Exit;
+    B := Data[AOffset + i];
+    if (i = 4) and ((B and $F8) <> 0) then
       raise EConvertError.Create('Invalid SignalR VarInt length prefix');
     AValue := AValue or Integer(B and $7F) shl Shift;
     Inc(ABytes);
@@ -549,7 +569,7 @@ end;
 function TMessagePackHubProtocol.DeserializeBinary(const Data: TBytes;
   AOffset, ACount: Integer; out AConsumed: Integer): THubMessage;
 var
-  PayloadLength, PrefixLength, Count, I, HeaderCount, ResultKind: Integer;
+  PayloadLength, PrefixLength, Count, i, HeaderCount, ResultKind: Integer;
   Reader: TMsgPackReader;
   MessageTypeValue: TValue;
   ArgsValue: TValue;
@@ -569,7 +589,7 @@ begin
       begin
         if Count < 6 then raise EConvertError.Create('Invalid invocation layout');
         HeaderCount := Reader.ReadMapHeader;
-        for I := 0 to HeaderCount - 1 do begin Reader.SkipValue; Reader.SkipValue; end;
+        for i := 0 to HeaderCount - 1 do begin Reader.SkipValue; Reader.SkipValue; end;
         Result.InvocationId := Reader.ReadStringOrNil;
         Result.Target := Reader.ReadStringOrNil;
         ArgsValue := Reader.ReadValue;
@@ -580,7 +600,7 @@ begin
       begin
         if Count < 4 then raise EConvertError.Create('Invalid completion layout');
         HeaderCount := Reader.ReadMapHeader;
-        for I := 0 to HeaderCount - 1 do begin Reader.SkipValue; Reader.SkipValue; end;
+        for i := 0 to HeaderCount - 1 do begin Reader.SkipValue; Reader.SkipValue; end;
         Result.InvocationId := Reader.ReadStringOrNil;
         ResultKind := Reader.ReadValue.AsInteger;
         if ResultKind = 1 then Result.Error := Reader.ReadStringOrNil
@@ -590,7 +610,7 @@ begin
       begin
         if Count < 4 then raise EConvertError.Create('Invalid stream item layout');
         HeaderCount := Reader.ReadMapHeader;
-        for I := 0 to HeaderCount - 1 do begin Reader.SkipValue; Reader.SkipValue; end;
+        for i := 0 to HeaderCount - 1 do begin Reader.SkipValue; Reader.SkipValue; end;
         Result.InvocationId := Reader.ReadStringOrNil;
         Result.Result := Reader.ReadValue;
       end;
@@ -598,7 +618,7 @@ begin
       begin
         if Count < 3 then raise EConvertError.Create('Invalid cancel layout');
         HeaderCount := Reader.ReadMapHeader;
-        for I := 0 to HeaderCount - 1 do begin Reader.SkipValue; Reader.SkipValue; end;
+        for i := 0 to HeaderCount - 1 do begin Reader.SkipValue; Reader.SkipValue; end;
         Result.InvocationId := Reader.ReadStringOrNil;
       end;
     hmtPing: ;

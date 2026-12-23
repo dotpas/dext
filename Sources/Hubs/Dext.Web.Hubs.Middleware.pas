@@ -928,7 +928,7 @@ var
   Request: TInvocationRequest;
   InvResult: TInvocationResult;
   Args: TArray<TValue>;
-  I: Integer;
+  i: Integer;
   ResultValue: TValue;
   JsonValue: TJSONValue;
   ConnectionId: string;
@@ -970,13 +970,13 @@ begin
     
     // Convert JSON strings to TValues
     SetLength(Args, Length(Request.Arguments));
-    for I := 0 to High(Request.Arguments) do
+    for i := 0 to High(Request.Arguments) do
     begin
-      JsonValue := TJSONObject.ParseJSONValue(Request.Arguments[I]);
+      JsonValue := TJSONObject.ParseJSONValue(Request.Arguments[i]);
       if JsonValue = nil then
         raise EHubException.Create('Invalid JSON argument');
       try
-        Args[I] := TJsonHubProtocol.JsonToValue(JsonValue, nil);
+        Args[i] := TJsonHubProtocol.JsonToValue(JsonValue, nil);
       finally
         JsonValue.Free;
       end;
