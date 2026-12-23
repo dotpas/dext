@@ -41,8 +41,6 @@ type
       ATemplatesRoot: string; const AProviderString: string = 'ollama:llama3.2'); static;
     class procedure GenerateCloud(const AProjectName, AOutputDir,
       ATemplatesRoot: string; const AProfile: string = 'memory'); static;
-    class procedure GenerateLambda(const AProjectName, AOutputDir,
-      ATemplatesRoot: string); static;
   end;
 
 implementation
@@ -231,12 +229,6 @@ begin
   finally
     Vars.Free;
   end;
-end;
-
-class procedure TDextNewProjectGenerator.GenerateLambda(const AProjectName,
-  AOutputDir, ATemplatesRoot: string);
-begin
-  Generate('lambda', AProjectName, AOutputDir, ATemplatesRoot);
 end;
 
 end.

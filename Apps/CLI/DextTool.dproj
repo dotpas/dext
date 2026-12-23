@@ -1,4 +1,4 @@
-﻿<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
     <PropertyGroup>
         <Base>True</Base>
         <AppType>Console</AppType>
@@ -93,9 +93,7 @@ $(PostBuildEvent)]]></PostBuildEvent>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.Generate.pas"/>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.New.pas"/>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.Add.pas"/>
-        <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.Publish.pas"/>
         <DCCReference Include="..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.New.pas"/>
-        <DCCReference Include="..\..\Sources\Hosting\CLI\Dext.Hosting.CLI.Publish.pas"/>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.Test.pas"/>
         <DCCReference Include="Commands\Dext.Hosting.CLI.Commands.DevCerts.pas"/>
         <DCCReference Include="Tools\Dext.Hosting.CLI.Tools.DocGen.pas"/>
